@@ -14,11 +14,13 @@ interface JikanEp {
   recap: boolean;
 }
 
-async function jikanEpisodes(malId: number, max = 400): Promise<JikanEp[]> {
+async function jikanEpisodes(malId: number, max = 1200): Promise<JikanEp[]> {
   const out: JikanEp[] = [];
-  for (let page = 1; page <= 20 && out.length < max; page++) {
-    const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`, { headers: { accept: 'application/json' } });
-    if (res.status === 429) {
+  const deadline = Date.now() + 15000; // не держим страницу дольше 15 секунд
+  let retries = 0;
+  for (let page = 1; page <= 15 && out.length < max && Date.now() < deadline; page++) {
+    const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (res.status === 429 && retries++ < 4) {
       await new Promise((r) => setTimeout(r, 1200));
       page--;
       continue;
@@ -32,9 +34,9 @@ async function jikanEpisodes(malId: number, max = 400): Promise<JikanEp[]> {
   return out;
 }
 
-async function aiArcs(env: Env, a: AnimeFull, eps: JikanEp[]): Promise<Arc[]> {
+async function aiArcs(env: Env, a: AnimeFull, eps: JikanEp[], totalEps: number): Promise<Arc[]> {
   const titles = eps.filter((e) => e.title).map((e) => `${e.mal_id}. ${e.title}`).join('\n');
-  if (!titles) return [];
+  if (!titles) return aiArcsFromKnowledge(env, a, totalEps);
   const sys =
     'Ты делишь аниме-сериал на сюжетные арки по названиям серий. Ответь ТОЛЬКО JSON-массивом: ' +
     '[{"name": "название арки по-русски", "from": номер первой серии, "to": номер последней}]. ' +
@@ -42,7 +44,25 @@ async function aiArcs(env: Env, a: AnimeFull, eps: JikanEp[]): Promise<Arc[]> {
   const text = await askAI(env, sys, `Аниме: ${a.title} (${a.otherTitles.slice(0, 2).join(', ')})\nСерии:\n${titles}`);
   const s = text.indexOf('[');
   const arr = JSON.parse(text.slice(s, text.lastIndexOf(']') + 1)) as Arc[];
-  const total = eps.length;
+  return cleanArcs(arr, eps.length);
+}
+
+/** Названий серий нет (MyAnimeList недоступен) — просим ИИ вспомнить арки известного тайтла. */
+async function aiArcsFromKnowledge(env: Env, a: AnimeFull, total: number): Promise<Arc[]> {
+  if (!total) return [];
+  const sys =
+    'Ты знаешь сюжетные арки популярных аниме. Ответь ТОЛЬКО JSON-массивом: ' +
+    '[{"name": "название арки по-русски", "from": номер первой серии, "to": номер последней}]. ' +
+    `Арки идут подряд без пропусков и покрывают серии с 1 по ${total}. Если не знаешь этот сериал точно, ответь [].`;
+  const text = await askAI(env, sys, `Аниме: ${a.title} (${a.otherTitles.slice(0, 3).join(', ')}), ${a.year ?? ''}, ${total} серий.`);
+  const s = text.indexOf('[');
+  if (s < 0) return [];
+  const arr = JSON.parse(text.slice(s, text.lastIndexOf(']') + 1)) as Arc[];
+  const clean = cleanArcs(arr, total);
+  return clean.length && clean.at(-1)!.to === total && clean.length >= 2 ? clean : [];
+}
+
+function cleanArcs(arr: Arc[], total: number): Arc[] {
   const clean = arr
     .map((x) => ({ name: String(x.name).slice(0, 60), from: Math.max(1, +x.from | 0), to: Math.min(total, +x.to | 0) }))
     .filter((x) => x.to >= x.from)
@@ -53,61 +73,71 @@ async function aiArcs(env: Env, a: AnimeFull, eps: JikanEp[]): Promise<Arc[]> {
   return clean;
 }
 
+/** Гайд без арок и филлеров, собранный не до конца, пересобираем: через 6 часов или когда открыл вошедший. */
+const STALE = 6 * 3600;
+
 export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean } = {}): Promise<Guide> {
   if (!opts.rebuild) {
     const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(a.id).first<{ data: string }>();
     if (row) {
-      const g = JSON.parse(row.data) as Guide;
-      // Порядок просмотра и число серий берём свежими: выходят новые сезоны
-      g.order = orderFrom(a, g.order);
-      g.total = a.episodes?.count || g.total;
-      Object.assign(g, { title: a.title, url: a.url, poster: a.poster });
-      return g;
+      const g = JSON.parse(row.data) as Guide & { incomplete?: boolean; aiPending?: boolean };
+      const stale = (g.incomplete && now() - g.updatedAt > STALE) || (g.aiPending && opts.useAi);
+      if (!stale) {
+        // Порядок просмотра и число серий берём свежими: выходят новые сезоны
+        g.order = orderFrom(a, g.order);
+        g.total = a.episodes?.count || g.total;
+        Object.assign(g, { animeId: a.id, title: a.title, url: a.url, poster: a.poster });
+        return g;
+      }
     }
   }
   const arch = (archive as Record<string, any>)[String(a.id)];
-  const g: Guide = {
+  const g: Guide & { incomplete?: boolean; aiPending?: boolean } = {
     animeId: a.id,
     title: a.title,
     url: a.url,
     poster: a.poster,
     total: a.episodes?.count || a.episodes?.aired || null,
-    arcs: arch?.arcs || [],
-    fillers: arch?.fillers || [],
+    arcs: arch?.arcs ? [...arch.arcs] : [],
+    fillers: arch?.fillers ? [...arch.fillers] : [],
     order: orderFrom(a, []),
-    notes: arch?.notes || [],
+    notes: arch?.notes ? [...arch.notes] : [],
     source: arch ? 'archive' : 'auto',
     arcsApprox: false,
     updatedAt: now(),
   };
   if (arch?.order?.length && g.order.length <= 1) g.order = arch.order.map((t: string) => ({ title: t }));
 
-  // Филлеры и арки из MyAnimeList для сериалов
   const n = g.total || 0;
-  if (a.malId && n > 12 && a.kindAlias !== 'movie' && (!g.fillers.length || !g.arcs.length)) {
+  const series = a.kindAlias !== 'movie' && n > 1;
+  const wantArcs = series && n >= 24 && !g.arcs.length;
+  let eps: JikanEp[] = [];
+  // Филлеры и названия серий из MyAnimeList
+  if (series && a.malId && n > 12 && (!g.fillers.length || wantArcs)) {
     try {
-      const eps = await jikanEpisodes(a.malId);
-      if (!g.fillers.length) {
-        g.fillers = eps
-          .filter((e) => e.filler || e.recap)
-          .map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }));
-      }
-      if (!g.arcs.length && opts.useAi && n >= 24 && eps.length >= 24) {
-        g.arcs = await aiArcs(env, a, eps).catch(() => []);
-        if (g.arcs.length) {
-          g.arcsApprox = true;
-          g.source = 'ai';
-        }
-      }
+      eps = await jikanEpisodes(a.malId);
     } catch {
-      /* Jikan недоступен — гайд без филлеров */
+      eps = [];
     }
+    if (!eps.length) g.incomplete = true; // MyAnimeList не ответил — попробуем позже
+    if (!g.fillers.length) {
+      g.fillers = eps.filter((e) => e.filler || e.recap).map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }));
+    }
+  }
+  if (wantArcs) {
+    if (opts.useAi) {
+      g.arcs = await aiArcs(env, a, eps, n).catch(() => []);
+      if (g.arcs.length) {
+        g.arcsApprox = true;
+        g.source = 'ai';
+      } else g.incomplete = true;
+    } else g.aiPending = true; // открыл гость — арки соберём, когда зайдёт вошедший
   }
   if (g.fillers.length) {
     const fl = compress(g.fillers.filter((f) => f.kind === 'filler').map((f) => f.ep));
     const rc = compress(g.fillers.filter((f) => f.kind === 'recap').map((f) => f.ep));
-    if (fl) g.notes.push(`Филлеры, можно пропустить: ${fl}.`);
-    if (rc) g.notes.push(`Пересказы, можно пропустить: ${rc}.`);
+    if (fl && !g.notes.some((x) => x.startsWith('Филлеры'))) g.notes.push(`Филлеры, можно пропустить: ${fl}.`);
+    if (rc && !g.notes.some((x) => x.startsWith('Пересказы'))) g.notes.push(`Пересказы, можно пропустить: ${rc}.`);
   }
   await env.DB.prepare('INSERT OR REPLACE INTO guides (anime_id, data, source, updated_at) VALUES (?, ?, ?, ?)')
     .bind(a.id, JSON.stringify(g), g.source, g.updatedAt)

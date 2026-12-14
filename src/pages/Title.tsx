@@ -26,7 +26,7 @@ export default function Title() {
   }, [r.data]);
 
   if (r.error) return <main className="wrap"><ErrorBox text={r.error} retry={r.reload} /></main>;
-  if (!r.data) return (
+  if (!r.data || (r.loading && r.data.anime.url !== id && String(r.data.anime.id) !== id)) return (
     <main className="wrap row" style={{ gap: 40, alignItems: 'flex-start', paddingTop: 36 }}>
       <Skeleton w={270} h={405} r={18} />
       <div className="grow col" style={{ gap: 18 }}><Skeleton h={30} w="40%" /><Skeleton h={60} w="70%" /><Skeleton h={40} w="50%" /><Skeleton h={54} w="60%" /></div>
@@ -121,7 +121,7 @@ export default function Title() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 8fr) minmax(0, 4fr)', gap: 24, alignItems: 'start' }}>
           <div className="col" style={{ gap: 24 }}>
-            {!single ? <GuideCard anime={a} episode={ep} /> : null}
+            {!single ? <GuideCard key={a.id} anime={a} episode={ep} /> : null}
             {r.data.archive ? (
               <section className="card pad col" style={{ gap: 10 }}>
                 <h2 className="h3">Почему в Топ-100</h2>
@@ -250,7 +250,7 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
           })}
         </div>
       ) : (
-        <p className="muted" style={{ margin: 0, fontSize: 15 }}>Деления на арки для этого тайтла пока нет{user ? '' : '. Войди, и гайд соберётся автоматически'}.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 15 }}>{(guide as any).aiPending && !user ? 'Арки собираются автоматически для вошедших. Войди, и гайд соберётся.' : (guide as any).incomplete ? 'Гайд собран не до конца: MyAnimeList или ИИ не ответили. Попробую ещё раз через несколько часов.' : 'Деления на арки для этого тайтла пока нет.'}</p>
       )}
       {(guide.notes.length || recap.length || guide.arcsApprox) ? (
         <div className="col" style={{ gap: 8, fontSize: 14, color: 'var(--muted)' }}>

@@ -129,8 +129,15 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [n, setN] = useState(0);
+  // Сменились параметры (другой тайтл) — старые данные сразу убираем, чтобы не показывать чужое
+  const key = JSON.stringify(deps);
+  const lastKey = useRef(key);
   useEffect(() => {
     let alive = true;
+    if (lastKey.current !== key) {
+      lastKey.current = key;
+      setData(null);
+    }
     setLoading(true);
     setError(null);
     fn()

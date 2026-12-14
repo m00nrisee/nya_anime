@@ -115,3 +115,18 @@ npm run db:migrate
 ```bash
 npm run deploy
 ```
+
+## Если сайт не открывается в Chrome без VPN
+
+Некоторые провайдеры обрывают соединения с ECH (Encrypted Client Hello), а Chrome включает его для сайтов на Cloudflare.
+Safari ECH не использует, поэтому там всё работает. Ошибки в Chrome: `ERR_CONNECTION_RESET` или `ERR_QUIC_PROTOCOL_ERROR`.
+
+На своём Mac выключить ECH в Chrome:
+
+```bash
+defaults write com.google.Chrome EncryptedClientHelloEnabled -bool false
+```
+
+Затем Cmd+Q и открыть Chrome заново. Для всех посетителей сразу: подключить свой домен
+и выключить ECH в Cloudflare (SSL/TLS → Edge Certificates → Encrypted ClientHello → Off).
+На адресе `workers.dev` такой настройки нет.

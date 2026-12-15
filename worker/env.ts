@@ -12,6 +12,10 @@ export interface Env {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
+  /** Kodik API token; never expose it to the browser. */
+  KODIK_API_KEY?: string;
+  /** Только для локальной разработки/тестов */
+  KODIK_API_BASE?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

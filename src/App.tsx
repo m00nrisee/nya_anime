@@ -7,6 +7,7 @@ import { useAuth } from './lib/auth';
 import Home from './pages/Home';
 
 const Title = lazy(() => import('./pages/Title'));
+const Watch = lazy(() => import('./pages/Watch'));
 const Catalog = lazy(() => import('./pages/Catalog'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Tops = lazy(() => import('./pages/Tops'));
@@ -39,6 +40,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/anime/:id" element={<Title />} />
+          <Route path="/watch/:id" element={<Watch />} />
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/top100" element={<Top100 />} />

@@ -5,19 +5,20 @@
 
 ## 1. Что это
 
-Личный помощник по аниме, а не стриминговый сайт. Видео на сайте нет: каждый тайтл ведёт
-кнопкой «Смотреть на Yummy Anime» на `https://ru.yummy-ani.me/catalog/item/{url}`.
-Здесь «всё помнится»: трекер серий, личные топы, гайды по длинным тайтлам, календарь выхода,
+Личный помощник по аниме со встроенным плеером и автоматическим трекингом просмотра.
+На странице каждого тайтла (`/anime/:id`) доступен встроенный видеоплеер (через внешний embed-API
+по `shikimoriId` / `malId`) с автоматическим сохранением текущей серии и таймкода, а также
+запасная кнопка «Смотреть на Yummy Anime» на `https://ru.yummy-ani.me/catalog/item/{url}`.
+Здесь «всё помнится»: история и трекер серий, личные топы, гайды по длинным тайтлам, календарь выхода,
 еженедельный отчёт по анонсам, Telegram-бот и расширение для Chrome с панелью трекера на самом Yummy.
 
 Только для компьютера (десктоп), без PWA и мобильной вёрстки. Регистрация открытая, первый
 зарегистрированный становится админом. Часовой пояс владельца — Ташкент (UTC+5).
 
 ### Жёсткие правила продукта
-- **Никакого встроенного видео и плееров-агрегаторов** (Kodik, Alloha, Collaps, Lumex, Anilibria и т. п.):
-  это нелицензионное видео. Только ссылки на Yummy, официальные трейлеры YouTube, свои файлы.
 - **Никакого хентая и эротики**: жанр Yummy с id 100 («Эротика») и «Хентай» отфильтрованы везде (`worker/lib/yani.ts`, `isBanned`).
-- Секреты (токены бота, ключи ИИ) только через `wrangler secret put`, никогда в коде и в git.
+- **Никакого хранения видеофайлов на нашей стороне**: видео воспроизводится только через внешний embed-плеер (`iframe`) по `shikimoriId` / `malId`, постеры хотлинкуются с API.
+- Секреты (токены бота, ключи ИИ, токен плеера) только через `wrangler secret put`, никогда в коде и в git.
 
 ## 2. Стек и развёртывание
 
@@ -39,7 +40,7 @@
 - `0 4 * * 1` → `weeklyReports` (понедельник 9:00 по Ташкенту, отчёт по анонсам).
 
 Переменные: `SITE_URL`, `AI_DAILY_LIMIT` (30 запросов ИИ в день на пользователя).
-Секреты: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL` (необяз.), `ANTHROPIC_API_KEY` (необяз.).
+Секреты: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL` (необяз.), `ANTHROPIC_API_KEY` (необяз.), `KODIK_TOKEN` (необяз., токен API embed-плеера).
 Только для локальной разработки (`.dev.vars`, не в git): `YANI_BASE` (прокси к API Yummy), `TG_BASE` (поддельный Telegram).
 
 Команды (`package.json`):
@@ -88,8 +89,9 @@ src/
     ui.tsx                иконки I, Poster, Ambient, Switch, Skeleton, Toast, Modal, useLoad, ErrorBox
     Header.tsx            навигация, поиск (клавиша /), меню пользователя
     AnimeTile.tsx         карточка тайтла в сетке
+    Player.tsx            встроенный embed-плеер (iframe) с синхронизацией серии и таймкода по postMessage
     ArcBar.tsx            полоса арок/филлеров гайда
-    WatchReturn.tsx       «Досмотрел N-ю?» при возврате из Yummy
+    WatchReturn.tsx       «Досмотрел N-ю?» при возврате с внешней ссылки Yummy
   pages/                  Home, Title, Catalog, Calendar, Top100, Tops, Tracker, Guides, Reports,
                           Settings, Login
 extension/                расширение Chrome: content.js (панель на Yummy), background.js (запросы к API),
@@ -110,7 +112,7 @@ PRODUCT.md                продуктовое описание и голос 
 | `users` | аккаунты | login, pass_hash/salt (PBKDF2 100k), role (admin/user), tg_chat_id, notify_episodes, notify_reports, ai_day/ai_used (квота ИИ), ext_token_hash |
 | `sessions` | вход | token (кука `nya_s`, 60 дней), user_id, expires_at |
 | `entries` | трекер | PK (user_id, anime_id); status, episode, score 1–10, drop_reason, notify; **копия карточки тайтла** (title, url, poster, episodes_total/aired, genres…), чтобы списки открывались без Yummy |
-| `watch_log` | история +1 серии | user_id, anime_id, episode, minutes, at — для статистики |
+| `watch_log` | история просмотра | user_id, anime_id, episode, minutes, at — для статистики и истории |
 | `dismissed` | скрытое | kind = calendar / top / report |
 | `tops` | личные топы | prompt, rules (JSON), items (JSON), source (ai/archive/manual) |
 | `guides` | гайды, общие для всех | anime_id, data (JSON Guide), source, updated_at |
@@ -120,9 +122,11 @@ PRODUCT.md                продуктовое описание и голос 
 
 ## 5. Внешние источники
 
-- **Yummy Anime API** `https://api.yani.tv` (`worker/lib/yani.ts`) — единственный источник тайтлов:
+- **Yummy Anime API** `https://api.yani.tv` (`worker/lib/yani.ts`) — основной источник метаданных тайтлов:
   карточки, поиск, каталог с фильтрами, расписание выхода, рекомендации. Ответы кэшируются (Cache API, TTL на запрос).
   Тайтл адресуется числовым `id` или строковым `url` (slug, тот же, что в адресе на сайте Yummy).
+- **Embed Player API (Kodik)** `https://kodikapi.com/search` — получение ссылки на `iframe`-плеер и списка озвучек
+  по `shikimoriId` или `malId` тайтла (если задан секрет `KODIK_TOKEN`). Ответы кэшируются в Cache API.
 - **Jikan (MyAnimeList)** — названия серий и филлеры для гайдов (по `malId`), с ретраями на 429 и дедлайном 15 с.
 - **ИИ** (`askAI`): если есть `ANTHROPIC_API_KEY` → Claude; иначе если `GEMINI_API_KEY` → Gemini (при ошибке откат на Workers AI);
   иначе Workers AI. Квота `AI_DAILY_LIMIT` в день; кончилась — топы собираются без ИИ (эвристики), а не ошибкой.
@@ -136,8 +140,8 @@ PRODUCT.md                продуктовое описание и голос 
 - **Аккаунт:** `POST /api/auth/register|login|logout`, `GET|PUT /api/me` (имя, уведомления, пароль),
   `POST /api/me/telegram/code`, `DELETE /api/me/telegram`, `GET|POST|DELETE /api/me/ext-token`,
   `GET /api/me/export`, `POST /api/me/import` (весь аккаунт одним JSON).
-- **Тайтлы:** `GET /api/genres`, `/api/anime/search?q=`, `/api/anime/catalog?…` (`hooks=1` — только тайтлы из Топ-100 с «крючками»),
-  `/api/anime/:idOrUrl` (карточка + запись трекера + место в Топ-100), `/api/top100`.
+- **Тайтлы и плеер:** `GET /api/genres`, `/api/anime/search?q=`, `/api/anime/catalog?…` (`hooks=1` — только тайтлы из Топ-100 с «крючками»),
+  `/api/anime/:idOrUrl` (карточка + запись трекера + место в Топ-100), `GET /api/anime/:id/player` (ссылка и озвучки для embed-плеера), `/api/top100`.
 - **Гайды:** `GET /api/anime/:id/guide`, `GET /api/guides`, `PUT /api/anime/:id/guide/arcs` (ручная правка арок).
 - **Трекер:** `GET /api/entries?status=`, `PUT /api/entries/:id` (status, episode, score, dropReason, notify),
   `POST /api/entries/:id/plus` (+1 серия), `DELETE /api/entries/:id`, `GET /api/stats`, `GET /api/today`.
@@ -152,14 +156,15 @@ PRODUCT.md                продуктовое описание и голос 
 
 ## 7. Ключевая логика
 
-### Трекер (`worker/lib/entries.ts → upsertEntry`)
+### Трекер и встроенный плеер (`worker/lib/entries.ts`, `src/components/Player.tsx`)
 - Статусы: `watching` (Смотрю), `planned` (В планах), `completed` (Просмотрено), `paused` (На паузе), `dropped` (Брошено).
 - Серия не больше общего числа и не меньше 0.
 - Отметил последнюю серию вышедшего целиком тайтла → статус сам становится `completed`.
 - `completed` с известным числом серий → серия = всего.
 - Отметил серию у `planned`/`paused` → статус `watching`.
-- Каждое +1 пишется в `watch_log` (минуты = длительность серии) — отсюда статистика.
+- Каждое +1 пишется в `watch_log` (минуты = длительность серии) — отсюда история и статистика.
 - В записи хранится копия карточки тайтла; она обновляется, когда тайтл открывают на сайте или в расширении.
+- **Синхронизация плеера (`Player.tsx`)**: слушает `window.postMessage` от `iframe` Kodik (`kodik_player_play`, `kodik_player_time_update`, `kodik_player_video_ended`, смена эпизода) и автоматически обновляет текущую серию, историю просмотра и сохранённый таймкод старта (`start_from`).
 
 ### Подсказки по сериям (`src/lib/entry.ts → epState`)
 Для онгоингов: «N новых», «новая серия в четверг»; для вышедших целиком: «Можно смотреть N-ю».
@@ -202,8 +207,8 @@ PRODUCT.md                продуктовое описание и голос 
 - Все запросы делает `background.js` (токен не попадает в страницу Yummy) на `/api/ext/*`.
 - Токен создаётся в Настройках сайта, в базе хранится только SHA-256; новый токен отменяет старый.
 
-### «Досмотрел?» на сайте (`src/components/WatchReturn.tsx`)
-Клик по ссылке на Yummy запоминается в localStorage; при возврате во вкладку через 4 минуты–8 часов
+### «Досмотрел?» при переходе на Yummy (`src/components/WatchReturn.tsx`)
+Клик по запасной ссылке на Yummy запоминается в localStorage; при возврате во вкладку через 4 минуты–8 часов
 сайт спрашивает «Досмотрел N-ю серию?». Не спрашивает, если запись уже обновлена после клика, тайтл досмотрен/брошен,
 это анонс или следующая серия ещё не вышла.
 
@@ -226,7 +231,6 @@ PRODUCT.md                продуктовое описание и голос 
 
 ## 10. Что можно развивать (идеи владельца)
 
-- История просмотров и «Продолжить» (данные уже есть в `watch_log`).
+- Расширенная история просмотров, продолжение с точного таймкода и выбор предпочитаемой озвучки по умолчанию.
 - Официальные трейлеры YouTube на странице тайтла.
-- Плеер своих файлов с диска (пропуск опенинга, автопереход, отметки в трекере).
-- Ссылки на легальные платформы.
+- Плеер своих локальных файлов с диска (пропуск опенинга, автопереход, отметки в трекере).

@@ -2,7 +2,7 @@ import type { Env } from './env';
 import type { AnimeCard, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, safeEqual, toUser, userById, type UserRow } from './lib/auth';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem } from './lib/ai';
@@ -99,6 +99,25 @@ router.del('/api/me/telegram', async (req, { env }) => {
   const u = await requireUser(req, env);
   await env.DB.prepare('UPDATE users SET tg_chat_id = NULL, tg_username = NULL WHERE id = ?').bind(u.id).run();
   return json({ user: toUser((await userById(env, u.id))!) });
+});
+
+// Токен для расширения браузера. Показываем один раз, в базе только хеш.
+router.get('/api/me/ext-token', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  return json({ active: await hasExtToken(env, u.id) });
+});
+
+router.post('/api/me/ext-token', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  const token = 'nya_' + randomToken(24);
+  await env.DB.prepare('UPDATE users SET ext_token_hash = ? WHERE id = ?').bind(await sha256(token), u.id).run();
+  return json({ token });
+});
+
+router.del('/api/me/ext-token', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  await env.DB.prepare('UPDATE users SET ext_token_hash = NULL WHERE id = ?').bind(u.id).run();
+  return json({ ok: true });
 });
 
 router.get('/api/me/export', async (req, { env }) => {
@@ -286,19 +305,72 @@ router.put('/api/entries/:id', async (req, { env }, { id }) => {
   return json({ entry: e });
 });
 
+/** +1 серия; если тайтла нет в трекере — начинаем смотреть с первой. */
+async function plusOne(env: Env, userId: number, id: number | string) {
+  const row = await getEntry(env, userId, Number(id));
+  if (!row) {
+    const a = await getAnime(String(id)).catch(() => null);
+    if (!a) throw notFound('Тайтл не найден');
+    return upsertEntry(env, userId, a, { status: 'watching', episode: 1 });
+  }
+  return upsertEntry(env, userId, entryAsAnime(row) as any, { episode: row.episode + 1 });
+}
+
 router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
-  const row = await getEntry(env, u.id, Number(id));
-  if (!row) {
-    const a = await getAnime(id).catch(() => null);
-    if (!a) throw notFound('Тайтл не найден');
-    return json({ entry: await upsertEntry(env, u.id, a, { status: 'watching', episode: 1 }) });
-  }
-  return json({ entry: await upsertEntry(env, u.id, entryAsAnime(row) as any, { episode: row.episode + 1 }) });
+  return json({ entry: await plusOne(env, u.id, id) });
 });
 
 router.del('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
+  await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
+  return json({ ok: true });
+});
+
+// ---------- Расширение для браузера (панель на страницах Yummy Anime) ----------
+// Только токен в заголовке, без кук: поэтому запросы с чужих источников здесь безопасны.
+
+const extAnime = (a: AnimeCard) => ({ id: a.id, url: a.url, title: a.title, poster: a.poster, kind: a.kind, episodes: a.episodes, statusAlias: a.statusAlias });
+
+router.get('/api/ext/me', async (req, { env }) => {
+  const u = await requireExtUser(req, env);
+  return json({ name: u.name });
+});
+
+router.get('/api/ext/item/:url', async (req, { env }, { url }) => {
+  const u = await requireExtUser(req, env);
+  const a = await getAnime(url).catch(() => null);
+  if (!a) throw notFound('Тайтл не найден');
+  const e = await getEntry(env, u.id, a.id);
+  if (e) {
+    await env.DB.prepare('UPDATE entries SET episodes_total = ?, episodes_aired = ?, poster = ?, title = ? WHERE user_id = ? AND anime_id = ?')
+      .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u.id, a.id)
+      .run();
+  }
+  return json({ anime: extAnime(a), entry: e ? toEntry((await getEntry(env, u.id, a.id))!) : null });
+});
+
+router.post('/api/ext/item/:id/plus', async (req, { env }, { id }) => {
+  const u = await requireExtUser(req, env);
+  return json({ entry: await plusOne(env, u.id, id) });
+});
+
+router.put('/api/ext/item/:id', async (req, { env }, { id }) => {
+  const u = await requireExtUser(req, env);
+  const b = await body<{ status?: Status; episode?: number }>(req);
+  if (b.status && !STATUSES.has(b.status)) throw bad('status');
+  const row = await getEntry(env, u.id, Number(id));
+  const a = row ? (entryAsAnime(row) as any) : await getAnime(id).catch(() => null);
+  if (!a) throw notFound('Тайтл не найден');
+  const e = await upsertEntry(env, u.id, a, {
+    status: b.status,
+    episode: b.episode === undefined ? undefined : Math.max(0, b.episode | 0),
+  });
+  return json({ entry: e });
+});
+
+router.del('/api/ext/item/:id', async (req, { env }, { id }) => {
+  const u = await requireExtUser(req, env);
   await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
   return json({ ok: true });
 });

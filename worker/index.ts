@@ -12,20 +12,19 @@ export default {
     setYaniBase(env.YANI_BASE);
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/tg/')) return env.ASSETS.fetch(req);
+    // Расширение браузера ходит с чужого источника, но только с токеном в заголовке (без кук)
+    const ext = url.pathname.startsWith('/api/ext/');
+    if (ext && req.method === 'OPTIONS') return new Response(null, { status: 204, headers: EXT_CORS });
     // Защита от CSRF: изменяющие запросы только со своего сайта
-    if (req.method !== 'GET' && url.pathname.startsWith('/api/')) {
+    if (!ext && req.method !== 'GET' && url.pathname.startsWith('/api/')) {
       const origin = req.headers.get('origin');
       if (origin && origin !== url.origin) return json({ error: 'Чужой источник запроса' }, { status: 403 });
     }
-    const m = router.match(req.method, url.pathname);
-    if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
-    try {
-      return await m.h(req, { env, url, exec }, m.params);
-    } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, { status: e.status });
-      console.error(e);
-      return json({ error: 'Что-то сломалось на сервере. Попробуй ещё раз.' }, { status: 500 });
-    }
+    const res = await handle(req, env, url, exec);
+    if (!ext) return res;
+    const h = new Headers(res.headers);
+    for (const [k, v] of Object.entries(EXT_CORS)) h.set(k, v);
+    return new Response(res.body, { status: res.status, headers: h });
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
@@ -34,6 +33,25 @@ export default {
     else exec.waitUntil(checkEpisodes(env));
   },
 } satisfies ExportedHandler<Env>;
+
+const EXT_CORS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-max-age': '86400',
+};
+
+async function handle(req: Request, env: Env, url: URL, exec: ExecutionContext) {
+  const m = router.match(req.method, url.pathname);
+  if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
+  try {
+    return await m.h(req, { env, url, exec }, m.params);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, { status: e.status });
+    console.error(e);
+    return json({ error: 'Что-то сломалось на сервере. Попробуй ещё раз.' }, { status: 500 });
+  }
+}
 
 /** Новые серии: сравниваем число вышедших серий с прошлой проверкой и пишем в Telegram. */
 export async function checkEpisodes(env: Env) {

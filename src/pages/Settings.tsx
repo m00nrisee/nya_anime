@@ -11,6 +11,7 @@ export default function Settings() {
     <main className="wrap col" style={{ gap: 24, maxWidth: 880 }}>
       <h1 className="h1">Настройки</h1>
       <Telegram user={user} setUser={setUser} />
+      <Extension />
       <Profile user={user} setUser={setUser} />
       <Data />
       {user.role === 'admin' ? <Admin /> : null}
@@ -68,6 +69,46 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
       <div className="col" style={{ gap: 10, paddingTop: 4 }}>
         <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Для тайтлов в «Смотрю» и «В планах», кроме скрытых из календаря" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
         <Toggle on={user.notifyReports} label="Отчёт по анонсам" sub="Понедельник, 9:00 по Ташкенту" onClick={() => put({ notifyReports: !user.notifyReports })} />
+      </div>
+    </Card>
+  );
+}
+
+function Extension() {
+  const toast = useToast();
+  const st = useLoad(() => api.get<{ active: boolean }>('/api/me/ext-token'), []);
+  const [token, setToken] = useState<string | null>(null);
+  const create = async () => {
+    if (st.data?.active && !confirm('Создать новый токен? Старый перестанет работать в расширении.')) return;
+    try { setToken((await api.post<{ token: string }>('/api/me/ext-token')).token); st.setData({ active: true }); } catch (e: any) { toast(e.message); }
+  };
+  const revoke = async () => {
+    if (!confirm('Отключить расширение? Панель на Yummy перестанет работать.')) return;
+    try { await api.del('/api/me/ext-token'); setToken(null); st.setData({ active: false }); toast('Токен отключён'); } catch (e: any) { toast(e.message); }
+  };
+  const copy = (t: string, msg: string) => navigator.clipboard.writeText(t).then(() => toast(msg), () => toast('Не скопировалось: выдели и скопируй вручную'));
+  const code = { background: '#0000004d', padding: '2px 8px', borderRadius: 8, fontWeight: 700 } as const;
+  return (
+    <Card title="Расширение для браузера" sub="Панель трекера прямо на странице тайтла Yummy Anime: отметить серию и сменить статус, не уходя от плеера.">
+      <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.8, color: 'var(--text-2)' }}>
+        <li><a className="link" href="/nya-extension.zip" download>Скачай архив</a> и распакуй его.</li>
+        <li>Открой <code style={code}>chrome://extensions</code>, включи «Режим разработчика» справа сверху.</li>
+        <li>Нажми «Загрузить распакованное» и выбери папку <code style={code}>nya-extension</code>.</li>
+        <li>В открывшемся окне вставь адрес сайта и токен.</li>
+      </ol>
+      {token ? (
+        <div className="col" style={{ gap: 10 }}>
+          <div className="row" style={{ gap: 10 }}>
+            <input className="field grow" readOnly value={token} onFocus={(e) => e.currentTarget.select()} aria-label="Токен расширения" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }} />
+            <button className="btn primary sm" style={{ boxShadow: 'none' }} onClick={() => copy(token, 'Токен скопирован')}>Скопировать</button>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Токен показывается один раз. Адрес сайта: <button className="link" onClick={() => copy(location.origin, 'Адрес скопирован')}>{location.origin}</button></p>
+        </div>
+      ) : null}
+      <div className="row" style={{ gap: 10 }}>
+        {st.data?.active ? <span className="chip green">Подключено</span> : null}
+        <button className={st.data?.active ? 'btn ghost sm' : 'btn primary sm'} style={{ boxShadow: 'none' }} onClick={create}>{st.data?.active ? 'Новый токен' : 'Создать токен'}</button>
+        {st.data?.active ? <button className="btn ghost sm" onClick={revoke}>Отключить</button> : null}
       </div>
     </Card>
   );

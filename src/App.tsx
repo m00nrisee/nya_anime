@@ -2,6 +2,7 @@ import type React from 'react';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
+import { WatchReturn } from './components/WatchReturn';
 import { useAuth } from './lib/auth';
 import Home from './pages/Home';
 
@@ -33,6 +34,7 @@ export default function App() {
   return (
     <>
       <Header />
+      <WatchReturn />
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
@@ -20,6 +20,21 @@ export default function Title() {
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
   useEffect(() => setEntry(r.data?.entry ?? null), [r.data]);
+  // Отметил серию в подсказке «Досмотрел?» или вернулся из Yummy, где отметил в расширении
+  const animeId = r.data?.anime.id;
+  const reload = useRef(r.reload);
+  reload.current = r.reload;
+  useEffect(() => {
+    const onEntry = (ev: Event) => { const e = (ev as CustomEvent<Entry>).detail; if (e.animeId === animeId) setEntry(e); };
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 30_000) reload.current();
+    };
+    window.addEventListener('nya:entry', onEntry);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.removeEventListener('nya:entry', onEntry); document.removeEventListener('visibilitychange', onVis); };
+  }, [animeId]);
   useEffect(() => {
     if (r.data) document.title = r.data.anime.title + ' — Nya Anime';
     return () => { document.title = 'Nya Anime'; };

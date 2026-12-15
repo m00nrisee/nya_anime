@@ -104,3 +104,23 @@ export async function destroySession(req: Request, env: Env) {
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
+
+export async function sha256(s: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Пользователь расширения: заголовок `Authorization: Bearer nya_…`. Куки здесь не используются. */
+export async function requireExtUser(req: Request, env: Env) {
+  const h = req.headers.get('authorization') || '';
+  const m = /^Bearer\s+(nya_[0-9a-f]{40,})$/i.exec(h.trim());
+  if (!m) throw new HttpError(401, 'Нет токена расширения');
+  const row = await env.DB.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.ext_token_hash = ?`).bind(await sha256(m[1])).first<UserRow>();
+  if (!row) throw new HttpError(401, 'Токен не подходит: создай новый в настройках Nya');
+  return row;
+}
+
+export async function hasExtToken(env: Env, userId: number) {
+  const r = await env.DB.prepare('SELECT ext_token_hash FROM users WHERE id = ?').bind(userId).first<{ ext_token_hash: string | null }>();
+  return !!r?.ext_token_hash;
+}

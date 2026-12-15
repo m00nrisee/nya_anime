@@ -10,7 +10,8 @@
     "db:migrate:local": "wrangler d1 migrations apply nya --local",
     "db:migrate": "wrangler d1 migrations apply nya --remote",
     "deploy": "npm run build && wrangler deploy",
-    "test": "vitest run"
+    "test": "vitest run",
+    "context": "node scripts/pack-context.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

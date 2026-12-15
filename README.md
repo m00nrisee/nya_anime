@@ -6,6 +6,7 @@
 здесь всё помнится. Только для компьютера.
 
 - Запуск и деплой: [docs/DEPLOY.md](docs/DEPLOY.md)
+- Устройство и логика (для людей и ИИ): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), весь проект одним файлом: `npm run context`
 - Что сделано: [docs/PROGRESS.md](docs/PROGRESS.md)
 - Вопросы к владельцу: [docs/DECISIONS.md](docs/DECISIONS.md)
 

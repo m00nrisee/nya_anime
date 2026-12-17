@@ -23,17 +23,18 @@ export default {
     // Защита от CSRF: изменяющие запросы только со своего сайта
     if (!ext && req.method !== 'GET' && url.pathname.startsWith('/api/')) {
       const origin = req.headers.get('origin');
-      if (origin && origin !== url.origin) return json({ error: 'Чужой источник запроса' }, { status: 403 });
+      if ((origin && origin !== url.origin) || req.headers.get('sec-fetch-site') === 'cross-site') return protectApi(json({ error: 'Чужой источник запроса' }, { status: 403 }));
     }
     const res = await handle(req, env, url, exec);
-    if (!ext) return res;
+    if (!ext) return protectApi(res);
     const h = new Headers(res.headers);
     for (const [k, v] of Object.entries(EXT_CORS)) h.set(k, v);
-    return new Response(res.body, { status: res.status, headers: h });
+    return protectApi(new Response(res.body, { status: res.status, headers: h }));
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
     setYaniBase(env.YANI_BASE);
+    exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
     if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env));
     else exec.waitUntil(checkEpisodes(env));
   },
@@ -46,10 +47,19 @@ const EXT_CORS: Record<string, string> = {
   'access-control-max-age': '86400',
 };
 
+export function protectApi(res: Response): Response {
+  const headers = new Headers(res.headers);
+  headers.set('cache-control', 'no-store');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'no-referrer');
+  headers.set('x-frame-options', 'DENY');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 async function handle(req: Request, env: Env, url: URL, exec: ExecutionContext) {
-  const m = router.match(req.method, url.pathname);
-  if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
   try {
+    const m = router.match(req.method, url.pathname);
+    if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
     return await m.h(req, { env, url, exec }, m.params);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, { status: e.status });

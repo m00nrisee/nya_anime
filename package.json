@@ -4,14 +4,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "wrangler dev --port 8787",
+    "dev:api": "wrangler dev --port 8787 --local --local-upstream localhost:8787",
     "build": "node scripts/pack-extension.mjs && tsc -b && vite build",
     "typecheck": "tsc -b",
     "db:migrate:local": "wrangler d1 migrations apply nya --local",
     "db:migrate": "wrangler d1 migrations apply nya --remote",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
-    "context": "node scripts/pack-context.mjs"
+    "context": "node scripts/pack-context.mjs",
+    "test:ui": "vitest run src"
   },
   "dependencies": {
     "react": "^19.3.1",

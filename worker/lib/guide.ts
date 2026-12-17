@@ -3,7 +3,8 @@
 // Арки — из архива владельца, иначе ИИ делит по названиям серий (с пометкой «может быть неточно»).
 import type { Env } from '../env';
 import type { AnimeFull, Arc, Guide } from '../../shared/types';
-import { now } from './http';
+import { now, HttpError } from './http';
+import { randomToken } from './auth';
 import { askAI } from './ai';
 import archive from '../data/guides.json';
 
@@ -19,7 +20,10 @@ async function jikanEpisodes(malId: number, max = 1200): Promise<JikanEp[]> {
   const deadline = Date.now() + 15000; // не держим страницу дольше 15 секунд
   let retries = 0;
   for (let page = 1; page <= 15 && out.length < max && Date.now() < deadline; page++) {
-    const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(Math.min(8000, remaining)) }).catch(() => null);
+    if (!res) break;
     if (res.status === 429 && retries++ < 4) {
       await new Promise((r) => setTimeout(r, 1200));
       page--;
@@ -44,7 +48,7 @@ async function aiArcs(env: Env, a: AnimeFull, eps: JikanEp[], totalEps: number):
   const text = await askAI(env, sys, `Аниме: ${a.title} (${a.otherTitles.slice(0, 2).join(', ')})\nСерии:\n${titles}`);
   const s = text.indexOf('[');
   const arr = JSON.parse(text.slice(s, text.lastIndexOf(']') + 1)) as Arc[];
-  return cleanArcs(arr, eps.length);
+  return cleanArcs(arr, totalEps);
 }
 
 /** Названий серий нет (MyAnimeList недоступен) — просим ИИ вспомнить арки известного тайтла. */
@@ -62,13 +66,14 @@ async function aiArcsFromKnowledge(env: Env, a: AnimeFull, total: number): Promi
   return clean.length && clean.at(-1)!.to === total && clean.length >= 2 ? clean : [];
 }
 
-function cleanArcs(arr: Arc[], total: number): Arc[] {
-  const clean = arr
-    .map((x) => ({ name: String(x.name).slice(0, 60), from: Math.max(1, +x.from | 0), to: Math.min(total, +x.to | 0) }))
-    .filter((x) => x.to >= x.from)
+export function cleanArcs(arr: unknown, total: number): Arc[] {
+  if (!Array.isArray(arr) || !Number.isSafeInteger(total) || total < 1) return [];
+  if (!arr.length || arr.some((x) => !x || typeof x.name !== 'string' || !x.name.trim() ||
+    !Number.isSafeInteger(x.from) || !Number.isSafeInteger(x.to) ||
+    x.from < 1 || x.to < x.from || x.to > total)) return [];
+  const clean = arr.map((x) => ({ name: x.name.trim().slice(0, 60), from: x.from, to: x.to }))
     .sort((x, y) => x.from - y.from);
-  // Проверка: арки должны начинаться с 1 и идти подряд
-  if (!clean.length || clean[0].from !== 1) return [];
+  if (clean[0].from !== 1 || clean.at(-1)!.to !== total) return [];
   for (let i = 1; i < clean.length; i++) if (clean[i].from !== clean[i - 1].to + 1) return [];
   return clean;
 }
@@ -76,13 +81,15 @@ function cleanArcs(arr: Arc[], total: number): Arc[] {
 /** Гайд без арок и филлеров, собранный не до конца, пересобираем: через 6 часов или когда открыл вошедший. */
 const STALE = 6 * 3600;
 
-export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean } = {}): Promise<Guide> {
-  if (!opts.rebuild) {
+export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean; reserveAi?: () => Promise<boolean> } = {}): Promise<Guide> {
+  let previous: Guide | undefined;
+  {
     const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(a.id).first<{ data: string }>();
     if (row) {
-      const g = JSON.parse(row.data) as Guide & { incomplete?: boolean; aiPending?: boolean };
+      const g = JSON.parse(row.data) as Guide;
+      previous = g;
       const stale = (g.incomplete && now() - g.updatedAt > STALE) || (g.aiPending && opts.useAi);
-      if (!stale) {
+      if (!opts.rebuild && !stale) {
         // Порядок просмотра и число серий берём свежими: выходят новые сезоны
         g.order = orderFrom(a, g.order);
         g.total = a.episodes?.count || g.total;
@@ -91,18 +98,46 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
       }
     }
   }
+  const token = randomToken();
+  const t = now();
+  const lease = await env.DB.prepare(
+    'INSERT INTO guide_locks (anime_id, token, expires_at) VALUES (?, ?, ?) ' +
+    'ON CONFLICT(anime_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at WHERE expires_at <= ?'
+  ).bind(a.id, token, t + 300, t).run();
+  if (!lease.meta.changes) {
+    if (previous) return previous;
+    throw new HttpError(409, 'Гайд уже собирается. Попробуй немного позже.');
+  }
+  try {
+    // Повторная проверка после получения блокировки.
+    const latest = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(a.id).first<{ data: string }>();
+    if (latest) {
+      const fresh = JSON.parse(latest.data) as Guide;
+      if (!opts.rebuild && (!fresh.incomplete || now() - fresh.updatedAt <= STALE) && !(fresh.aiPending && opts.useAi)) {
+        fresh.order = orderFrom(a, fresh.order);
+        return fresh;
+      }
+      previous = fresh;
+    }
+    return await generateGuide(env, a, opts, previous, token);
+  } finally {
+    await env.DB.prepare('DELETE FROM guide_locks WHERE anime_id = ? AND token = ?').bind(a.id, token).run().catch(() => console.warn('Guide lease release failed'));
+  }
+}
+
+async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean; reserveAi?: () => Promise<boolean> }, previous: Guide | undefined, token: string): Promise<Guide> {
   const arch = (archive as Record<string, any>)[String(a.id)];
-  const g: Guide & { incomplete?: boolean; aiPending?: boolean } = {
+  const g: Guide = {
     animeId: a.id,
     title: a.title,
     url: a.url,
     poster: a.poster,
     total: a.episodes?.count || a.episodes?.aired || null,
-    arcs: arch?.arcs ? [...arch.arcs] : [],
+    arcs: previous?.source === 'manual' ? [...previous.arcs] : arch?.arcs ? [...arch.arcs] : [],
     fillers: arch?.fillers ? [...arch.fillers] : [],
     order: orderFrom(a, []),
     notes: arch?.notes ? [...arch.notes] : [],
-    source: arch ? 'archive' : 'auto',
+    source: previous?.source === 'manual' ? 'manual' : arch ? 'archive' : 'auto',
     arcsApprox: false,
     updatedAt: now(),
   };
@@ -111,27 +146,54 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
   const n = g.total || 0;
   const series = a.kindAlias !== 'movie' && n > 1;
   const wantArcs = series && n >= 24 && !g.arcs.length;
+  const missing: NonNullable<Guide['missing']> = [];
+  const expectedEpisodes = Math.min(n, a.episodes?.aired || n);
   let eps: JikanEp[] = [];
-  // Филлеры и названия серий из MyAnimeList
-  if (series && a.malId && n > 12 && (!g.fillers.length || wantArcs)) {
+  const wantFillers = series && n > 12 && !Array.isArray(arch?.fillers);
+  if (series && a.malId && n > 12 && (wantFillers || wantArcs)) {
     try {
-      eps = await jikanEpisodes(a.malId);
+      eps = await jikanEpisodes(a.malId, Math.min(expectedEpisodes, 1200));
     } catch {
-      eps = [];
-    }
-    if (!eps.length) g.incomplete = true; // MyAnimeList не ответил — попробуем позже
-    if (!g.fillers.length) {
-      g.fillers = eps.filter((e) => e.filler || e.recap).map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }));
+      // Не превращаем ошибку источника в подтверждение отсутствия филлеров.
     }
   }
+  if (wantFillers) {
+    const ids = new Set(eps.map((e) => e.mal_id));
+    const complete = expectedEpisodes > 0 && Array.from({ length: expectedEpisodes }, (_, i) => i + 1).every((id) => ids.has(id));
+    const known = [...(previous?.fillers || []), ...eps.filter((e) => e.filler || e.recap)
+      .map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }))];
+    const current = eps.filter((e) => e.filler || e.recap)
+      .map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }));
+    g.fillers = [...new Map((complete ? current : known).map((f) => [f.ep, f])).values()]
+      .filter((f) => f.ep >= 1 && f.ep <= n).sort((x, y) => x.ep - y.ep);
+    if (!complete) missing.push('fillers');
+  }
   if (wantArcs) {
-    if (opts.useAi) {
-      g.arcs = await aiArcs(env, a, eps, n).catch(() => []);
+    if (opts.useAi && (!opts.reserveAi || await opts.reserveAi())) {
+      const allTitles = new Set(eps.filter((e) => e.title).map((e) => e.mal_id));
+      const completeTitles = n <= 1200 && Array.from({ length: n }, (_, i) => i + 1).every((id) => allTitles.has(id));
+      g.arcs = await aiArcs(env, a, completeTitles ? eps : [], n).catch(() => []);
+      if (!g.arcs.length && previous?.arcsApprox) g.arcs = cleanArcs(previous.arcs, n);
       if (g.arcs.length) {
         g.arcsApprox = true;
         g.source = 'ai';
-      } else g.incomplete = true;
-    } else g.aiPending = true; // открыл гость — арки соберём, когда зайдёт вошедший
+      } else missing.push('arcs');
+    } else {
+      const cached = previous?.arcsApprox ? cleanArcs(previous.arcs, n) : [];
+      if (cached.length) {
+        g.arcs = cached;
+        g.arcsApprox = true;
+        g.source = 'ai';
+      } else {
+        g.aiPending = !opts.useAi;
+        missing.push('arcs');
+      }
+    }
+  }
+  if (missing.length) {
+    g.missing = missing;
+    g.incomplete = true;
+    g.retryAfter = g.updatedAt + STALE;
   }
   if (g.fillers.length) {
     const fl = compress(g.fillers.filter((f) => f.kind === 'filler').map((f) => f.ep));
@@ -139,9 +201,10 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
     if (fl && !g.notes.some((x) => x.startsWith('Филлеры'))) g.notes.push(`Филлеры, можно пропустить: ${fl}.`);
     if (rc && !g.notes.some((x) => x.startsWith('Пересказы'))) g.notes.push(`Пересказы, можно пропустить: ${rc}.`);
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO guides (anime_id, data, source, updated_at) VALUES (?, ?, ?, ?)')
-    .bind(a.id, JSON.stringify(g), g.source, g.updatedAt)
+  const saved = await env.DB.prepare('INSERT OR REPLACE INTO guides (anime_id, data, source, updated_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM guide_locks WHERE anime_id = ? AND token = ? AND expires_at > ?)')
+    .bind(a.id, JSON.stringify(g), g.source, g.updatedAt, a.id, token, now())
     .run();
+  if (!saved.meta.changes) throw new HttpError(409, 'Время сборки гайда истекло. Попробуй ещё раз.');
   return g;
 }
 
@@ -171,8 +234,16 @@ export async function saveArcs(env: Env, animeId: number, arcs: Arc[]) {
   const g = JSON.parse(row.data) as Guide;
   g.arcs = arcs.map((x) => ({ name: String(x.name).slice(0, 60), from: +x.from | 0, to: +x.to | 0, note: x.note ? String(x.note).slice(0, 80) : undefined }));
   g.arcsApprox = false;
+  if (g.arcs.length && g.missing) g.missing = g.missing.filter((x) => x !== 'arcs');
+  if (g.arcs.length) delete g.aiPending;
+  if (g.missing && !g.missing.length) {
+    delete g.missing;
+    delete g.incomplete;
+    delete g.retryAfter;
+  }
   g.source = 'manual';
   g.updatedAt = now();
-  await env.DB.prepare('UPDATE guides SET data = ?, source = ?, updated_at = ? WHERE anime_id = ?').bind(JSON.stringify(g), g.source, g.updatedAt, animeId).run();
+  const result = await env.DB.prepare('UPDATE guides SET data = ?, source = ?, updated_at = ? WHERE anime_id = ? AND NOT EXISTS (SELECT 1 FROM guide_locks WHERE anime_id = ? AND expires_at > ?)').bind(JSON.stringify(g), g.source, g.updatedAt, animeId, animeId, now()).run();
+  if (!result.meta.changes) throw new HttpError(409, 'Гайд сейчас собирается. Попробуй позже.');
   return g;
 }

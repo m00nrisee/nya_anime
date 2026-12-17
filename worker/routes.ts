@@ -2,10 +2,11 @@ import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
-import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem } from './lib/ai';
+import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
+import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
@@ -31,28 +32,34 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 // ---------- Аккаунт ----------
 
 router.post('/api/auth/register', async (req, { env, url }) => {
+  await limitAuth(req, env, 'register');
   const b = await body<{ login?: string; name?: string; password?: string }>(req);
   const login = String(b.login || '').trim();
   const password = String(b.password || '');
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(login)) throw bad('Логин: 3–32 символа, латиница, цифры, точка, дефис, подчёркивание');
-  if (password.length < 8) throw bad('Пароль: не короче 8 символов');
+  if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?').bind(login).first();
   if (exists) throw bad('Такой логин уже занят');
-  const first = !(await env.DB.prepare('SELECT 1 FROM users LIMIT 1').first());
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
-  const r = await env.DB.prepare('INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(login, name, hash, salt, first ? 'admin' : 'user', now())
+  // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
+  const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), bootstrap ? 1 : 0)
     .run();
+  if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
-  if (first) await seedOwner(env, id);
+  if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
   const cookie = await createSession(env, id, url.protocol === 'https:');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
 
 router.post('/api/auth/login', async (req, { env, url }) => {
   const b = await body<{ login?: string; password?: string }>(req);
+  await limitAuth(req, env, 'login', String(b.login || '').trim());
+  if (String(b.password || '').length > 1024) throw new HttpError(401, 'Неверный логин или пароль');
   const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);
@@ -75,12 +82,15 @@ router.put('/api/me', async (req, { env }) => {
   if (b.notifyEpisodes !== undefined) await env.DB.prepare('UPDATE users SET notify_episodes = ? WHERE id = ?').bind(b.notifyEpisodes ? 1 : 0, u.id).run();
   if (b.notifyReports !== undefined) await env.DB.prepare('UPDATE users SET notify_reports = ? WHERE id = ?').bind(b.notifyReports ? 1 : 0, u.id).run();
   if (b.password !== undefined) {
-    if (String(b.password).length < 8) throw bad('Пароль: не короче 8 символов');
+    if (String(b.password).length < 8 || String(b.password).length > 1024) throw bad('Пароль: от 8 до 1024 символов');
     const row = await env.DB.prepare('SELECT pass_hash, pass_salt FROM users WHERE id = ?').bind(u.id).first<any>();
     const { hash } = await hashPassword(String(b.oldPassword || ''), row.pass_salt);
     if (!safeEqual(hash, row.pass_hash)) throw bad('Старый пароль не подходит');
     const n = await hashPassword(String(b.password));
-    await env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(n.hash, n.salt, u.id).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(n.hash, n.salt, u.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').bind(u.id, readCookie(req) || ''),
+    ]);
   }
   return json({ user: toUser((await userById(env, u.id))!) });
 });
@@ -234,7 +244,7 @@ router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
   const a = await getAnime(id).catch(() => null);
   if (!a) throw notFound('Тайтл не найден');
   const rebuild = url.searchParams.get('rebuild') === '1' && !!u && isAdmin(u);
-  return json({ guide: await getGuide(env, a, { rebuild, useAi: !!u }) });
+  return json({ guide: await getGuide(env, a, { rebuild, useAi: !!u, reserveAi: () => u ? aiAllowed(env, u) : Promise.resolve(false) }) });
 });
 
 /** Список готовых гайдов: архивные и уже собранные автоматически. */
@@ -242,7 +252,7 @@ router.get('/api/guides', async (req, { env }) => {
   const rows = (await env.DB.prepare('SELECT anime_id, data, source, updated_at FROM guides ORDER BY updated_at DESC LIMIT 100').all<any>()).results;
   const items = rows.map((r: any) => {
     const g = JSON.parse(r.data);
-    return { animeId: r.anime_id, title: g.title ?? null, poster: g.poster ?? null, url: g.url ?? null, total: g.total ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length, source: r.source, updatedAt: r.updated_at };
+    return { animeId: r.anime_id, title: g.title ?? null, poster: g.poster ?? null, url: g.url ?? null, total: g.total ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length, order: (g.order || []).length, source: r.source, updatedAt: r.updated_at, incomplete: g.incomplete, aiPending: g.aiPending, missing: g.missing, retryAfter: g.retryAfter };
   });
   // Старые записи без названия дополняем данными тайтла
   for (const it of items.filter((i) => !i.title).slice(0, 10)) {
@@ -254,7 +264,7 @@ router.get('/api/guides', async (req, { env }) => {
   for (const [id, g] of Object.entries(guidesArchive as Record<string, any>)) {
     if (have.has(Number(id))) continue;
     const a = await getAnime(id).catch(() => null);
-    if (a) items.push({ animeId: a.id, title: a.title, poster: a.poster, url: a.url, total: a.episodes?.count ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length || (g.order || []).length, source: 'archive', updatedAt: 0 });
+    if (a) items.push({ animeId: a.id, title: a.title, poster: a.poster, url: a.url, total: a.episodes?.count ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length, order: (g.order || []).length, source: 'archive', updatedAt: 0, incomplete: undefined, aiPending: undefined, missing: undefined, retryAfter: undefined });
   }
   return json({ items });
 });
@@ -535,6 +545,7 @@ const toTop = (r: any): Top => ({
   name: r.name,
   prompt: r.prompt,
   rules: JSON.parse(r.rules || '[]'),
+  requestedCount: savedTopCount(JSON.parse(r.rules || '[]')),
   items: JSON.parse(r.items || '[]'),
   source: r.source,
   createdAt: r.created_at,
@@ -549,10 +560,11 @@ router.get('/api/tops', async (req, { env }) => {
 
 router.post('/api/tops', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ name?: string; prompt?: string }>(req);
+  const b = await body<{ name?: string; prompt?: string; count?: number }>(req);
   const prompt = String(b.prompt || '').slice(0, 1000);
+  const count = resolveTopCount(b.count, prompt);
   const useAi = await aiAllowed(env, u);
-  const { rules, items } = await buildTop(env, u.id, prompt, useAi);
+  const { rules, items } = await buildTop(env, u.id, prompt, useAi, count);
   const name = String(b.name || '').trim().slice(0, 80) || autoName(prompt);
   const t = now();
   const r = await env.DB.prepare('INSERT INTO tops (user_id, name, prompt, rules, items, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -576,14 +588,17 @@ async function ownTop(env: Env, u: UserRow, id: string) {
 router.put('/api/tops/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
   const r: any = await ownTop(env, u, id);
-  const b = await body<{ name?: string; prompt?: string; rebuild?: boolean; items?: TopItem[] }>(req);
+  const b = await body<{ name?: string; prompt?: string; rebuild?: boolean; count?: number; items?: TopItem[] }>(req);
   const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) || r.name : r.name;
   const prompt = b.prompt !== undefined ? String(b.prompt).slice(0, 1000) : r.prompt;
   let rules = r.rules;
   let items = r.items;
+  if (b.count !== undefined) resolveTopCount(b.count, '');
   if (b.rebuild) {
+    const previous = savedTopCount(JSON.parse(r.rules || '[]'));
+    const count = resolveTopCount(b.count, b.prompt !== undefined && prompt !== r.prompt ? prompt : '', previous ?? resolveTopCount(undefined, r.prompt));
     const useAi = await aiAllowed(env, u);
-    const res = await buildTop(env, u.id, prompt, useAi);
+    const res = await buildTop(env, u.id, prompt, useAi, count);
     rules = JSON.stringify(res.rules);
     items = JSON.stringify(res.items);
   } else if (b.items) {

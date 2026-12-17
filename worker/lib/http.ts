@@ -15,7 +15,9 @@ export const notFound = (msg = 'Не найдено') => new HttpError(404, msg)
 
 export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
   try {
-    return (await req.json()) as T;
+    const value: unknown = await req.json();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad('Ожидался JSON-объект');
+    return value as T;
   } catch {
     throw bad('Ожидался JSON');
   }
@@ -43,7 +45,10 @@ export class Router<C> {
       let ok = true;
       for (let i = 0; i < parts.length; i++) {
         const p = r.parts[i];
-        if (p.startsWith(':')) params[p.slice(1)] = decodeURIComponent(parts[i]);
+        if (p.startsWith(':')) {
+          try { params[p.slice(1)] = decodeURIComponent(parts[i]); }
+          catch { throw bad('Некорректный адрес'); }
+        }
         else if (p !== parts[i]) { ok = false; break; }
       }
       if (ok) return { h: r.h, params };

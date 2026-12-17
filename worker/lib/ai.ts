@@ -1,5 +1,5 @@
 // ИИ: разбор запроса и сборка персонального топа.
-// Основной путь — Cloudflare Workers AI. Если задан ANTHROPIC_API_KEY, используется Claude.
+// Провайдеры: Claude и Gemini при наличии ключей, затем Cloudflare Workers AI.
 // Без ИИ топ всё равно собирается: по жанрам любимых тайтлов и оценкам.
 import type { Env } from '../env';
 import type { AnimeCard, TopItem } from '../../shared/types';
@@ -26,6 +26,30 @@ export interface Rules {
   count?: number;
 }
 
+/** Explicit count wins; old clients can specify a count in their prompt. */
+export function resolveTopCount(explicit: unknown, prompt: string, previous?: number): number {
+  if (explicit !== undefined) {
+    if (typeof explicit !== 'number' || !Number.isInteger(explicit) || explicit < 1 || explicit > 50)
+      throw new HttpError(400, 'Количество аниме: целое число от 1 до 50');
+    return explicit;
+  }
+  const match = prompt.match(/(?:^|[^\p{L}\p{N}])(?:топ|top)\s*[-–—:]?\s*(\d+)(?![\d.,])/iu)
+    ?? prompt.match(/(?:^|[^\p{L}\p{N}])(\d+)\s*(?:аниме|тайтл(?:а|ов)?)(?!\p{L})/iu);
+  if (match) return Math.max(1, Math.min(50, Number(match[1])));
+  return previous ?? 20;
+}
+
+/** Store the count in the existing rules array to keep old exports compatible. */
+export function savedTopCount(rules: unknown): number | undefined {
+  if (!Array.isArray(rules)) return undefined;
+  for (const rule of rules) {
+    if (typeof rule !== 'string') continue;
+    const m = /^Количество: (\d+)$/.exec(rule);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 50) return Number(m[1]);
+  }
+  return undefined;
+}
+
 export function rulesToChips(r: Rules): string[] {
   const out: string[] = [];
   if (r.likeTitles?.length) out.push('Похоже на: ' + r.likeTitles.slice(0, 3).join(', '));
@@ -39,6 +63,7 @@ export function rulesToChips(r: Rules): string[] {
   if (r.fromYear) out.push(`С ${r.fromYear} года`);
   if (r.toYear) out.push(`До ${r.toYear} года`);
   if (r.hooksFirstEpisode) out.push('Цепляет с 1-й серии');
+  if (r.count !== undefined) out.push(`Количество: ${r.count}`);
   out.push('Без просмотренного');
   return out;
 }
@@ -99,21 +124,27 @@ async function askClaude(env: Env, system: string, user: string): Promise<string
   return (j.content || []).map((c: any) => c.text || '').join('');
 }
 
-/** Порядок: Claude (если есть ключ) → Gemini (если есть ключ) → Workers AI. Сбой Gemini не ломает топ. */
+/** Порядок: Claude → Gemini → Workers AI; сбой любого провайдера не блокирует следующий. */
 export async function askAI(env: Env, system: string, user: string): Promise<string> {
-  if (env.ANTHROPIC_API_KEY) return askClaude(env, system, user);
-  if (env.GEMINI_API_KEY) {
+  const providers: [string, () => Promise<string>][] = [];
+  if (env.ANTHROPIC_API_KEY) providers.push(['Claude', () => askClaude(env, system, user)]);
+  if (env.GEMINI_API_KEY) providers.push(['Gemini', () => askGemini(env, system, user)]);
+  providers.push(['Workers AI', () => askWorkersAI(env, system, user)]);
+  for (const [name, call] of providers) {
     try {
-      return await askGemini(env, system, user);
-    } catch (e) {
-      console.log('Gemini недоступен, переключаюсь на Workers AI:', String(e));
+      const answer = await call();
+      if (typeof answer !== 'string' || !answer.trim()) throw new Error('empty response');
+      return answer;
+    } catch {
+      // Не логируем тело ответа провайдера, запрос пользователя или ключи.
+      console.warn(`AI provider failed: ${name}`);
     }
   }
-  return askWorkersAI(env, system, user);
+  throw new Error('AI providers unavailable');
 }
 
 async function askGemini(env: Env, system: string, user: string): Promise<string> {
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
@@ -123,7 +154,7 @@ async function askGemini(env: Env, system: string, user: string): Promise<string
       generationConfig: { temperature: 0.3, maxOutputTokens: 4000 },
     }),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Gemini ${res.status}`);
   const j: any = await res.json();
   const text = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
   if (!text) throw new Error('Gemini вернул пустой ответ');
@@ -136,17 +167,20 @@ async function askWorkersAI(env: Env, system: string, user: string): Promise<str
     max_tokens: 3000,
     temperature: 0.3,
   } as any);
-  return typeof r === 'string' ? r : r?.response ?? JSON.stringify(r);
+  return typeof r === 'string' ? r : typeof r?.response === 'string' ? r.response : '';
 }
 
 /** Дневной лимит ИИ на пользователя. Админа не ограничиваем. */
 export async function takeAiQuota(env: Env, u: UserRow) {
   if (u.role === 'admin') return;
   const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-  const limit = Number(env.AI_DAILY_LIMIT || 30);
-  const used = u.ai_day === day ? u.ai_used : 0;
-  if (used >= limit) throw new HttpError(429, `Лимит ИИ на сегодня исчерпан (${limit}). Завтра можно снова, а пока есть кнопка «Скопировать запрос для Claude».`);
-  await env.DB.prepare('UPDATE users SET ai_day = ?, ai_used = ? WHERE id = ?').bind(day, used + 1, u.id).run();
+  const configured = Number(env.AI_DAILY_LIMIT || 30);
+  const limit = Number.isSafeInteger(configured) && configured > 0 ? configured : 30;
+  const result = await env.DB.prepare(
+    'UPDATE users SET ai_used = CASE WHEN ai_day = ? THEN ai_used + 1 ELSE 1 END, ai_day = ? ' +
+    'WHERE id = ? AND (ai_day IS NULL OR ai_day <> ? OR ai_used < ?)'
+  ).bind(day, day, u.id, day, limit).run();
+  if (!result.meta.changes) throw new HttpError(429, `Лимит ИИ на сегодня исчерпан (${limit}). Завтра можно снова, а пока есть кнопка «Скопировать запрос для Claude».`);
 }
 
 export async function parseRules(env: Env, prompt: string, useAi: boolean): Promise<Rules> {
@@ -262,6 +296,7 @@ export async function candidates(env: Env, rules: Rules, taste: Taste): Promise<
     if (rules.maxEpisodes && n > rules.maxEpisodes) continue;
     if (rules.minEpisodes && n && n < rules.minEpisodes) continue;
     if (rules.excludeGenres?.some((g) => a.genres.includes(g))) continue;
+    if (rules.genres?.length && !rules.genres.some((g) => a.genres.includes(g))) continue;
     if (rules.excludeMovies && a.kindAlias === 'movie') continue;
     if (rules.hooksFirstEpisode && HOOKS.has(a.id) && HOOKS.get(a.id) !== 'Да') continue;
     const fr = baseTitle(a.title);
@@ -318,11 +353,13 @@ export const plural = (n: number, a: string, b: string, c: string) =>
   n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 
 /** Собирает топ: кандидаты → отбор по вкусу → ИИ выбирает и объясняет. */
-export async function buildTop(env: Env, userId: number, prompt: string, useAi: boolean, count = 20) {
+export async function buildTop(env: Env, userId: number, prompt: string, useAi: boolean, requestedCount?: number) {
+  const count = resolveTopCount(requestedCount, prompt);
   const rules = await parseRules(env, prompt, useAi);
+  rules.count = count;
   const taste = await loadTaste(env, userId);
   const cands = await candidates(env, rules, taste);
-  const ranked = cands.map((a) => ({ a, s: score(a, taste, rules) })).sort((x, y) => y.s - x.s).slice(0, 45);
+  const ranked = cands.map((a) => ({ a, s: score(a, taste, rules) })).sort((x, y) => y.s - x.s).slice(0, Math.max(45, count));
   let items: TopItem[] | null = null;
   if (useAi && ranked.length) {
     try {
@@ -352,7 +389,14 @@ export async function buildTop(env: Env, userId: number, prompt: string, useAi: 
       items = null;
     }
   }
-  if (!items) items = ranked.slice(0, count).map(({ a }) => toItem(a, simpleWhy(a, taste)));
+  if (!items) items = [];
+  const selected = new Set(items.map((item) => item.id));
+  for (const { a } of ranked) {
+    if (items.length >= count) break;
+    if (selected.has(a.id)) continue;
+    selected.add(a.id);
+    items.push(toItem(a, simpleWhy(a, taste)));
+  }
   return { rules: rulesToChips(rules), items };
 }
 
@@ -369,7 +413,7 @@ export async function claudePrompt(env: Env, userId: number, prompt: string) {
     taste.dropped.length ? `Что я бросил: ${taste.dropped.map((d) => d.title + (d.reason ? ` (${d.reason})` : '')).join('; ')}.` : '',
     `Уже видел, не предлагай: ${rows.map((r: any) => r.title).join('; ') || '—'}.`,
     '',
-    'Составь топ из 20 тайтлов. Без эротики. Для каждого одна строка в формате:',
+    `Составь топ из ${resolveTopCount(undefined, prompt)} тайтлов. Без эротики. Для каждого одна строка в формате:`,
     '1. Название на русском — почему мне зайдёт (одно предложение, сравни с тем, что мне понравилось)',
     'Названия пиши так, как они называются на русских сайтах (Yummy Anime, Shikimori).',
   ]

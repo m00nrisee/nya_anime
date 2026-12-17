@@ -17,6 +17,10 @@
   button.g{background:#ffffff17;color:#f4f1fa}
   #msg{font-size:15px;font-weight:600;min-height:22px}.ok{color:#2fd58a}.bad{color:#ff8a98}
   a{color:#ff8a98}
+  .opts{display:flex;flex-direction:column;gap:12px}
+  label.tg{flex-direction:row;align-items:flex-start;gap:12px;font-weight:400;color:#f4f1fa;cursor:pointer}
+  label.tg input{width:20px;height:20px;margin-top:2px;accent-color:#ff5a6e;flex-shrink:0}
+  label.tg small{color:#c4bdd3;font-size:13px}
 </style>
 </head>
 <body>
@@ -29,6 +33,10 @@
   </ol>
   <label>Адрес сайта<input id="site" placeholder="https://nya-anime.….workers.dev" autocomplete="off" spellcheck="false"></label>
   <label>Токен<input id="token" placeholder="nya_…" autocomplete="off" spellcheck="false"></label>
+  <div class="opts">
+    <label class="tg"><input type="checkbox" id="autoNext"> <span><b>Продолжать с того места</b><br><small>Открываю тайтл — сразу выбирается следующая неотмеченная серия</small></span></label>
+    <label class="tg"><input type="checkbox" id="marks"> <span><b>Отмечать просмотренные серии</b><br><small>Уже отмеченные серии подсвечиваются розовым в списке Yummy</small></span></label>
+  </div>
   <div class="row"><button id="save">Сохранить и проверить</button><button class="g" id="clear">Отключить</button></div>
   <div id="msg"></div>
 </main>

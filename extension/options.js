@@ -1,10 +1,14 @@
 const $ = (id) => document.getElementById(id);
 const msg = (t, ok) => { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'bad'; };
 
-chrome.storage.sync.get({ site: '', token: '' }).then(({ site, token }) => {
-  $('site').value = site;
-  $('token').value = token;
+chrome.storage.sync.get({ site: '', token: '', autoNext: true, marks: true }).then((o) => {
+  $('site').value = o.site;
+  $('token').value = o.token;
+  $('autoNext').checked = o.autoNext;
+  $('marks').checked = o.marks;
 });
+// Переключатели сохраняются сразу
+for (const k of ['autoNext', 'marks']) $(k).onchange = () => chrome.storage.sync.set({ [k]: $(k).checked });
 
 $('save').onclick = async () => {
   let site = $('site').value.trim().replace(/\/+$/, '');

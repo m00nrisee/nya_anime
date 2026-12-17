@@ -149,8 +149,8 @@ PRODUCT.md                продуктовое описание и голос 
 - **Топы:** `GET|POST /api/tops`, `PUT|DELETE /api/tops/:id`, `POST /api/tops/:id/drop` («не то»),
   `GET /api/taste`, `POST /api/tops/claude-prompt` (готовый промпт для claude.ai), `POST /api/tops/import-text` (вставить ответ Claude).
 - **Отчёты:** `GET /api/reports`, `POST /api/reports/build`, `POST /api/reports/send`, `POST /api/decisions`.
-- **Расширение (токен `Authorization: Bearer nya_…`, CORS `*`):** `GET /api/ext/me`, `GET /api/ext/item/:url`,
-  `POST /api/ext/item/:id/plus`, `PUT|DELETE /api/ext/item/:id`.
+- **Расширение (токен `Authorization: Bearer nya_…`, CORS `*`):** `GET /api/ext/me`, `GET /api/ext/list` (Смотрю/На паузе для попапа),
+  `GET /api/ext/item/:url`, `POST /api/ext/item/:id/plus`, `PUT /api/ext/item/:id` (status, episode, score), `DELETE /api/ext/item/:id`.
 - **Админ:** `POST /api/admin/seed`, `POST /api/admin/telegram/webhook`, `GET /api/admin/users`.
 - **Бот:** `POST /tg/webhook` (проверка заголовка `X-Telegram-Bot-Api-Secret-Token`).
 
@@ -202,10 +202,20 @@ PRODUCT.md                продуктовое описание и голос 
 Кнопки под уведомлением о серии меняют трекер (+1, пауза и т. п.).
 
 ### Расширение Chrome (`extension/`)
-- `content.js` на `*.yummy-ani.me`: следит за адресом (Yummy — SPA), на `/catalog/item/{slug}` рисует панель в закрытом Shadow DOM:
-  статус, «Досмотрел N-ю», минус серия, смена статуса, сворачивание в плашку.
-- Все запросы делает `background.js` (токен не попадает в страницу Yummy) на `/api/ext/*`.
-- Токен создаётся в Настройках сайта, в базе хранится только SHA-256; новый токен отменяет старый.
+- `content.js` на `*.yummy-ani.me`: раз в секунду следит за адресом (Yummy — SPA) и выбранной серией.
+  Серии на странице Yummy ищутся по смыслу, а не по классам (они случайные): `[role="button"][data-selected]` с числом;
+  выбранная — `data-selected="1"`; рядом своя кнопка Yummy `button[aria-label="Отметить просмотренным"]`.
+- Панель в закрытом Shadow DOM: статус, прогресс, «Открыта N-я», главная кнопка «Досмотрел N-ю»
+  (отмечает открытую серию, если она дальше отмеченной, иначе следующую), минус серия, статусы, оценка 1–10 после досмотра,
+  сворачивание в плашку. `Alt+N` — отметить с клавиатуры.
+- Продолжить с того места: в первые 20 с после открытия тайтла сама выбирает следующую неотмеченную серию (настройка `autoNext`).
+- Подсветка уже отмеченных серий в списке Yummy (класс `nya-seen`, настройка `marks`).
+- Нажал на Yummy «Отметить просмотренным» у серии дальше отмеченной — отметка переносится в Nya.
+- Через 80 % длительности серии при открытой вкладке панель подсвечивается и спрашивает «Досмотрел N-ю?».
+- `popup.html/js` (кнопка на панели Chrome): «Продолжить смотреть» — Смотрю/На паузе, что можно смотреть, переход на Yummy.
+- `background.js`: все запросы к `/api/ext/*` (токен не попадает в страницу Yummy), значок с числом тайтлов, где вышла
+  неотмеченная серия (обновляется раз в 30 минут и после отметок).
+- `options.html/js`: адрес сайта, токен, переключатели. Токен создаётся в Настройках сайта, в базе только SHA-256.
 
 ### «Досмотрел?» при переходе на Yummy (`src/components/WatchReturn.tsx`)
 Клик по запасной ссылке на Yummy запоминается в localStorage; при возврате во вкладку через 4 минуты–8 часов

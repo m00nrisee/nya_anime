@@ -2,17 +2,43 @@
   "manifest_version": 3,
   "name": "Nya — трекер на Yummy Anime",
   "short_name": "Nya",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Панель трекера Nya Anime прямо на странице тайтла Yummy Anime: отметить серию, сменить статус, не уходя от плеера.",
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_title": "Nya: настройки", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
-  "permissions": ["storage"],
-  "background": { "service_worker": "background.js" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "Nya: продолжить смотреть",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "content_scripts": [
     {
-      "matches": ["https://ru.yummy-ani.me/*", "https://yummy-ani.me/*", "https://*.yummy-ani.me/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://ru.yummy-ani.me/*",
+        "https://yummy-ani.me/*",
+        "https://*.yummy-ani.me/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

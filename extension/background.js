@@ -17,17 +17,31 @@ async function call({ method = 'GET', path, body }) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) return { ok: false, status: res.status, error: data?.error || 'Ошибка ' + res.status };
+  if (path.startsWith('/api/ext/item/') && method !== 'GET') refreshBadge();
   return { ok: true, data, site: site.replace(/\/+$/, '') };
+}
+
+/** Число тайтлов из «Смотрю», где вышла неотмеченная серия — на значке расширения. */
+async function refreshBadge() {
+  const r = await call({ path: '/api/ext/list' }).catch(() => null);
+  if (!r?.ok) { chrome.action.setBadgeText({ text: '' }); return; }
+  const n = r.data.items.filter((x) => x.status === 'watching' && x.aired && x.episode < x.aired).length;
+  chrome.action.setBadgeBackgroundColor({ color: '#ff5a6e' });
+  chrome.action.setBadgeText({ text: n ? String(n) : '' });
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.op === 'api') { call(msg).then(reply); return true; }
   if (msg?.op === 'options') { chrome.runtime.openOptionsPage(); return false; }
+  if (msg?.op === 'badge') { refreshBadge(); return false; }
   return false;
 });
 
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
-
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  chrome.alarms.create('badge', { periodInMinutes: 30 });
   if (reason === 'install') chrome.runtime.openOptionsPage();
+  refreshBadge();
 });
+chrome.runtime.onStartup.addListener(refreshBadge);
+chrome.alarms.onAlarm.addListener((a) => a.name === 'badge' && refreshBadge());
+chrome.storage.onChanged.addListener((ch) => (ch.site || ch.token) && refreshBadge());

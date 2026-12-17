@@ -1,5 +1,5 @@
 import type { Env } from './env';
-import type { AnimeCard, Status, Top, TopItem } from '../shared/types';
+import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
@@ -330,11 +330,23 @@ router.del('/api/entries/:id', async (req, { env }, { id }) => {
 // ---------- Расширение для браузера (панель на страницах Yummy Anime) ----------
 // Только токен в заголовке, без кук: поэтому запросы с чужих источников здесь безопасны.
 
-const extAnime = (a: AnimeCard) => ({ id: a.id, url: a.url, title: a.title, poster: a.poster, kind: a.kind, episodes: a.episodes, statusAlias: a.statusAlias });
+const extAnime = (a: AnimeFull) => ({ id: a.id, url: a.url, title: a.title, poster: a.poster, kind: a.kind, kindAlias: a.kindAlias, episodes: a.episodes, statusAlias: a.statusAlias, durationMin: a.durationMin });
 
 router.get('/api/ext/me', async (req, { env }) => {
   const u = await requireExtUser(req, env);
   return json({ name: u.name });
+});
+
+// Для кнопки расширения: что смотрю и какая серия следующая
+router.get('/api/ext/list', async (req, { env }) => {
+  const u = await requireExtUser(req, env);
+  const rows = (await listEntries(env, u.id)).filter((r) => r.status === 'watching' || r.status === 'paused');
+  return json({
+    items: rows.slice(0, 30).map((r) => ({
+      id: r.anime_id, url: r.url, title: r.title, poster: r.poster, status: r.status, episode: r.episode,
+      total: r.episodes_total, aired: r.episodes_aired, updatedAt: r.updated_at,
+    })),
+  });
 });
 
 router.get('/api/ext/item/:url', async (req, { env }, { url }) => {
@@ -357,14 +369,16 @@ router.post('/api/ext/item/:id/plus', async (req, { env }, { id }) => {
 
 router.put('/api/ext/item/:id', async (req, { env }, { id }) => {
   const u = await requireExtUser(req, env);
-  const b = await body<{ status?: Status; episode?: number }>(req);
+  const b = await body<{ status?: Status; episode?: number; score?: number | null }>(req);
   if (b.status && !STATUSES.has(b.status)) throw bad('status');
+  if (b.score !== undefined && b.score !== null && !(b.score >= 1 && b.score <= 10)) throw bad('Оценка от 1 до 10');
   const row = await getEntry(env, u.id, Number(id));
   const a = row ? (entryAsAnime(row) as any) : await getAnime(id).catch(() => null);
   if (!a) throw notFound('Тайтл не найден');
   const e = await upsertEntry(env, u.id, a, {
     status: b.status,
     episode: b.episode === undefined ? undefined : Math.max(0, b.episode | 0),
+    score: b.score === undefined ? undefined : b.score === null ? null : Math.round(b.score),
   });
   return json({ entry: e });
 });

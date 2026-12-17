@@ -26,6 +26,30 @@ export interface Rules {
   count?: number;
 }
 
+/** Explicit count wins; old clients can specify a count in their prompt. */
+export function resolveTopCount(explicit: unknown, prompt: string, previous?: number): number {
+  if (explicit !== undefined) {
+    if (typeof explicit !== 'number' || !Number.isInteger(explicit) || explicit < 1 || explicit > 50)
+      throw new HttpError(400, 'Количество аниме: целое число от 1 до 50');
+    return explicit;
+  }
+  const match = prompt.match(/(?:^|[^\p{L}\p{N}])(?:топ|top)\s*[-–—:]?\s*(\d+)(?![\d.,])/iu)
+    ?? prompt.match(/(?:^|[^\p{L}\p{N}])(\d+)\s*(?:аниме|тайтл(?:а|ов)?)(?!\p{L})/iu);
+  if (match) return Math.max(1, Math.min(50, Number(match[1])));
+  return previous ?? 20;
+}
+
+/** Store the count in the existing rules array to keep old exports compatible. */
+export function savedTopCount(rules: unknown): number | undefined {
+  if (!Array.isArray(rules)) return undefined;
+  for (const rule of rules) {
+    if (typeof rule !== 'string') continue;
+    const m = /^Количество: (\d+)$/.exec(rule);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 50) return Number(m[1]);
+  }
+  return undefined;
+}
+
 export function rulesToChips(r: Rules): string[] {
   const out: string[] = [];
   if (r.likeTitles?.length) out.push('Похоже на: ' + r.likeTitles.slice(0, 3).join(', '));
@@ -39,6 +63,7 @@ export function rulesToChips(r: Rules): string[] {
   if (r.fromYear) out.push(`С ${r.fromYear} года`);
   if (r.toYear) out.push(`До ${r.toYear} года`);
   if (r.hooksFirstEpisode) out.push('Цепляет с 1-й серии');
+  if (r.count !== undefined) out.push(`Количество: ${r.count}`);
   out.push('Без просмотренного');
   return out;
 }
@@ -324,11 +349,13 @@ export const plural = (n: number, a: string, b: string, c: string) =>
   n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 
 /** Собирает топ: кандидаты → отбор по вкусу → ИИ выбирает и объясняет. */
-export async function buildTop(env: Env, userId: number, prompt: string, useAi: boolean, count = 20) {
+export async function buildTop(env: Env, userId: number, prompt: string, useAi: boolean, requestedCount?: number) {
+  const count = resolveTopCount(requestedCount, prompt);
   const rules = await parseRules(env, prompt, useAi);
+  rules.count = count;
   const taste = await loadTaste(env, userId);
   const cands = await candidates(env, rules, taste);
-  const ranked = cands.map((a) => ({ a, s: score(a, taste, rules) })).sort((x, y) => y.s - x.s).slice(0, 45);
+  const ranked = cands.map((a) => ({ a, s: score(a, taste, rules) })).sort((x, y) => y.s - x.s).slice(0, Math.max(45, count));
   let items: TopItem[] | null = null;
   if (useAi && ranked.length) {
     try {
@@ -358,7 +385,14 @@ export async function buildTop(env: Env, userId: number, prompt: string, useAi: 
       items = null;
     }
   }
-  if (!items) items = ranked.slice(0, count).map(({ a }) => toItem(a, simpleWhy(a, taste)));
+  if (!items) items = [];
+  const selected = new Set(items.map((item) => item.id));
+  for (const { a } of ranked) {
+    if (items.length >= count) break;
+    if (selected.has(a.id)) continue;
+    selected.add(a.id);
+    items.push(toItem(a, simpleWhy(a, taste)));
+  }
   return { rules: rulesToChips(rules), items };
 }
 
@@ -375,7 +409,7 @@ export async function claudePrompt(env: Env, userId: number, prompt: string) {
     taste.dropped.length ? `Что я бросил: ${taste.dropped.map((d) => d.title + (d.reason ? ` (${d.reason})` : '')).join('; ')}.` : '',
     `Уже видел, не предлагай: ${rows.map((r: any) => r.title).join('; ') || '—'}.`,
     '',
-    'Составь топ из 20 тайтлов. Без эротики. Для каждого одна строка в формате:',
+    `Составь топ из ${resolveTopCount(undefined, prompt)} тайтлов. Без эротики. Для каждого одна строка в формате:`,
     '1. Название на русском — почему мне зайдёт (одно предложение, сравни с тем, что мне понравилось)',
     'Названия пиши так, как они называются на русских сайтах (Yummy Anime, Shikimori).',
   ]

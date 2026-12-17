@@ -74,3 +74,9 @@
 ### 2026-12-17 — ChatGPT — AUDIT-006
 - Статус: REVIEW. Владелец выполнил PRAGMA integrity_check на remote D1; ответ SQLITE_AUTH (7500). Это не свидетельствует о повреждении базы. Целостность пока не подтверждена.
 - По официальной документации https://developers.cloudflare.com/d1/sql-api/sql-statements/ поддерживается PRAGMA quick_check. Следующая проверка: `npx wrangler d1 execute nya --remote --command "PRAGMA quick_check;"`. Не изменять права, данные или production.
+
+### 2026-12-17 — ChatGPT — AUDIT-007
+- Статус: DONE (проверка PRAGMA quick_check).
+- Владелец предоставил вывод `npx wrangler d1 execute nya --remote --command "PRAGMA quick_check;"`: успешно, результат `ok`, время выполнения 3.68 мс. Ранее подтверждено отсутствие ожидающих миграций.
+- Быстрая проверка структурной целостности production D1 не выявила ошибок; соответствие фактической схемы миграциям и прикладная корректность пока не подтверждены.
+- Следующий шаг: получить список таблиц через `npx wrangler d1 execute nya --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"` и сравнить с актуальными миграциями. Не запрашивать персональные данные. Код, данные и production не изменялись.

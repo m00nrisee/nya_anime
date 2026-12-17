@@ -2,7 +2,7 @@ import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
@@ -35,18 +35,17 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   const login = String(b.login || '').trim();
   const password = String(b.password || '');
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(login)) throw bad('Логин: 3–32 символа, латиница, цифры, точка, дефис, подчёркивание');
-  if (password.length < 8) throw bad('Пароль: не короче 8 символов');
+  if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?').bind(login).first();
   if (exists) throw bad('Такой логин уже занят');
-  const first = !(await env.DB.prepare('SELECT 1 FROM users LIMIT 1').first());
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
-  const r = await env.DB.prepare('INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(login, name, hash, salt, first ? 'admin' : 'user', now())
+  const r = await env.DB.prepare('INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?)')
+    .bind(login, name, hash, salt, now())
     .run();
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
-  if (first) await seedOwner(env, id);
+  if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
   const cookie = await createSession(env, id, url.protocol === 'https:');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
@@ -75,12 +74,15 @@ router.put('/api/me', async (req, { env }) => {
   if (b.notifyEpisodes !== undefined) await env.DB.prepare('UPDATE users SET notify_episodes = ? WHERE id = ?').bind(b.notifyEpisodes ? 1 : 0, u.id).run();
   if (b.notifyReports !== undefined) await env.DB.prepare('UPDATE users SET notify_reports = ? WHERE id = ?').bind(b.notifyReports ? 1 : 0, u.id).run();
   if (b.password !== undefined) {
-    if (String(b.password).length < 8) throw bad('Пароль: не короче 8 символов');
+    if (String(b.password).length < 8 || String(b.password).length > 1024) throw bad('Пароль: от 8 до 1024 символов');
     const row = await env.DB.prepare('SELECT pass_hash, pass_salt FROM users WHERE id = ?').bind(u.id).first<any>();
     const { hash } = await hashPassword(String(b.oldPassword || ''), row.pass_salt);
     if (!safeEqual(hash, row.pass_hash)) throw bad('Старый пароль не подходит');
     const n = await hashPassword(String(b.password));
-    await env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(n.hash, n.salt, u.id).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(n.hash, n.salt, u.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').bind(u.id, readCookie(req) || ''),
+    ]);
   }
   return json({ user: toUser((await userById(env, u.id))!) });
 });

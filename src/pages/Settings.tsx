@@ -133,7 +133,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
   };
   const savePass = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { await api.put('/api/me', { oldPassword: oldP, password: newP }); setOldP(''); setNewP(''); toast('Пароль изменён'); } catch (e: any) { toast(e.message); }
+    try { await api.put('/api/me', { oldPassword: oldP, password: newP }); setOldP(''); setNewP(''); toast('Пароль изменён. На других устройствах нужно будет войти заново.'); } catch (e: any) { toast(e.message); }
   };
   return (
     <Card title="Профиль" sub={`Логин: ${user.login}`}>
@@ -144,7 +144,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
       <form className="row" style={{ gap: 10, alignItems: 'flex-end' }} onSubmit={savePass}>
         <input type="text" autoComplete="username" value={user.login} readOnly hidden />
         <label className="lbl grow">Старый пароль<input className="field" type="password" autoComplete="current-password" value={oldP} onChange={(e) => setOldP(e.target.value)} required /></label>
-        <label className="lbl grow">Новый пароль<input className="field" type="password" autoComplete="new-password" value={newP} onChange={(e) => setNewP(e.target.value)} minLength={8} required /></label>
+        <label className="lbl grow">Новый пароль<input className="field" type="password" autoComplete="new-password" value={newP} onChange={(e) => setNewP(e.target.value)} minLength={8} maxLength={1024} required /></label>
         <button className="btn ghost" type="submit">Сменить пароль</button>
       </form>
     </Card>

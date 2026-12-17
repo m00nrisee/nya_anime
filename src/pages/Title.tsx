@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
 import { eps, plural } from '../lib/format';
-import { guideState, partialText, retryText, type GuideFlags } from '../lib/guideStatus';
+import { guideState, isBusy, partialText, retryText, type GuideFlags } from '../lib/guideStatus';
 
 type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
@@ -241,7 +241,14 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
     return (
       <section className="card col" style={{ padding: 28, gap: 16 }}>
         <h2 className="h2">Гайд по просмотру</h2>
-        <ErrorBox text={'Не удалось загрузить гайд: ' + g.error} retry={g.loading ? undefined : g.reload} />
+        {isBusy(g.status) ? (
+          <div className="row" style={{ gap: 14, alignItems: 'center' }}>
+            <span className="muted grow" style={{ fontSize: 15 }}>Гайд сейчас собирается. Загляни через минуту.</span>
+            <button className="btn ghost sm" disabled={g.loading} onClick={g.reload}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
+          </div>
+        ) : (
+          <ErrorBox text={'Не удалось загрузить гайд: ' + g.error} retry={g.loading ? undefined : g.reload} />
+        )}
       </section>
     );
   }
@@ -298,11 +305,11 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
             <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>Гайд собран не полностью</span>
             <span>{partialText(state.missing)}</span>
             {retry ? <span>{retry}</span> : null}
-            {g.error ? <span className="err">Не удалось проверить: {g.error}</span> : null}
+            {g.error ? <span className={isBusy(g.status) ? undefined : 'err'}>{isBusy(g.status) ? 'Гайд сейчас собирается, загляни через минуту.' : 'Не удалось проверить: ' + g.error}</span> : null}
           </span>
           <button className="btn ghost sm" disabled={g.loading} onClick={g.reload} style={{ flexShrink: 0 }}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
         </div>
-      ) : g.error ? <div className="err" style={{ fontSize: 14 }}>Не удалось обновить гайд: {g.error}</div> : null}
+      ) : g.error ? <div className={isBusy(g.status) ? 'muted' : 'err'} style={{ fontSize: 14 }}>{isBusy(g.status) ? 'Гайд сейчас собирается, показана прежняя версия.' : 'Не удалось обновить гайд: ' + g.error}</div> : null}
       {(guide.notes.length || recap.length || guide.arcsApprox) ? (
         <div className="col" style={{ gap: 8, fontSize: 14, color: 'var(--muted)' }}>
           {guide.fillers.length ? <span className="row" style={{ gap: 8 }}><span style={{ width: 3, height: 14, borderRadius: 2, background: 'var(--yellow)' }} />Жёлтые метки — филлеры и пересказы, их можно пропустить</span> : null}

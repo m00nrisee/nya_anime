@@ -127,6 +127,7 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<number | null>(null); // HTTP-статус ошибки, если сервер ответил
   const [loading, setLoading] = useState(true);
   const [n, setN] = useState(0);
   // Сменились параметры (другой тайтл) — старые данные сразу убираем, чтобы не показывать чужое
@@ -140,16 +141,17 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     }
     setLoading(true);
     setError(null);
+    setStatus(null);
     fn()
       .then((d) => alive && setData(d))
-      .catch((e) => alive && setError(e.message || 'Ошибка'))
+      .catch((e) => { if (alive) { setError(e.message || 'Ошибка'); setStatus(typeof e?.status === 'number' ? e.status : null); } })
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
-  return { data, setData, error, loading, reload: () => setN((x) => x + 1) };
+  return { data, setData, error, status, loading, reload: () => setN((x) => x + 1) };
 }
 
 export function ErrorBox({ text, retry }: { text: string; retry?: () => void }) {

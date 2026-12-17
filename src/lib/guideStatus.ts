@@ -52,13 +52,17 @@ export interface GuideListItem extends GuideFlags {
   url: string | null;
   arcs: number;
   fillers: number;
+  order?: number; // число элементов порядка просмотра (REPAIR-008); у старых ответов нет
   source: string;
 }
 
 export function listVisible(g: GuideListItem): boolean {
   if (!g.title || !g.url) return false;
-  return g.arcs > 0 || g.fillers > 0 || g.source === 'archive' || !!g.incomplete || !!g.aiPending;
+  return g.arcs > 0 || g.fillers > 0 || (g.order ?? 0) > 1 || g.source === 'archive' || !!g.incomplete || !!g.aiPending;
 }
+
+/** 409 от сервера: гайд прямо сейчас собирает другой запрос (REPAIR-010). */
+export const isBusy = (status: number | null | undefined) => status === 409;
 
 export function listIncomplete(g: GuideListItem): boolean {
   return !!g.incomplete || !!g.aiPending;

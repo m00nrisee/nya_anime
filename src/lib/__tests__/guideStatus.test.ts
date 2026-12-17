@@ -54,3 +54,19 @@ describe('список гайдов', () => {
     expect(listVisible({ ...base, arcs: 3, url: null })).toBe(false);
   });
 });
+
+describe('порядок просмотра и 409', () => {
+  const base = { title: 'T', url: 'u', arcs: 0, fillers: 0, source: 'auto' };
+  it('гайд только с порядком просмотра виден', () => {
+    expect(listVisible({ ...base, order: 4 })).toBe(true);
+  });
+  it('порядок из одной части (только сам тайтл) не делает гайд', () => {
+    expect(listVisible({ ...base, order: 1 })).toBe(false);
+  });
+  it('isBusy только для 409', async () => {
+    const { isBusy } = await import('../guideStatus');
+    expect(isBusy(409)).toBe(true);
+    expect(isBusy(500)).toBe(false);
+    expect(isBusy(null)).toBe(false);
+  });
+});

@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
 import { eps, plural } from '../lib/format';
 
-type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
+type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
 export default function Title() {
   const { id } = useParams();
@@ -112,6 +112,18 @@ export default function Title() {
                 <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}
               </button>
             </div>
+            {(() => {
+              // Где остановился в плеере Yummy (пишет расширение)
+              const p = (r.data.progress || []).filter((x) => x.episode > ep && x.pos > 30 && x.pos < x.dur * 0.9).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+              if (!p) return null;
+              const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+              return (
+                <div className="row" style={{ gap: 12, fontSize: 15, color: 'var(--text-2)' }}>
+                  <span className="bar" style={{ width: 140 }}><i style={{ width: Math.round((p.pos / p.dur) * 100) + '%' }} /></span>
+                  <span>Остановился на <b style={{ color: 'var(--text)' }}>{single ? mm(p.pos) : `${p.episode}-й, ${mm(p.pos)}`}</b> из {mm(p.dur)}</span>
+                </div>
+              );
+            })()}
             <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
               <div className="seg" role="radiogroup" aria-label="Статус в трекере" style={{ padding: 5 }}>
                 {STATUS_ORDER.map((s) => (

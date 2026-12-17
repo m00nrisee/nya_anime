@@ -34,6 +34,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.op === 'api') { call(msg).then(reply); return true; }
   if (msg?.op === 'options') { chrome.runtime.openOptionsPage(); return false; }
   if (msg?.op === 'badge') { refreshBadge(); return false; }
+  // Плеер (фрейм) → панель на странице той же вкладки
+  if (msg?.op === 'frame' && _sender.tab) { chrome.tabs.sendMessage(_sender.tab.id, { ...msg, op: 'frame-ev' }, { frameId: 0 }).catch(() => {}); return false; }
+  // Панель → плееры во всех фреймах вкладки
+  if (msg?.op === 'to-frames' && _sender.tab) { chrome.tabs.sendMessage(_sender.tab.id, { ...msg.cmd, op: 'nya-cmd' }).catch(() => {}); return false; }
   return false;
 });
 

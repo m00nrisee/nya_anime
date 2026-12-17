@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Nya — трекер на Yummy Anime",
   "short_name": "Nya",
-  "version": "1.1.0",
-  "description": "Панель трекера Nya Anime прямо на странице тайтла Yummy Anime: отметить серию, сменить статус, не уходя от плеера.",
+  "version": "1.2.0",
+  "description": "Трекер Nya Anime на Yummy Anime: отмечает досмотренные серии сам, помнит минуту, продолжает с того места, пропуск опенинга и скорость в плеере.",
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -34,11 +34,24 @@
       "matches": [
         "https://ru.yummy-ani.me/*",
         "https://yummy-ani.me/*",
-        "https://*.yummy-ani.me/*"
+        "https://*.yummy-ani.me/*",
+        "https://yummyani.me/*",
+        "https://*.yummyani.me/*"
       ],
       "js": [
         "content.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "player.js"
+      ],
+      "all_frames": true,
+      "match_origin_as_fallback": true,
       "run_at": "document_idle"
     }
   ]

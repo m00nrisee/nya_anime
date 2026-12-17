@@ -226,7 +226,7 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .run();
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
-  return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+  return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
@@ -337,15 +337,44 @@ router.get('/api/ext/me', async (req, { env }) => {
   return json({ name: u.name });
 });
 
+type ProgressRow = { episode: number; pos: number; dur: number; updated_at: number };
+async function progressOf(env: Env, userId: number, animeId: number) {
+  const r = await env.DB.prepare('SELECT episode, pos, dur, updated_at FROM progress WHERE user_id = ? AND anime_id = ? ORDER BY episode')
+    .bind(userId, animeId).all<ProgressRow>();
+  return r.results.map((x) => ({ episode: x.episode, pos: x.pos, dur: x.dur, updatedAt: x.updated_at }));
+}
+
+// Плеер на Yummy сообщает, на какой секунде серии ты сейчас
+router.put('/api/ext/progress', async (req, { env }) => {
+  const u = await requireExtUser(req, env);
+  const b = await body<{ animeId?: number; episode?: number; pos?: number; dur?: number }>(req);
+  const animeId = Number(b.animeId) | 0, episode = Number(b.episode) | 0, pos = Math.round(Number(b.pos)), dur = Math.round(Number(b.dur));
+  if (animeId <= 0 || episode <= 0 || episode > 5000 || !(dur > 0 && dur < 6 * 3600) || !(pos >= 0 && pos <= dur)) throw bad('Неверный прогресс');
+  await env.DB.prepare(
+    'INSERT INTO progress (user_id, anime_id, episode, pos, dur, updated_at) VALUES (?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT (user_id, anime_id, episode) DO UPDATE SET pos = excluded.pos, dur = excluded.dur, updated_at = excluded.updated_at',
+  ).bind(u.id, animeId, episode, pos, dur, now()).run();
+  return json({ ok: true });
+});
+
 // Для кнопки расширения: что смотрю и какая серия следующая
 router.get('/api/ext/list', async (req, { env }) => {
   const u = await requireExtUser(req, env);
   const rows = (await listEntries(env, u.id)).filter((r) => r.status === 'watching' || r.status === 'paused');
+  // Последняя недосмотренная серия по каждому тайтлу — «остановился на 12:40»
+  const prog = (await env.DB.prepare('SELECT anime_id, episode, pos, dur, updated_at FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200')
+    .bind(u.id).all<ProgressRow & { anime_id: number }>()).results;
+  const last = new Map<number, ProgressRow>();
+  for (const p of prog) if (!last.has(p.anime_id)) last.set(p.anime_id, p);
   return json({
-    items: rows.slice(0, 30).map((r) => ({
-      id: r.anime_id, url: r.url, title: r.title, poster: r.poster, status: r.status, episode: r.episode,
-      total: r.episodes_total, aired: r.episodes_aired, updatedAt: r.updated_at,
-    })),
+    items: rows.slice(0, 30).map((r) => {
+      const p = last.get(r.anime_id);
+      const open = p && p.episode > r.episode && p.pos > 30 && p.pos < p.dur * 0.9 ? { episode: p.episode, pos: p.pos, dur: p.dur } : null;
+      return {
+        id: r.anime_id, url: r.url, title: r.title, poster: r.poster, status: r.status, episode: r.episode,
+        total: r.episodes_total, aired: r.episodes_aired, updatedAt: Math.max(r.updated_at, p?.updated_at ?? 0), resume: open,
+      };
+    }),
   });
 });
 
@@ -359,7 +388,7 @@ router.get('/api/ext/item/:url', async (req, { env }, { url }) => {
       .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u.id, a.id)
       .run();
   }
-  return json({ anime: extAnime(a), entry: e ? toEntry((await getEntry(env, u.id, a.id))!) : null });
+  return json({ anime: extAnime(a), entry: e ? toEntry((await getEntry(env, u.id, a.id))!) : null, progress: await progressOf(env, u.id, a.id) });
 });
 
 router.post('/api/ext/item/:id/plus', async (req, { env }, { id }) => {

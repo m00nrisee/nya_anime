@@ -1,14 +1,14 @@
 const $ = (id) => document.getElementById(id);
 const msg = (t, ok) => { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'bad'; };
 
-chrome.storage.sync.get({ site: '', token: '', autoNext: true, marks: true }).then((o) => {
+chrome.storage.sync.get({ site: '', token: '', autoNext: true, marks: true, autoMark: true, resume: true, autoNextEp: true, playerTools: true }).then((o) => {
   $('site').value = o.site;
   $('token').value = o.token;
   $('autoNext').checked = o.autoNext;
-  $('marks').checked = o.marks;
+  for (const k of ['marks', 'autoMark', 'resume', 'autoNextEp', 'playerTools']) $(k).checked = o[k];
 });
 // Переключатели сохраняются сразу
-for (const k of ['autoNext', 'marks']) $(k).onchange = () => chrome.storage.sync.set({ [k]: $(k).checked });
+for (const k of ['autoNext', 'marks', 'autoMark', 'resume', 'autoNextEp', 'playerTools']) $(k).onchange = () => chrome.storage.sync.set({ [k]: $(k).checked });
 
 $('save').onclick = async () => {
   let site = $('site').value.trim().replace(/\/+$/, '');

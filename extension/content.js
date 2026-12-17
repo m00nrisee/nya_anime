@@ -27,7 +27,8 @@
   // Отметки просмотренных серий прямо в списке серий Yummy
   const pageStyle = document.createElement('style');
   pageStyle.textContent = `.nya-seen{position:relative!important;background:#ff5a6e22!important;color:#e8435a!important;font-weight:700!important}
-    .nya-seen::after{content:"✓";position:absolute;right:3px;top:1px;font-size:10px;line-height:1;color:#ff5a6e;pointer-events:none}`;
+    .nya-seen::after{content:"✓";position:absolute;right:3px;top:1px;font-size:10px;line-height:1;color:#ff5a6e;pointer-events:none}
+    .nya-part{background-image:linear-gradient(to right,#ff5a6e40 var(--nya-p),transparent var(--nya-p))!important}`;
   (document.head || document.documentElement).appendChild(pageStyle);
 
   // ---------- Оболочка в Shadow DOM, чтобы стили Yummy не ломали панель и наоборот ----------
@@ -78,16 +79,18 @@
   const v = root.getElementById('v');
   (document.body || document.documentElement).appendChild(host);
 
-  let opts = { autoNext: true, marks: true };
+  let opts = { autoNext: true, marks: true, autoMark: true, resume: true };
   chrome.storage.sync.get(opts).then((o) => { opts = o; paintMarks(); });
 
   let state = fresh(null);
   function fresh(slug) {
     // sel — серия, открытая сейчас на Yummy; watched — секунд на этой серии при открытой вкладке
-    return { slug, data: null, error: null, why: '', site: '', busy: false, note: '', sel: null, watched: {}, nudge: null, autoDone: false, loadedAt: Date.now() };
+    return { slug, data: null, error: null, why: '', site: '', busy: false, note: '', sel: null, watched: {}, nudge: null, autoDone: false, loadedAt: Date.now(),
+      play: null, savedAt: 0, autoMarked: {}, hasPlayer: false };
   }
   let collapsed = sessionStorage.getItem('nya-collapsed') === '1';
 
+  const fmt = (x) => { x = Math.max(0, Math.floor(x)); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), r = x % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0'); };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const totalOf = (a) => a.episodes?.count || a.episodes?.aired || 0;
@@ -141,7 +144,9 @@
         if (!single && total) body += `<div class="bar"><i style="width:${pct}%"></i></div>`;
         if (!single && state.sel) {
           const s = state.sel;
-          body += `<p class="muted">Открыта <b style="color:#f4f1fa">${s}-я</b>${s <= ep ? ' · уже отмечена' : s > ep + 1 ? ` · пропустишь ${s - ep - 1 === 1 ? `${ep + 1}-ю` : `${ep + 1}–${s - 1}-ю`}` : ''}</p>`;
+          const pl = state.play && state.play.ep === s ? state.play : null;
+          const saved = !pl && progressFor(s);
+          body += `<p class="muted">Открыта <b style="color:#f4f1fa">${s}-я</b>${pl ? ` · ${fmt(pl.t)} из ${fmt(pl.d)}` : saved ? ` · остановился на ${fmt(saved.pos)}` : ''}${s <= ep ? ' · уже отмечена' : s > ep + 1 ? ` · пропустишь ${s - ep - 1 === 1 ? `${ep + 1}-ю` : `${ep + 1}–${s - 1}-ю`}` : ''}</p>`;
         }
         if (single) {
           if (!done) body += `<button class="btn p" data-a="status" data-s="completed" ${dis}>Посмотрел</button>`;
@@ -165,11 +170,72 @@
         <button class="x" data-a="collapse" title="Свернуть" aria-label="Свернуть">–</button></div>${body}</div>`;
   }
 
-  /** Точки на просмотренных сериях в списке Yummy. */
+  const progressFor = (n) => state.data?.progress?.find((p) => p.episode === n) || null;
+
+  /** Отметки на сериях в списке Yummy: досмотренные — розовые, начатые — полоска «сколько посмотрел». */
   function paintMarks() {
     const ep = opts.marks ? state.data?.entry?.episode ?? 0 : 0;
-    for (const b of epButtons()) b.classList.toggle('nya-seen', epOf(b) <= ep);
+    for (const b of epButtons()) {
+      const n = epOf(b);
+      b.classList.toggle('nya-seen', n <= ep);
+      const p = opts.marks && n > ep ? progressFor(n) : null;
+      const pct = p && p.dur ? Math.min(100, Math.round((p.pos / p.dur) * 100)) : 0;
+      b.classList.toggle('nya-part', pct > 2);
+      if (pct > 2) b.style.setProperty('--nya-p', pct + '%'); else b.style.removeProperty('--nya-p');
+    }
   }
+
+  // ---------- Плеер: время из фрейма (player.js через background.js) ----------
+  function saveProgress(force) {
+    const a = state.data?.anime, pl = state.play;
+    if (!a || !pl || !(pl.d > 0)) return;
+    if (!force && Date.now() - state.savedAt < 20000) return;
+    state.savedAt = Date.now();
+    const rec = { episode: pl.ep, pos: Math.min(Math.round(pl.t), Math.round(pl.d)), dur: Math.round(pl.d) };
+    const list = (state.data.progress || []).filter((p) => p.episode !== rec.episode);
+    state.data.progress = [...list, { ...rec, updatedAt: Math.floor(Date.now() / 1000) }];
+    api('PUT', '/api/ext/progress', { animeId: a.id, ...rec });
+    paintMarks();
+  }
+
+  chrome.runtime.onMessage.addListener((m) => {
+    if (m?.op !== 'frame-ev' || !state.data) return;
+    const a = state.data.anime;
+    const single = isSingle(a);
+    const ep = single ? 1 : state.sel;
+    if (!ep) return;
+    state.hasPlayer = true;
+    if (m.ev === 'ready') {
+      // Продолжить с того места, где остановился в этой серии
+      const p = progressFor(ep);
+      if (opts.resume && p && p.pos > 30 && p.pos < p.dur * 0.92 && Math.abs(p.dur - m.d) < 120) {
+        chrome.runtime.sendMessage({ op: 'to-frames', cmd: { seek: p.pos } });
+      }
+      return;
+    }
+    if (m.ev === 'next') {
+      const nb = epButtons().find((b) => epOf(b) === ep + 1);
+      if (nb) nb.click();
+      return;
+    }
+    if (m.ev === 'progress') {
+      state.play = { ep, t: m.t, d: m.d, at: Date.now() };
+      saveProgress(m.paused || m.ended);
+      // Досмотрел 90 % серии (или до конца) — отмечаем сами
+      const e = state.data.entry;
+      const done = m.ended || m.t / m.d >= 0.9;
+      if (opts.autoMark && done && m.d > 120 && !state.autoMarked[ep] && !state.busy) {
+        if (single ? e?.status !== 'completed' : ep > (e?.episode ?? 0)) {
+          state.autoMarked[ep] = true;
+          if (single) act('PUT', `/api/ext/item/${a.id}`, { status: 'completed' }, () => 'Досмотрено — отмечено само');
+          else act('PUT', `/api/ext/item/${a.id}`, { episode: ep }, (x) => x.status === 'completed' ? 'Тайтл досмотрен!' : `${x.episode}-я досмотрена — отмечено само`);
+          return;
+        }
+      }
+      if (!collapsed) render();
+    }
+  });
+  window.addEventListener('pagehide', () => saveProgress(true));
 
   async function load() {
     const slug = state.slug;
@@ -243,7 +309,7 @@
 
   // Если настройки поменяли в другой вкладке — перечитываем
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.autoNext || ch.marks) { for (const k of Object.keys(ch)) opts[k] = ch[k].newValue; paintMarks(); }
+    if (ch.autoNext || ch.marks || ch.autoMark || ch.resume) { for (const k of Object.keys(ch)) opts[k] = ch[k].newValue; paintMarks(); }
     if ((ch.site || ch.token) && state.slug) load();
   });
 
@@ -272,10 +338,10 @@
     }
 
     const sel = selectedEp();
-    if (sel !== state.sel) { state.sel = sel; state.autoDone = true; render(); }
+    if (sel !== state.sel) { saveProgress(true); state.play = null; state.sel = sel; state.autoDone = true; render(); }
 
     // Сколько смотришь открытую серию; к концу серии мягко предлагаем отметить
-    if (sel && document.visibilityState === 'visible' && !isSingle(a)) {
+    if (sel && !state.hasPlayer && document.visibilityState === 'visible' && !isSingle(a)) {
       state.watched[sel] = (state.watched[sel] || 0) + 1;
       const need = (a.durationMin || 24) * 60 * 0.8;
       if (state.watched[sel] >= need && sel > (e?.episode ?? 0) && state.nudge !== sel && !state.nudged?.[sel]) {

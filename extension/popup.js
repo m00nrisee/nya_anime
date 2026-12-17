@@ -5,7 +5,10 @@ const open = (url) => { chrome.tabs.create({ url }); window.close(); };
 
 $('opt').onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 
+const fmt = (x) => { x = Math.max(0, Math.floor(x)); const m = Math.floor(x / 60), r = x % 60; return m + ':' + String(r).padStart(2, '0'); };
+
 function line(x) {
+  if (x.resume) return { text: `Остановился: ${x.resume.episode}-я, ${fmt(x.resume.pos)} из ${fmt(x.resume.dur)}`, fresh: true };
   const left = x.aired ? x.aired - x.episode : 0;
   if (x.status === 'paused') return { text: `На паузе · ${x.episode} из ${x.total || '?'}`, fresh: false };
   if (left > 1 && x.aired < (x.total || Infinity)) return { text: `${left} новых · дальше ${x.episode + 1}-я`, fresh: true };

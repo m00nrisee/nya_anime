@@ -112,6 +112,7 @@ PRODUCT.md                продуктовое описание и голос 
 | `users` | аккаунты | login, pass_hash/salt (PBKDF2 100k), role (admin/user), tg_chat_id, notify_episodes, notify_reports, ai_day/ai_used (квота ИИ), ext_token_hash |
 | `sessions` | вход | token (кука `nya_s`, 60 дней), user_id, expires_at |
 | `entries` | трекер | PK (user_id, anime_id); status, episode, score 1–10, drop_reason, notify; **копия карточки тайтла** (title, url, poster, episodes_total/aired, genres…), чтобы списки открывались без Yummy |
+| `progress` | минута в серии (из плеера Yummy через расширение) | PK (user_id, anime_id, episode); pos, dur (секунды) |
 | `watch_log` | история просмотра | user_id, anime_id, episode, minutes, at — для статистики и истории |
 | `dismissed` | скрытое | kind = calendar / top / report |
 | `tops` | личные топы | prompt, rules (JSON), items (JSON), source (ai/archive/manual) |
@@ -149,7 +150,7 @@ PRODUCT.md                продуктовое описание и голос 
 - **Топы:** `GET|POST /api/tops`, `PUT|DELETE /api/tops/:id`, `POST /api/tops/:id/drop` («не то»),
   `GET /api/taste`, `POST /api/tops/claude-prompt` (готовый промпт для claude.ai), `POST /api/tops/import-text` (вставить ответ Claude).
 - **Отчёты:** `GET /api/reports`, `POST /api/reports/build`, `POST /api/reports/send`, `POST /api/decisions`.
-- **Расширение (токен `Authorization: Bearer nya_…`, CORS `*`):** `GET /api/ext/me`, `GET /api/ext/list` (Смотрю/На паузе для попапа),
+- **Расширение (токен `Authorization: Bearer nya_…`, CORS `*`):** `GET /api/ext/me`, `GET /api/ext/list` (Смотрю/На паузе для попапа), `PUT /api/ext/progress` (минута в серии),
   `GET /api/ext/item/:url`, `POST /api/ext/item/:id/plus`, `PUT /api/ext/item/:id` (status, episode, score), `DELETE /api/ext/item/:id`.
 - **Админ:** `POST /api/admin/seed`, `POST /api/admin/telegram/webhook`, `GET /api/admin/users`.
 - **Бот:** `POST /tg/webhook` (проверка заголовка `X-Telegram-Bot-Api-Secret-Token`).
@@ -212,6 +213,12 @@ PRODUCT.md                продуктовое описание и голос 
 - Подсветка уже отмеченных серий в списке Yummy (класс `nya-seen`, настройка `marks`).
 - Нажал на Yummy «Отметить просмотренным» у серии дальше отмеченной — отметка переносится в Nya.
 - Через 80 % длительности серии при открытой вкладке панель подсвечивается и спрашивает «Досмотрел N-ю?».
+- `player.js` — внутри плеера (iframe Alloha/Kodik/…; `all_frames`, активируется только если среди `location.ancestorOrigins` есть
+  Yummy): находит `<video>`, раз в 5 с сообщает время панели (через `background.js` → фрейм 0 вкладки), продолжает с сохранённой минуты,
+  кнопка «Пропустить опенинг» (+85 с, первые 4 минуты), скорость клавишами `[` `]` `\`, после конца серии — отсчёт до следующей.
+  Видео не скачивает и никуда не отправляет.
+- Панель по времени из плеера: досмотрел 90 % — серия отмечается сама (настройка `autoMark`); минута сохраняется в таблицу `progress`
+  (`PUT /api/ext/progress`), начатые серии подсвечиваются полоской в списке Yummy, сайт показывает «Остановился на 7-й, 12:40».
 - `popup.html/js` (кнопка на панели Chrome): «Продолжить смотреть» — Смотрю/На паузе, что можно смотреть, переход на Yummy.
 - `background.js`: все запросы к `/api/ext/*` (токен не попадает в страницу Yummy), значок с числом тайтлов, где вышла
   неотмеченная серия (обновляется раз в 30 минут и после отметок).

@@ -41,7 +41,8 @@
     *{box-sizing:border-box;margin:0;font-family:Manrope,Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
     .card{width:324px;padding:18px;border-radius:22px;background:#17141fe6;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
       color:#f4f1fa;border:1px solid #ffffff14;box-shadow:0 24px 60px #00000080;display:flex;flex-direction:column;gap:14px;
-      animation:in .35s cubic-bezier(.2,.8,.2,1)}
+      transition:border-color .3s,box-shadow .3s}
+    .card.first{animation:in .35s cubic-bezier(.2,.8,.2,1)}
     .card.nudge{border-color:#ff5a6e80;box-shadow:0 0 0 4px #ff5a6e26,0 24px 60px #00000080}
     @keyframes in{from{opacity:0;transform:translateY(10px)}}
     .top{display:flex;align-items:center;gap:10px}
@@ -74,7 +75,7 @@
     .pill .dot{width:8px;height:8px;border-radius:99px;background:#ff5a6e}
     .sk{height:14px;border-radius:8px;background:linear-gradient(90deg,#ffffff0d,#ffffff1f,#ffffff0d);background-size:200% 100%;animation:sk 1.2s infinite}
     @keyframes sk{to{background-position:-200% 0}}
-    .toast{font-size:13px;color:#2fd58a;font-weight:600;min-height:18px}
+    .toast{font-size:13px;color:#2fd58a;font-weight:600;min-height:18px;transition:opacity .3s}
   </style><div id="v"></div>`;
   const v = root.getElementById('v');
   (document.body || document.documentElement).appendChild(host);
@@ -90,7 +91,6 @@
   }
   let collapsed = sessionStorage.getItem('nya-collapsed') === '1';
 
-  const fmt = (x) => { x = Math.max(0, Math.floor(x)); const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), r = x % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0'); };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const totalOf = (a) => a.episodes?.count || a.episodes?.aired || 0;
@@ -102,14 +102,31 @@
     return state.sel && state.sel > ep ? state.sel : ep + 1;
   }
 
+  // Перерисовываем только если что-то правда поменялось; полоска прогресса доезжает плавно от прежнего места
+  let shown = false, lastHtml = '';
+  function paint(html) {
+    if (html === lastHtml) return;
+    const prev = v.querySelector('.bar i')?.style.width;
+    lastHtml = html;
+    v.innerHTML = html;
+    shown = true;
+    const bar = v.querySelector('.bar i');
+    if (bar && prev && prev !== bar.style.width) {
+      const to = bar.style.width;
+      bar.style.transition = 'none';
+      bar.style.width = prev;
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = ''; bar.style.width = to; }));
+    }
+  }
+
   function render() {
-    if (!state.slug) { host.style.display = 'none'; return; }
+    if (!state.slug) { host.style.display = 'none'; shown = false; lastHtml = ''; return; }
     host.style.display = 'block';
     const d = state.data;
     const e = d?.entry;
     if (collapsed) {
       const lbl = state.nudge ? `Досмотрел ${state.nudge}-ю?` : e ? `${STATUS[e.status]}${e.episode ? ' · ' + e.episode + '-я' : ''}` : 'Nya';
-      v.innerHTML = `<button class="pill" data-a="open"><span class="dot"></span>${esc(lbl)}</button>`;
+      paint(`<button class="pill" data-a="open"><span class="dot"></span>${esc(lbl)}</button>`);
       return;
     }
     let body = '';
@@ -142,12 +159,6 @@
           ${single ? '' : `<span class="ep"><b>${ep}</b> из ${total || '?'}${aired && total && aired < total ? ` · вышло ${aired}` : ''}</span>`}
           <span class="sp"></span>${e.score ? `<span class="chip y">★ ${e.score}</span>` : ''}</div>`;
         if (!single && total) body += `<div class="bar"><i style="width:${pct}%"></i></div>`;
-        if (!single && state.sel) {
-          const s = state.sel;
-          const pl = state.play && state.play.ep === s ? state.play : null;
-          const saved = !pl && progressFor(s);
-          body += `<p class="muted">Открыта <b style="color:#f4f1fa">${s}-я</b>${pl ? ` · ${fmt(pl.t)} из ${fmt(pl.d)}` : saved ? ` · остановился на ${fmt(saved.pos)}` : ''}${s <= ep ? ' · уже отмечена' : s > ep + 1 ? ` · пропустишь ${s - ep - 1 === 1 ? `${ep + 1}-ю` : `${ep + 1}–${s - 1}-ю`}` : ''}</p>`;
-        }
         if (single) {
           if (!done) body += `<button class="btn p" data-a="status" data-s="completed" ${dis}>Посмотрел</button>`;
         } else if (!done) {
@@ -155,7 +166,6 @@
           const ahead = aired && t > aired;
           body += `<div class="row"><button class="btn sq" data-a="minus" title="Минус серия" aria-label="Минус серия" ${state.busy || ep <= 0 ? 'disabled' : ''}>−</button>
             <button class="btn p grow" data-a="mark" ${state.busy || ahead ? 'disabled' : ''}>${ahead ? 'Следующая ещё не вышла' : `Досмотрел ${t}-ю`}</button></div>`;
-          if (!ahead) body += `<p class="hint"><kbd>Alt</kbd> + <kbd>N</kbd> — отметить, не трогая мышь</p>`;
         }
         if (e.status === 'completed' && !e.score) {
           body += `<p class="muted">Как тебе? Поставь оценку:</p><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-a="score" data-n="${i + 1}" ${dis}>${i + 1}</button>`).join('')}</div>`;
@@ -165,9 +175,9 @@
       body += `<div class="row"><span class="toast">${esc(state.note)}</span><span class="sp"></span>
         <a class="l" href="${esc(state.site)}/anime/${encodeURIComponent(a.url)}" target="_blank" rel="noreferrer">Открыть в Nya ↗</a></div>`;
     }
-    v.innerHTML = `<div class="card${state.nudge ? ' nudge' : ''}" role="region" aria-label="Трекер Nya">
+    paint(`<div class="card${state.nudge ? ' nudge' : ''}${shown ? '' : ' first'}" role="region" aria-label="Трекер Nya">
       <div class="top"><span class="logo">nya<b>.</b></span><span class="sp"></span>
-        <button class="x" data-a="collapse" title="Свернуть" aria-label="Свернуть">–</button></div>${body}</div>`;
+        <button class="x" data-a="collapse" title="Свернуть" aria-label="Свернуть">–</button></div>${body}</div>`);
   }
 
   const progressFor = (n) => state.data?.progress?.find((p) => p.episode === n) || null;
@@ -232,7 +242,6 @@
           return;
         }
       }
-      if (!collapsed) render();
     }
   });
   window.addEventListener('pagehide', () => saveProgress(true));
@@ -333,7 +342,7 @@
       const next = btns.find((b) => epOf(b) === e.episode + 1);
       if (next) {
         state.autoDone = true;
-        if (next.dataset.selected !== '1') { next.click(); state.note = `Открыл ${e.episode + 1}-ю — продолжай`; }
+        if (next.dataset.selected !== '1') next.click();
       }
     }
 

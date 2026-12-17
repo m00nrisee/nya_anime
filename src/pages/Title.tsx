@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
-import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
+import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -104,9 +104,9 @@ export default function Title() {
               </div>
             </div>
             <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-              <a className="btn primary lg" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
-                <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю на Yummy Anime` : 'Смотреть на Yummy Anime'}
-              </a>
+              <Link className="btn primary lg" to={`/watch/${a.url}${entry && !single && ep > 0 ? `?episode=${nextEp}` : ''}`}>
+                <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю` : 'Смотреть'}
+              </Link>
               {!single ? <button className="btn lg" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
               <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
                 <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}

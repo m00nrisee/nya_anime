@@ -4,6 +4,7 @@ import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
+import { getKodikPlayer } from './lib/kodik';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem } from './lib/ai';
 import { getGuide, saveArcs } from './lib/guide';
@@ -227,6 +228,21 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
   return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+});
+
+router.get('/api/anime/:id/player', async (_req, { env, url }, { id }) => {
+  const anime = await getAnime(id).catch(() => null);
+  if (!anime) throw notFound('Тайтл не найден');
+  const requested = Number(url.searchParams.get('episode') || '1');
+  if (!Number.isFinite(requested) || requested < 0 || requested > 10000) throw bad('Некорректный номер серии');
+  try {
+    return json({ player: await getKodikPlayer(env, anime, requested) });
+  } catch (e) {
+    const code = e instanceof Error ? e.message : '';
+    if (code === 'KODIK_NOT_CONFIGURED') throw new HttpError(503, 'Kodik Player пока не настроен на сервере');
+    if (code === 'KODIK_NOT_FOUND') throw notFound('Плеер для этого тайтла не найден');
+    throw new HttpError(502, 'Kodik Player временно недоступен');
+  }
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {

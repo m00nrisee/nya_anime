@@ -53,6 +53,22 @@ export interface AnimeFull extends AnimeCard {
   viewingOrder: ViewingItem[];
 }
 
+
+export interface KodikTranslation {
+  id: string;
+  title: string;
+  type: 'voice' | 'subtitles' | string;
+  episodes: number | null;
+}
+
+export interface KodikPlayer {
+  url: string;
+  episode: number;
+  totalEpisodes: number | null;
+  translations: KodikTranslation[];
+  sourceId: string;
+}
+
 export interface Entry {
   animeId: number;
   status: Status;

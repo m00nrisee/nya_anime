@@ -243,6 +243,7 @@ export async function saveArcs(env: Env, animeId: number, arcs: Arc[]) {
   }
   g.source = 'manual';
   g.updatedAt = now();
-  await env.DB.prepare('UPDATE guides SET data = ?, source = ?, updated_at = ? WHERE anime_id = ?').bind(JSON.stringify(g), g.source, g.updatedAt, animeId).run();
+  const result = await env.DB.prepare('UPDATE guides SET data = ?, source = ?, updated_at = ? WHERE anime_id = ? AND NOT EXISTS (SELECT 1 FROM guide_locks WHERE anime_id = ? AND expires_at > ?)').bind(JSON.stringify(g), g.source, g.updatedAt, animeId, animeId, now()).run();
+  if (!result.meta.changes) throw new HttpError(409, 'Гайд сейчас собирается. Попробуй позже.');
   return g;
 }

@@ -25,7 +25,7 @@
     .box{position:absolute;display:flex;gap:8px;align-items:center;pointer-events:auto;animation:in .3s cubic-bezier(.2,.8,.2,1)}
     @keyframes in{from{opacity:0;transform:translateY(6px)}}
     .tl{top:14px;left:14px}.tr{top:14px;right:14px}.br{right:16px;bottom:72px}
-    .card{background:#17141fe6;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#f4f1fa;border:1px solid #ffffff1f;border-radius:16px;
+    .card{background:#17141ff2;color:#f4f1fa;border:1px solid #ffffff1f;border-radius:16px;
       padding:10px 12px;font-size:14px;font-weight:600;display:flex;gap:10px;align-items:center;box-shadow:0 12px 30px #00000080}
     .logo{font-weight:800;letter-spacing:-.03em}.logo b{color:#ff5a6e}
     button{height:34px;padding:0 14px;border-radius:999px;border:0;cursor:pointer;font:inherit;font-size:13px;font-weight:700;color:#f4f1fa;background:#ffffff1f}
@@ -68,9 +68,14 @@
   });
 
   // ---------- Видео ----------
-  let video = null, lastSent = 0, skipUsed = false, resumed = false;
+  let video = null, lastSent = 0, skipUsed = false;
+  // Серия — только длинное видео: реклама и заставки (короче 2 минут) не трогаем
+  const isEpisode = (el) => el && el.duration > 120 && isFinite(el.duration);
+  // Перематываем на сохранённую минуту один раз на источник видео, сколько бы раз плеер его ни пересоздавал
+  const resumedSrc = new Set();
+  const known = new WeakSet();
   const report = (force) => {
-    if (!video || !(video.duration > 0) || !isFinite(video.duration)) return;
+    if (!isEpisode(video)) return;
     const now = Date.now();
     if (!force && now - lastSent < 5000) return;
     lastSent = now;
@@ -78,9 +83,11 @@
   };
 
   function attach(el) {
-    video = el; lastSent = 0; skipUsed = false; resumed = false;
-    ui.resume = null; ui.next = null; ui.skip = false; clearInterval(nextTimer);
-    const ready = () => { if (video === el && el.duration > 0 && isFinite(el.duration)) send({ ev: 'ready', d: el.duration }); };
+    video = el; lastSent = 0;
+    if (known.has(el)) return; // обработчики уже стоят — ничего не сбрасываем
+    known.add(el);
+    skipUsed = false; ui.resume = null; ui.next = null; ui.skip = false; clearInterval(nextTimer);
+    const ready = () => { if (video === el && isEpisode(el) && !resumedSrc.has(el.currentSrc || el.src)) send({ ev: 'ready', d: el.duration }); };
     el.addEventListener('loadedmetadata', ready);
     if (el.readyState >= 1) ready();
     el.addEventListener('timeupdate', () => {
@@ -88,12 +95,13 @@
       report(false);
       // Кнопка пропуска опенинга — в первые 4 минуты, пока не нажали
       const showSkip = opts.playerTools && !skipUsed && el.currentTime > 3 && el.currentTime < 240 && el.duration > 600;
-      if (showSkip !== ui.skip) { ui.skip = showSkip; render(); }
+      if (showSkip === ui.skip) return;
+      ui.skip = showSkip; render();
     });
     el.addEventListener('pause', () => video === el && report(true));
     el.addEventListener('seeked', () => video === el && report(true));
     el.addEventListener('ended', () => {
-      if (video !== el) return;
+      if (video !== el || !isEpisode(el)) return;
       report(true);
       if (!opts.autoNextEp) { ui.next = { left: 0 }; render(); return; }
       ui.next = { left: 6 };
@@ -109,12 +117,18 @@
     el.addEventListener('play', () => { if (ui.next) { ui.next = null; clearInterval(nextTimer); render(); } });
   }
 
-  // Плееры часто создают <video> не сразу и меняют его при смене серии — ищем раз в секунду
+  // Плееры создают <video> не сразу и меняют его при смене серии — проверяем раз в 2 секунды.
+  // Текущее видео не меняем, пока оно на странице и играет: иначе прыгали бы между рекламой и серией.
+  function pick() {
+    const vids = [...document.querySelectorAll('video')];
+    if (!vids.length) return null;
+    if (video && video.isConnected && (!video.paused || vids.length === 1)) return video;
+    return vids.find((v) => !v.paused && isEpisode(v)) || vids.filter(isEpisode).sort((a, b) => b.duration - a.duration)[0] || (video?.isConnected ? video : vids[0]);
+  }
   setInterval(() => {
-    const el = [...document.querySelectorAll('video')].sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0] || null;
+    const el = pick();
     if (el && el !== video) attach(el);
-    if (video && !video.paused) report(false);
-  }, 1000);
+  }, 2000);
   window.addEventListener('pagehide', () => report(true));
 
   // Скорость: [ и ] (Shift+, / Shift+. тоже), \ — обычная
@@ -138,8 +152,9 @@
   // Команды от панели Nya на странице
   chrome.runtime.onMessage.addListener((m) => {
     if (m?.op !== 'nya-cmd' || !video) return;
-    if (m.seek && opts.resume && !resumed && video.currentTime < 20) {
-      resumed = true;
+    const src = video.currentSrc || video.src;
+    if (m.seek && opts.resume && isEpisode(video) && !resumedSrc.has(src) && video.currentTime < 20) {
+      resumedSrc.add(src);
       video.currentTime = m.seek;
       ui.resume = { pos: m.seek };
       render();

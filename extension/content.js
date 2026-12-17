@@ -39,7 +39,7 @@
   root.innerHTML = `<style>
     :host{all:initial}
     *{box-sizing:border-box;margin:0;font-family:Manrope,Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-    .card{width:324px;padding:18px;border-radius:22px;background:#17141fe6;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+    .card{width:324px;padding:18px;border-radius:22px;background:#17141ff5;
       color:#f4f1fa;border:1px solid #ffffff14;box-shadow:0 24px 60px #00000080;display:flex;flex-direction:column;gap:14px;
       transition:border-color .3s,box-shadow .3s}
     .card.first{animation:in .35s cubic-bezier(.2,.8,.2,1)}
@@ -70,7 +70,7 @@
     .muted{font-size:13px;color:#c4bdd3;line-height:1.45}.err{font-size:13px;color:#ff8a98;line-height:1.45}
     .hint{font-size:12px;color:#a59fb3}.hint kbd{font:inherit;font-weight:700;color:#d6d0e2;background:#ffffff12;border-radius:6px;padding:1px 6px}
     a.l{color:#ff8a98;font-size:13px;font-weight:600;text-decoration:none}a.l:hover{text-decoration:underline}
-    .pill{height:44px;padding:0 16px 0 12px;border-radius:999px;border:1px solid #ffffff14;background:#17141fe6;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    .pill{height:44px;padding:0 16px 0 12px;border-radius:999px;border:1px solid #ffffff14;background:#17141ff5;
       color:#f4f1fa;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 14px 40px #00000080}
     .pill .dot{width:8px;height:8px;border-radius:99px;background:#ff5a6e}
     .sk{height:14px;border-radius:8px;background:linear-gradient(90deg,#ffffff0d,#ffffff1f,#ffffff0d);background-size:200% 100%;animation:sk 1.2s infinite}

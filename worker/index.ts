@@ -34,6 +34,7 @@ export default {
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
     setYaniBase(env.YANI_BASE);
+    exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
     if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env));
     else exec.waitUntil(checkEpisodes(env));
   },

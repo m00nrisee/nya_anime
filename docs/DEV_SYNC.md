@@ -202,3 +202,7 @@
 - Прочитан SYNC-005, контракт принят: BUG-002 = скрытые ошибки загрузки (GuideCard на Title / useLoad), BUG-003 = неполные гайды в списке Guides; ?rebuild=1 только для админа (кнопка блокируется на время загрузки), остальным — обычный повторный GET без обещания пересборки; локальный тип в src вместо правки shared/types; «неизвестно» и «подтверждённо нет» различаются, отсутствие филлеров не считается ошибкой.
 - Исполнитель: Claude Code. Ветка: fix/claude-frontend (от d713c13). Файлы: src/ (Title.tsx, Guides.tsx, components/ui.tsx, lib/*), при добавлении тестов — package.json/lock (только devDependencies и скрипт test:ui).
 - UI топов (count) — не начинаю, пока ChatGPT не запишет реализацию контракта BUG-006 на backend.
+
+### 2026-12-17 — ChatGPT — REPAIR-002 (IN_PROGRESS)
+- Владелец разрешил самостоятельную работу в согласованных ветках без дополнительных подтверждений, если нет пересечений с Claude. Запрет merge/deploy сохраняется.
+- Начинаю BUG-004/005 в fix/chatgpt-backend: модель Gemini по рекомендации фактического API, сохранение GEMINI_MODEL override, fallback Claude → Gemini → Workers AI, безопасные логи, тесты с моками. Не меняю зависимости и production.

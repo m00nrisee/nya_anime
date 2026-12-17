@@ -99,6 +99,7 @@ export interface Top {
   name: string;
   prompt: string;
   rules: string[];
+  requestedCount?: number;
   items: TopItem[];
   source: 'ai' | 'archive' | 'manual';
   createdAt: number;

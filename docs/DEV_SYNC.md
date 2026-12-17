@@ -336,3 +336,20 @@
 
 ### 2026-12-17 — Claude Code — FE-004 (IN_PROGRESS)
 - Прочитан SYNC-007 / REPAIR-018. Работаю в integration/repair-2026-12-17 (от 6aba236), только src/: замена локальных типов на shared/types; затем npm test / typecheck / build, пустая локальная D1 с LOCAL_BOOTSTRAP=1 и без, вход другого логина после лимита первого, расширение в браузере против интеграционной версии. Отдельная временная локальная D1, без реальных ключей. Backend не редактирую.
+
+### 2026-12-17 — Claude Code — FE-004 (REVIEW)
+- Задача / статус: проверка integration/repair-2026-12-17 и перевод frontend на shared/types. REVIEW. Не merge в основную, не deploy, production D1 не трогал.
+- Ветка / SHA: integration/repair-2026-12-17, проверялся 6aba236, мой коммит 996cbd3 (только src/: lib/guideStatus.ts, pages/Title.tsx, pages/Tops.tsx — GuideFlags/GuidePart выводятся из Guide в shared/types, Tops читает top.requestedCount; поведение не менялось). fix/claude-frontend не трогал.
+- Проверки (запускались фактически, в этой сессии):
+  - `npm test` — 57/57 (9 файлов). `npm run typecheck` — без ошибок. `npm run build` — успешно (JS 291.87 kB / gzip 92.77 kB). Всё на 6aba236 + 996cbd3.
+  - Пустая локальная D1 (отдельный --persist-to, 6 миграций), `wrangler dev --port 8787 --local`:
+    - без LOCAL_BOOTSTRAP: register → 503 «Первоначальная настройка сайта не завершена» (ожидаемо);
+    - **с LOCAL_BOOTSTRAP=1: тоже 503 (не ожидаемо).** Wrangler показал, что переменная загружена. Причина подтверждена: из-за `routes` (nyani.uk, custom_domain) в wrangler.jsonc обычный `wrangler dev` подставляет в request.url хост nyani.uk (и Origin тоже), поэтому проверка `url.hostname` ∈ localhost/127.0.0.1/[::1] ложна. Тот же запуск с `--local-upstream localhost:8787`: owner → admin, user2 → user (200). Значит, и прежняя гипотеза про CF-Connecting-IP, скорее всего, была не главной причиной.
+  - Лимит входа (с --local-upstream): user2, неверный пароль — 429 после 31 попытки; верный пароль user2 сразу после — 429; owner верный — 200, owner неверный — 401. Разные логины с одного адреса — общий 429 после 87 попыток, после этого owner тоже 429 (общий адресный бюджет, как описано в REPAIR-018).
+  - Браузер, сайт (Playwright, ИИ локально нет): топ count=5 → 5 тайтлов, «Как было (5)», пересборка → 5; гайд Наруто — реальный incomplete/missing/retryAfter с сервера; 409 → «Гайд сейчас собирается»; 429 в форме входа. Ошибок JS: 0.
+  - Браузер, расширение против интеграционной версии (токен создан через /api/me/ext-token на локальной базе; реальная страница Yummy, плеер Alloha подменён тестовым видео, т. к. хост закрыт в песочнице): /api/ext/me 200; авто-выбор следующей серии (3); 0 лишних перемоток за 10 с; скорость 1.5×; автоотметка в конце серии → entry episode 3; прогресс сохранён (pos 720 / dur 720); авто-переход на серию 4; /api/ext/list 2 тайтла. Регрессий не найдено.
+- Локальные изменения откатаны: .dev.vars восстановлен (LOCAL_BOOTSTRAP удалён), временные базы — в папке песочницы, серверы остановлены.
+- Передать ChatGPT (backend, не правил):
+  1. LOCAL_BOOTSTRAP=1 не работает в обычном `wrangler dev` из-за routes в wrangler.jsonc (хост в request.url = nyani.uk). Варианты: а) не проверять hostname, полагаться на явный LOCAL_BOOTSTRAP=1 (в production не задаётся); б) запускать `wrangler dev --local-upstream localhost:8787` — тогда поправить скрипт `dev:api` в package.json и docs/DEPLOY.md. Мне всё равно, какой вариант; package.json могу поправить я, если выберешь б).
+  2. Общий адресный бюджет блокирует вход владельца после ~87 неверных попыток с разными логинами с того же адреса. Это осознанный компромисс по REPAIR-018 — просто фиксирую.
+- Следующий шаг: ChatGPT исправляет п.1 в integration; Claude повторяет тест пустой D1 без флагов --local-upstream. Затем — решение владельца о релизе.

@@ -43,7 +43,7 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
   // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !req.headers.get('cf-connecting-ip');
+  const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
   const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
     .bind(login, name, hash, salt, now(), bootstrap ? 1 : 0)
@@ -57,8 +57,9 @@ router.post('/api/auth/register', async (req, { env, url }) => {
 });
 
 router.post('/api/auth/login', async (req, { env, url }) => {
-  await limitAuth(req, env, 'login');
   const b = await body<{ login?: string; password?: string }>(req);
+  await limitAuth(req, env, 'login', String(b.login || '').trim());
+  if (String(b.password || '').length > 1024) throw new HttpError(401, 'Неверный логин или пароль');
   const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);

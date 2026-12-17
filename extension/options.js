@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const msg = (t, ok) => { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'bad'; };
 
 chrome.storage.sync.get({ site: '', token: '', autoNext: true, marks: true, autoMark: true, resume: true, autoNextEp: true, playerTools: true }).then((o) => {
-  $('site').value = o.site;
+  $('site').value = o.site || 'https://nyani.uk';
   $('token').value = o.token;
   $('autoNext').checked = o.autoNext;
   for (const k of ['marks', 'autoMark', 'resume', 'autoNextEp', 'playerTools']) $(k).checked = o[k];

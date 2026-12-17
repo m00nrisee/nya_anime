@@ -19,12 +19,17 @@
     }
   ],
   "ai": { "binding": "AI" },
+  // Свой домен: Cloudflare сам создаёт DNS-запись и сертификат при деплое
+  "routes": [
+    { "pattern": "nyani.uk", "custom_domain": true },
+    { "pattern": "www.nyani.uk", "custom_domain": true }
+  ],
   "triggers": {
     // Каждые 30 минут: новые серии. По понедельникам в 9:00 по Ташкенту (04:00 UTC): отчёт по анонсам.
     "crons": ["*/30 * * * *", "0 4 * * 1"]
   },
   "vars": {
-    "SITE_URL": "https://nya-anime.workers.dev",
+    "SITE_URL": "https://nyani.uk",
     "AI_DAILY_LIMIT": "30"
   },
   "observability": { "enabled": true }

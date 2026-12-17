@@ -11,6 +11,11 @@ export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
     setYaniBase(env.YANI_BASE);
     const url = new URL(req.url);
+    // www.nyani.uk → nyani.uk: один адрес, одна сессия
+    if (url.hostname.startsWith('www.')) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/tg/')) return env.ASSETS.fetch(req);
     // Расширение браузера ходит с чужого источника, но только с токеном в заголовке (без кук)
     const ext = url.pathname.startsWith('/api/ext/');

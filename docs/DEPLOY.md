@@ -116,6 +116,18 @@ npm run db:migrate
 npm run deploy
 ```
 
+## Свой домен (nyani.uk)
+
+Домен куплен в Cloudflare и подключён в `wrangler.jsonc` (блок `routes`, `custom_domain: true`):
+`nyani.uk` и `www.nyani.uk` (с www сайт перенаправляет на адрес без www). `SITE_URL` = `https://nyani.uk`.
+DNS-запись и сертификат Cloudflare создаёт сам при `npm run deploy`. Старый адрес `*.workers.dev` тоже продолжает работать.
+
+После переезда на домен:
+1. Войти на `https://nyani.uk` заново (сессия привязана к адресу).
+2. **Настройки → Админ → «Подключить бота к сайту»** — чтобы Telegram слал обновления на новый адрес.
+3. В настройках расширения поменять адрес сайта на `https://nyani.uk` (токен прежний).
+4. По желанию выключить ECH: **SSL/TLS → Edge Certificates → Encrypted ClientHello** (см. ниже про Chrome без VPN).
+
 ## Расширение для браузера
 
 Панель трекера прямо на странице тайтла Yummy Anime: видит открытую серию и отмечает её («Досмотрел N-ю», `Alt+N`),

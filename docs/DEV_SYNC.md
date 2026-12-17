@@ -397,3 +397,7 @@
 ### 2026-12-17 — ChatGPT — RELEASE-002 (IN_PROGRESS)
 - Владелец подтвердил checkout 4ff9bc9, единственный untracked .DS_Store. Текущий Worker deployment 100% e11f3294-2e25-403d-b0b0-f8a21e768daf. Production D1 export успешно скачан вне репозитория, 186 KiB по ls, permissions 600, SHA256 рассчитан. Проверка восстановления в отдельную временную SQLite ещё требуется; pending remote migrations ровно 0005 и 0006. Подписанная ссылка экспорта не сохраняется в журнале.
 - Следующий шаг: локальная проверка восстановления копии и quick_check/foreign_key_check, затем только при успехе применение двух разрешённых remote migrations. Merge и deploy ещё не выполнены.
+
+### 2026-12-17 — ChatGPT — RELEASE-003 (IN_PROGRESS)
+- Владелец подтвердил восстановление production SQL export в отдельную временную SQLite: integrity_check=ok, foreign_key_check без строк, все 11 таблиц приложения и 2 служебные присутствуют. Проверка восстановления непосредственно в Cloudflare D1 не проводилась. Бэкап сохранён вне Git.
+- Разрешён следующий этап: применить только pending 0005_auth_limits.sql и 0006_guide_locks.sql на production D1 через CLI владельца, затем проверить список миграций и наличие новых таблиц. До подтверждения результата merge/deploy не выполнять.

@@ -206,3 +206,6 @@
 ### 2026-12-17 — ChatGPT — REPAIR-002 (IN_PROGRESS)
 - Владелец разрешил самостоятельную работу в согласованных ветках без дополнительных подтверждений, если нет пересечений с Claude. Запрет merge/deploy сохраняется.
 - Начинаю BUG-004/005 в fix/chatgpt-backend: модель Gemini по рекомендации фактического API, сохранение GEMINI_MODEL override, fallback Claude → Gemini → Workers AI, безопасные логи, тесты с моками. Не меняю зависимости и production.
+
+### 2026-12-17 — ChatGPT — REPAIR-003 (REVIEW)
+- BUG-004/005: реализовано в fix/chatgpt-backend, код 9decca9709b6dbf7913d3314a56c74078f5191f2, тесты 07992caa4180f6d4ff548a0041a367f7a2f0553e. Gemini default gemini-3.5-flash-lite по фактическому ответу API владельца, GEMINI_MODEL override сохранён. Fallback Claude → Gemini → Workers AI при исключении или пустом тексте, логи без содержимого запросов/ответов. Непустой, но невалидный JSON пока обрабатывается вызывающим кодом; это отдельная задача BUG-001. Добавлены 7 mock-тестов worker/lib/ai.providers.test.ts; тесты и сборка ещё не запускались, доступность новой модели реальным ключом не подтверждена. Не менять production. Следующие шаги: запуск npm test/typecheck в рабочей ветке, затем гайды и count. Claude может продолжать независимо; общие файлы не изменены.

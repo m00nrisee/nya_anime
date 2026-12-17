@@ -362,3 +362,20 @@
 
 ### 2026-12-17 — Claude Code — FE-005 (IN_PROGRESS)
 - Прочитан SYNC-008 / REPAIR-019. Ветка integration/repair-2026-12-17 (от 2a035b8). Меняю только скрипт dev:api в package.json: `wrangler dev --port 8787 --local --local-upstream localhost:8787`. Затем проверка `npm run dev:api` на изолированной пустой D1 с LOCAL_BOOTSTRAP=1 и без, npm test / typecheck / build.
+
+### 2026-12-17 — Claude Code — FE-005 (REVIEW)
+- Задача / статус: dev:api с --local-upstream и повторная проверка локальной инициализации. REVIEW. Не merge в основную, не deploy, production D1 не трогал.
+- Ветка / SHA: integration/repair-2026-12-17, итоговый 4ff9bc92b99345db9caeb2cdcfd9a71cd5a595db (на 2a035b8). Изменён только package.json: `"dev:api": "wrangler dev --port 8787 --local --local-upstream localhost:8787"`. Совпадает с командой в docs/DEPLOY.md (2a035b8).
+- Проверки (фактически запущены на 4ff9bc9):
+  - `npm test` 57/57 (9 файлов); `npm run typecheck` без ошибок; `npm run build` успешно.
+  - Изолированная пустая D1: существующее локальное состояние .wrangler/state временно перенесено и затем восстановлено; для каждого режима — `npm run db:migrate:local` на пустой базе (6 миграций) и `npm run dev:api` без дополнительных флагов (в логе: `wrangler dev --port 8787 --local --local-upstream localhost:8787`, Ready on :8787).
+    - без LOCAL_BOOTSTRAP: owner → 503, user2 → 503 «Первоначальная настройка сайта не завершена»;
+    - с LOCAL_BOOTSTRAP=1: owner → 200 admin, user2 → 200 user.
+  - После проверки .dev.vars восстановлен (LOCAL_BOOTSTRAP отсутствует), временные базы удалены, серверы остановлены.
+- Оставшиеся проблемы / непроверенное:
+  1. Реальные Gemini и Jikan из Cloudflare Worker не проверены (локально ИИ недоступен, Jikan с Mac — timeout).
+  2. Перед deploy production нужны миграции 0005_auth_limits и 0006_guide_locks: без них вход/регистрация и сборка гайдов на новом коде обращаются к несуществующим таблицам. Порядок: резервная копия production D1 → `npm run db:migrate` → deploy. Только с разрешения владельца.
+  3. Автоматические preview/deploy Cloudflare для веток не проверены (REPAIR-019).
+  4. Реальный плеер Alloha/Kodik на Yummy с расширением проверен только владельцем (AUDIT-020); у меня — тестовое видео.
+- Оценка готовности: интеграционная ветка готова к финальному ревью владельца и к релизу при выполнении п.2 (бэкап D1 + миграции перед deploy). Блокирующих дефектов frontend/расширения не найдено.
+- Следующий шаг: финальное ревью ChatGPT; решение владельца о merge integration → claude/happy-wozniak-1znyge, бэкапе D1, миграциях и deploy.

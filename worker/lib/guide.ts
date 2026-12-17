@@ -80,7 +80,7 @@ export function cleanArcs(arr: unknown, total: number): Arc[] {
 /** Гайд без арок и филлеров, собранный не до конца, пересобираем: через 6 часов или когда открыл вошедший. */
 const STALE = 6 * 3600;
 
-export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean } = {}): Promise<Guide> {
+export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean; reserveAi?: () => Promise<boolean> } = {}): Promise<Guide> {
   let previous: Guide | undefined;
   {
     const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(a.id).first<{ data: string }>();
@@ -140,7 +140,7 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
     if (!complete) missing.push('fillers');
   }
   if (wantArcs) {
-    if (opts.useAi) {
+    if (opts.useAi && (!opts.reserveAi || await opts.reserveAi())) {
       const allTitles = new Set(eps.filter((e) => e.title).map((e) => e.mal_id));
       const completeTitles = n <= 1200 && Array.from({ length: n }, (_, i) => i + 1).every((id) => allTitles.has(id));
       g.arcs = await aiArcs(env, a, completeTitles ? eps : [], n).catch(() => []);
@@ -156,7 +156,7 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
         g.arcsApprox = true;
         g.source = 'ai';
       } else {
-        g.aiPending = true;
+        g.aiPending = !opts.useAi;
         missing.push('arcs');
       }
     }

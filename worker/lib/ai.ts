@@ -174,10 +174,13 @@ async function askWorkersAI(env: Env, system: string, user: string): Promise<str
 export async function takeAiQuota(env: Env, u: UserRow) {
   if (u.role === 'admin') return;
   const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-  const limit = Number(env.AI_DAILY_LIMIT || 30);
-  const used = u.ai_day === day ? u.ai_used : 0;
-  if (used >= limit) throw new HttpError(429, `Лимит ИИ на сегодня исчерпан (${limit}). Завтра можно снова, а пока есть кнопка «Скопировать запрос для Claude».`);
-  await env.DB.prepare('UPDATE users SET ai_day = ?, ai_used = ? WHERE id = ?').bind(day, used + 1, u.id).run();
+  const configured = Number(env.AI_DAILY_LIMIT || 30);
+  const limit = Number.isSafeInteger(configured) && configured > 0 ? configured : 30;
+  const result = await env.DB.prepare(
+    'UPDATE users SET ai_used = CASE WHEN ai_day = ? THEN ai_used + 1 ELSE 1 END, ai_day = ? ' +
+    'WHERE id = ? AND (ai_day IS NULL OR ai_day <> ? OR ai_used < ?)'
+  ).bind(day, day, u.id, day, limit).run();
+  if (!result.meta.changes) throw new HttpError(429, `Лимит ИИ на сегодня исчерпан (${limit}). Завтра можно снова, а пока есть кнопка «Скопировать запрос для Claude».`);
 }
 
 export async function parseRules(env: Env, prompt: string, useAi: boolean): Promise<Rules> {

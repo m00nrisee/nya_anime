@@ -6,6 +6,7 @@ import { createSession, currentUser, destroySession, hashPassword, randomToken, 
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
+import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
@@ -31,6 +32,7 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 // ---------- Аккаунт ----------
 
 router.post('/api/auth/register', async (req, { env, url }) => {
+  await limitAuth(req, env, 'register');
   const b = await body<{ login?: string; name?: string; password?: string }>(req);
   const login = String(b.login || '').trim();
   const password = String(b.password || '');
@@ -40,9 +42,13 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   if (exists) throw bad('Такой логин уже занят');
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
-  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?)`)
-    .bind(login, name, hash, salt, now())
+  // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !req.headers.get('cf-connecting-ip');
+  const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), bootstrap ? 1 : 0)
     .run();
+  if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
   if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
@@ -51,6 +57,7 @@ router.post('/api/auth/register', async (req, { env, url }) => {
 });
 
 router.post('/api/auth/login', async (req, { env, url }) => {
+  await limitAuth(req, env, 'login');
   const b = await body<{ login?: string; password?: string }>(req);
   const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');

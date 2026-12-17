@@ -24,4 +24,17 @@ describe('authentication request limits', () => {
     await limitAuth(req, env, 'login');
     expect(bind.mock.calls[0][0]).not.toBe(bind.mock.calls[1][0]);
   });
+  it('uses a distinct pair bucket for different logins from the same address', async () => {
+    const { env, bind } = fakeEnv(1);
+    await limitAuth(req, env, 'login', 'alice');
+    await limitAuth(req, env, 'login', 'bob');
+    expect(bind.mock.calls[0][0]).toBe(bind.mock.calls[2][0]);
+    expect(bind.mock.calls[1][0]).not.toBe(bind.mock.calls[3][0]);
+  });
+  it('normalizes login casing for the pair budget', async () => {
+    const { env, bind } = fakeEnv(1);
+    await limitAuth(req, env, 'login', 'Alice');
+    await limitAuth(req, env, 'login', 'alice');
+    expect(bind.mock.calls[1][0]).toBe(bind.mock.calls[3][0]);
+  });
 });

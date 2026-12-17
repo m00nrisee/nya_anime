@@ -401,3 +401,6 @@
 ### 2026-12-17 — ChatGPT — RELEASE-003 (IN_PROGRESS)
 - Владелец подтвердил восстановление production SQL export в отдельную временную SQLite: integrity_check=ok, foreign_key_check без строк, все 11 таблиц приложения и 2 служебные присутствуют. Проверка восстановления непосредственно в Cloudflare D1 не проводилась. Бэкап сохранён вне Git.
 - Разрешён следующий этап: применить только pending 0005_auth_limits.sql и 0006_guide_locks.sql на production D1 через CLI владельца, затем проверить список миграций и наличие новых таблиц. До подтверждения результата merge/deploy не выполнять.
+
+### 2026-12-17 — ChatGPT — RELEASE-004 (IN_PROGRESS)
+- Владелец подтвердил production migrations 0005/0006 успешны, no migrations to apply, quick_check=ok, обе таблицы существуют. После проверки бэкапа и миграций выполнен разрешённый merge PR #3 integration/repair-2026-12-17 (4ff9bc9) в claude/happy-wozniak-1znyge (6b4f251), GitHub подтвердил SHA 4291bed367d785a377742914c93dcf1195f715b5. CLAUDE.md до merge одинаков в обеих ветках. Следующий шаг: владелец получает точный SHA основной ветки, повторяет тесты/typecheck/build, затем вручную выполняет согласованный deploy и проверяет deployment, cron и smoke. ChatGPT не имеет доступа к Cloudflare CLI. Предыдущая версия для rollback e11f3294-2e25-403d-b0b0-f8a21e768daf. Deploy ещё не подтверждён.

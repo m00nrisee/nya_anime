@@ -6,6 +6,7 @@ import type { AnimeFull, Arc, Guide } from '../../shared/types';
 import { now, HttpError } from './http';
 import { randomToken } from './auth';
 import { askAI } from './ai';
+import { fallbackFillers, FILLER_CREDIT } from './fillerlists';
 import archive from '../data/guides.json';
 
 interface JikanEp {
@@ -145,6 +146,15 @@ async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; 
 
   const n = g.total || 0;
   const series = a.kindAlias !== 'movie' && n > 1;
+  // При догрузке только филлеров сохраняем уже валидные арки.
+  if (!g.arcs.length && previous?.missing?.length === 1 && previous.missing[0] === 'fillers' && previous.arcsApprox) {
+    const cached = cleanArcs(previous.arcs, n);
+    if (cached.length) {
+      g.arcs = cached;
+      g.arcsApprox = true;
+      g.source = previous.source;
+    }
+  }
   const wantArcs = series && n >= 24 && !g.arcs.length;
   const missing: NonNullable<Guide['missing']> = [];
   const expectedEpisodes = Math.min(n, a.episodes?.aired || n);
@@ -166,7 +176,17 @@ async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; 
       .map((e) => ({ ep: e.mal_id, kind: e.recap ? ('recap' as const) : ('filler' as const) }));
     g.fillers = [...new Map((complete ? current : known).map((f) => [f.ep, f])).values()]
       .filter((f) => f.ep >= 1 && f.ep <= n).sort((x, y) => x.ep - y.ep);
-    if (!complete) missing.push('fillers');
+    if (!complete) {
+      const fallback = await fallbackFillers(a.id, a.malId, n);
+      if (fallback !== null) {
+        g.fillers = fallback;
+        g.notes.push(FILLER_CREDIT);
+      } else {
+        missing.push('fillers');
+        // Сохраняем атрибуцию, если предыдущий частичный результат её содержал.
+        if (previous?.notes?.includes(FILLER_CREDIT)) g.notes.push(FILLER_CREDIT);
+      }
+    }
   }
   if (wantArcs) {
     if (opts.useAi && (!opts.reserveAi || await opts.reserveAi())) {

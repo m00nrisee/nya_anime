@@ -11,7 +11,8 @@
     "db:migrate": "wrangler d1 migrations apply nya --remote",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
-    "context": "node scripts/pack-context.mjs"
+    "context": "node scripts/pack-context.mjs",
+    "test:ui": "vitest run src"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -51,7 +51,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
           ) : null}
           <label className="lbl">
             Пароль
-            <input className="field" type="password" autoComplete={reg ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={reg ? 8 : 1} />
+            <input className="field" type="password" autoComplete={reg ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={reg ? 8 : 1} maxLength={1024} />
             {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>Не короче 8 символов</span> : null}
           </label>
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}

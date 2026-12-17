@@ -5,6 +5,7 @@ import { STATUS_LABEL } from '../../shared/types';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
+import { COUNT_CHOICES, shortfallText, topBuildBody, type CountChoice } from '../lib/topCount';
 
 type Taste = { liked: { id: number; title: string; score: number | null }[]; dropped: number; dismissed: number; genres: string[] };
 const NEW = -1;
@@ -88,6 +89,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
   const [paste, setPaste] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [droppedN, setDroppedN] = useState(0);
+  const [count, setCount] = useState<CountChoice>('auto');
   const items = top?.items || [];
   const changed = top ? prompt.trim() !== top.prompt.trim() : !!prompt.trim();
 
@@ -95,8 +97,8 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
     setBusy('build');
     try {
       const r = top
-        ? await api.put<{ top: Top }>('/api/tops/' + top.id, { prompt, rebuild: true })
-        : await api.post<{ top: Top }>('/api/tops', { prompt, name });
+        ? await api.put<{ top: Top }>('/api/tops/' + top.id, topBuildBody({ prompt, rebuild: true }, count))
+        : await api.post<{ top: Top }>('/api/tops', topBuildBody({ prompt, name }, count));
       onSaved(r.top);
       setDroppedN(0);
       toast(top ? 'Топ обновлён' : 'Топ собран и сохранён');
@@ -144,6 +146,8 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
   };
 
   const shown = all ? items : items.slice(0, 10);
+  const requested = (top as (Top & { requestedCount?: number }) | null)?.requestedCount;
+  const shortfall = top ? shortfallText(items.length, requested) : null;
   const meta = top ? `${items.length} ${plural(items.length, 'тайтл', 'тайтла', 'тайтлов')} · обновлён ${new Date(top.updatedAt * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : 'Новый';
 
   return (
@@ -169,6 +173,15 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
             placeholder="Например: спокойное и уютное, как Фрирен, до 26 серий, без исекаев"
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && build()} style={{ resize: 'vertical', minHeight: 84, lineHeight: 1.5 }} />
         </label>
+        <div className="row" role="radiogroup" aria-label="Сколько тайтлов" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>Сколько тайтлов</span>
+          {(['auto', ...COUNT_CHOICES] as CountChoice[]).map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={count === c} className="chip" disabled={!!busy} onClick={() => setCount(c)}
+              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ height: 30, fontSize: 13, cursor: 'pointer', ...(count === c ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' } : null) }}>
+              {c === 'auto' ? (top && requested ? `Как было (${requested})` : 'Авто') : c}
+            </button>
+          ))}
+        </div>
         {top?.rules.length ? (
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {top.rules.map((r) => <span key={r} className="chip accent" style={{ height: 30, fontSize: 13 }}>{r}</span>)}
@@ -184,6 +197,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
         </div>
       </div>
 
+      {shortfall && busy !== 'build' ? <div className="muted" role="status" style={{ fontSize: 14 }}>{shortfall}</div> : null}
       {busy === 'build' && !items.length ? Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={120} r={20} />) : null}
       {items.length ? (
         <ol className="col" style={{ gap: 10, listStyle: 'none', margin: 0, padding: 0, opacity: busy === 'build' ? 0.5 : 1, transition: 'opacity .2s' }}>

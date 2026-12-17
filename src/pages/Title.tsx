@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
 import { eps, plural } from '../lib/format';
+import { guideState, isBusy, partialText, retryText, type GuideFlags } from '../lib/guideStatus';
 
 type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
@@ -230,15 +231,34 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
   const toast = useToast();
   const [spoil, setSpoil] = useState(() => localStorage.getItem('guide.spoil') !== '0');
   const [n, setN] = useState(0);
-  const g = useLoad(() => api.get<{ guide: Guide }>(`/api/anime/${anime.id}/guide${n ? '?rebuild=1' : ''}`), [anime.id, n]);
+  // n > 0 — пересборка по кнопке админа (?rebuild=1 сервер выполняет только для админа, SYNC-005)
+  const g = useLoad(() => api.get<{ guide: Guide & GuideFlags }>(`/api/anime/${anime.id}/guide${n ? '?rebuild=1' : ''}`), [anime.id, n]);
   const guide = g.data?.guide;
   if (g.loading && !guide) return <Skeleton h={260} r={22} />;
-  if (!guide) return null;
+  if (!guide) {
+    // Раньше ошибка загрузки молча прятала весь блок (BUG-002)
+    if (!g.error) return null;
+    return (
+      <section className="card col" style={{ padding: 28, gap: 16 }}>
+        <h2 className="h2">Гайд по просмотру</h2>
+        {isBusy(g.status) ? (
+          <div className="row" style={{ gap: 14, alignItems: 'center' }}>
+            <span className="muted grow" style={{ fontSize: 15 }}>Гайд сейчас собирается. Загляни через минуту.</span>
+            <button className="btn ghost sm" disabled={g.loading} onClick={g.reload}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
+          </div>
+        ) : (
+          <ErrorBox text={'Не удалось загрузить гайд: ' + g.error} retry={g.loading ? undefined : g.reload} />
+        )}
+      </section>
+    );
+  }
   const total = guide.total || anime.episodes?.count || 0;
   const hasArcs = guide.arcs.length > 0;
-  if (!hasArcs && !guide.notes.length && !guide.fillers.length) {
+  const state = guideState(guide, !!user);
+  if (!hasArcs && !guide.notes.length && !guide.fillers.length && state.kind === 'none') {
     if (total < 24) return null;
   }
+  const retry = state.kind === 'partial' ? retryText(state.retryAfter) : null;
   const recap = guide.fillers.filter((f) => f.kind === 'recap').map((f) => f.ep);
   const curIdx = guide.arcs.findIndex((x) => episode + 1 >= x.from && episode + 1 <= x.to);
   return (
@@ -251,7 +271,7 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
           </button>
         ) : null}
         {user?.role === 'admin' ? (
-          <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" onClick={() => { setN((x) => x + 1); toast('Собираю гайд заново'); }} style={{ marginLeft: hasArcs ? 0 : 'auto' }}><I.refresh /></button>
+          <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={g.loading} onClick={() => { if (g.loading) return; setN((x) => x + 1); toast('Собираю гайд заново'); }} style={{ marginLeft: hasArcs ? 0 : 'auto', opacity: g.loading ? 0.5 : undefined }}><I.refresh /></button>
         ) : null}
       </div>
       <div className="row" style={{ gap: 16 }}>
@@ -277,8 +297,19 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
           })}
         </div>
       ) : (
-        <p className="muted" style={{ margin: 0, fontSize: 15 }}>{(guide as any).aiPending && !user ? 'Арки собираются автоматически для вошедших. Войди, и гайд соберётся.' : (guide as any).incomplete ? 'Гайд собран не до конца: MyAnimeList или ИИ не ответили. Попробую ещё раз через несколько часов.' : 'Деления на арки для этого тайтла пока нет.'}</p>
+        <p className="muted" style={{ margin: 0, fontSize: 15 }}>{state.kind === 'guest-pending' ? 'Арки собираются автоматически для вошедших. Войди, и гайд соберётся.' : state.kind === 'partial' ? 'Деление на арки пока не готово.' : 'Деления на арки для этого тайтла пока нет.'}</p>
       )}
+      {state.kind === 'partial' ? (
+        <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 14, background: '#ffffff0a', alignItems: 'center' }}>
+          <span className="col grow" style={{ gap: 4, fontSize: 14, color: 'var(--muted)', lineHeight: 1.4 }}>
+            <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>Гайд собран не полностью</span>
+            <span>{partialText(state.missing)}</span>
+            {retry ? <span>{retry}</span> : null}
+            {g.error ? <span className={isBusy(g.status) ? undefined : 'err'}>{isBusy(g.status) ? 'Гайд сейчас собирается, загляни через минуту.' : 'Не удалось проверить: ' + g.error}</span> : null}
+          </span>
+          <button className="btn ghost sm" disabled={g.loading} onClick={g.reload} style={{ flexShrink: 0 }}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
+        </div>
+      ) : g.error ? <div className={isBusy(g.status) ? 'muted' : 'err'} style={{ fontSize: 14 }}>{isBusy(g.status) ? 'Гайд сейчас собирается, показана прежняя версия.' : 'Не удалось обновить гайд: ' + g.error}</div> : null}
       {(guide.notes.length || recap.length || guide.arcsApprox) ? (
         <div className="col" style={{ gap: 8, fontSize: 14, color: 'var(--muted)' }}>
           {guide.fillers.length ? <span className="row" style={{ gap: 8 }}><span style={{ width: 3, height: 14, borderRadius: 2, background: 'var(--yellow)' }} />Жёлтые метки — филлеры и пересказы, их можно пропустить</span> : null}

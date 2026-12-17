@@ -293,6 +293,7 @@ export async function candidates(env: Env, rules: Rules, taste: Taste): Promise<
     if (rules.maxEpisodes && n > rules.maxEpisodes) continue;
     if (rules.minEpisodes && n && n < rules.minEpisodes) continue;
     if (rules.excludeGenres?.some((g) => a.genres.includes(g))) continue;
+    if (rules.genres?.length && !rules.genres.some((g) => a.genres.includes(g))) continue;
     if (rules.excludeMovies && a.kindAlias === 'movie') continue;
     if (rules.hooksFirstEpisode && HOOKS.has(a.id) && HOOKS.get(a.id) !== 'Да') continue;
     const fr = baseTitle(a.title);

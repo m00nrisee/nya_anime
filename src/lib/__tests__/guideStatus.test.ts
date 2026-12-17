@@ -30,6 +30,10 @@ describe('тексты', () => {
     expect(partialText(['arcs', 'fillers'])).toContain('деление на арки и список филлеров');
     expect(partialText(null)).toContain('Часть данных');
   });
+  it('не обвиняет ИИ при отсутствии только филлеров', () => {
+    expect(partialText(['fillers'])).not.toContain('ИИ');
+    expect(partialText(['fillers'])).toContain('источников филлеров');
+  });
   it('retryText', () => {
     expect(retryText(null, 0)).toBeNull();
     expect(retryText(100, 200)).toContain('при следующем открытии');

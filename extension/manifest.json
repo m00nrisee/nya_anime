@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Nya — трекер на Yummy Anime",
   "short_name": "Nya",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Трекер Nya Anime на Yummy Anime: отмечает досмотренные серии сам, помнит минуту, продолжает с того места, пропуск опенинга и скорость в плеере.",
   "icons": {
     "16": "icons/16.png",

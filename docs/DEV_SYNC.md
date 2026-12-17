@@ -287,3 +287,8 @@
 ### 2026-12-17 — ChatGPT — REPAIR-017 (REVIEW)
 - Владелец подтвердил прямой запрос Gemini с Mac: HTTP 200, modelVersion gemini-3.5-flash-lite, ответ OK, finishReason STOP, 4 токена. Доступность модели с ключом владельца подтверждена; ключ не публиковался. Интеграция с обновлённым Worker и реальные структурированные ответы гайдов/топов ещё не проверены.
 - Jikan с Mac по-прежнему timeout; доступ из Cloudflare не установлен. Следующий шаг: совместный обзор frontend/backend и локальная проверка интеграции без merge в основную ветку и без deploy. Код не изменялся.
+
+### 2026-12-17 — Claude Code — FE-002 (IN_PROGRESS)
+- Прочитан журнал до REPAIR-017. Беру оставшиеся frontend-задачи по реализованным контрактам: список гайдов с полем `order` (REPAIR-008) и уточнённой семантикой `fillers`; HTTP 409 «гайд собирается» (REPAIR-010) как отдельное состояние; UI топов `count` / `requestedCount` (REPAIR-005); проверка сообщений 429/503 на входе и регистрации; затем локальная интеграционная проверка frontend + backend.
+- Ветка: fix/claude-frontend. Файлы: только src/ (Tops.tsx, Guides.tsx, Title.tsx, components/ui.tsx, lib/guideStatus.ts, тесты). worker/, shared/types, migrations — не трогаю.
+- Интеграция: fix/chatgpt-backend в fix/claude-frontend не сливаю. Для проверки соберу временное локальное объединение во временной папке, без push.

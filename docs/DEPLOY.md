@@ -87,7 +87,8 @@ npm run dev
 ```
 
 Сайт откроется на http://localhost:5173, API работает на 8787.
-Для первой регистрации в пустой локальной базе добавь `LOCAL_BOOTSTRAP=1` в локальный `.dev.vars` и перезапусти Wrangler. Не добавляй эту переменную в production или Git. Для существующей базы она не нужна.
+Для первой регистрации в пустой локальной базе добавь `LOCAL_BOOTSTRAP=1` в локальный `.dev.vars` и запусти `npm run dev:api`. Не добавляй эту переменную в production или Git; после создания владельца удали её. Для существующей базы она не нужна.
+При ручном запуске API используй `npx wrangler dev --port 8787 --local --local-upstream localhost:8787`. Без `--local-upstream` Wrangler может подставить production-хост из routes в URL локального запроса, и защищённая инициализация вернёт 503. Не отключай проверку локального hostname и не используй remote-режим для этой проверки.
 Если wrangler не может достучаться до Yummy Anime (бывает за прокси), запусти `scripts/dev-proxy.mjs`
 и пропиши в `.dev.vars` строку `YANI_BASE=http://localhost:8788/yani`.
 

@@ -242,7 +242,7 @@ router.get('/api/guides', async (req, { env }) => {
   const rows = (await env.DB.prepare('SELECT anime_id, data, source, updated_at FROM guides ORDER BY updated_at DESC LIMIT 100').all<any>()).results;
   const items = rows.map((r: any) => {
     const g = JSON.parse(r.data);
-    return { animeId: r.anime_id, title: g.title ?? null, poster: g.poster ?? null, url: g.url ?? null, total: g.total ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length, source: r.source, updatedAt: r.updated_at };
+    return { animeId: r.anime_id, title: g.title ?? null, poster: g.poster ?? null, url: g.url ?? null, total: g.total ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length, source: r.source, updatedAt: r.updated_at, incomplete: g.incomplete, aiPending: g.aiPending, missing: g.missing, retryAfter: g.retryAfter };
   });
   // Старые записи без названия дополняем данными тайтла
   for (const it of items.filter((i) => !i.title).slice(0, 10)) {
@@ -254,7 +254,7 @@ router.get('/api/guides', async (req, { env }) => {
   for (const [id, g] of Object.entries(guidesArchive as Record<string, any>)) {
     if (have.has(Number(id))) continue;
     const a = await getAnime(id).catch(() => null);
-    if (a) items.push({ animeId: a.id, title: a.title, poster: a.poster, url: a.url, total: a.episodes?.count ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length || (g.order || []).length, source: 'archive', updatedAt: 0 });
+    if (a) items.push({ animeId: a.id, title: a.title, poster: a.poster, url: a.url, total: a.episodes?.count ?? null, arcs: (g.arcs || []).length, fillers: (g.fillers || []).length || (g.order || []).length, source: 'archive', updatedAt: 0, incomplete: undefined, aiPending: undefined, missing: undefined, retryAfter: undefined });
   }
   return json({ items });
 });

@@ -124,6 +124,10 @@ export interface Guide {
   notes: string[];
   source: string;          // archive | auto | ai
   arcsApprox: boolean;     // арки собраны автоматически и могут быть неточны
+  incomplete?: boolean;
+  aiPending?: boolean;
+  missing?: ('arcs' | 'fillers')[];
+  retryAfter?: number;    // unix seconds
   updatedAt: number;
 }
 

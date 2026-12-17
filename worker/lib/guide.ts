@@ -3,7 +3,8 @@
 // Арки — из архива владельца, иначе ИИ делит по названиям серий (с пометкой «может быть неточно»).
 import type { Env } from '../env';
 import type { AnimeFull, Arc, Guide } from '../../shared/types';
-import { now } from './http';
+import { now, HttpError } from './http';
+import { randomToken } from './auth';
 import { askAI } from './ai';
 import archive from '../data/guides.json';
 
@@ -97,6 +98,34 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
       }
     }
   }
+  const token = randomToken();
+  const t = now();
+  const lease = await env.DB.prepare(
+    'INSERT INTO guide_locks (anime_id, token, expires_at) VALUES (?, ?, ?) ' +
+    'ON CONFLICT(anime_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at WHERE expires_at <= ?'
+  ).bind(a.id, token, t + 300, t).run();
+  if (!lease.meta.changes) {
+    if (previous) return previous;
+    throw new HttpError(409, 'Гайд уже собирается. Попробуй немного позже.');
+  }
+  try {
+    // Повторная проверка после получения блокировки.
+    const latest = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(a.id).first<{ data: string }>();
+    if (latest) {
+      const fresh = JSON.parse(latest.data) as Guide;
+      if (!opts.rebuild && (!fresh.incomplete || now() - fresh.updatedAt <= STALE) && !(fresh.aiPending && opts.useAi)) {
+        fresh.order = orderFrom(a, fresh.order);
+        return fresh;
+      }
+      previous = fresh;
+    }
+    return await generateGuide(env, a, opts, previous, token);
+  } finally {
+    await env.DB.prepare('DELETE FROM guide_locks WHERE anime_id = ? AND token = ?').bind(a.id, token).run().catch(() => console.warn('Guide lease release failed'));
+  }
+}
+
+async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; useAi?: boolean; reserveAi?: () => Promise<boolean> }, previous: Guide | undefined, token: string): Promise<Guide> {
   const arch = (archive as Record<string, any>)[String(a.id)];
   const g: Guide = {
     animeId: a.id,
@@ -172,9 +201,10 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
     if (fl && !g.notes.some((x) => x.startsWith('Филлеры'))) g.notes.push(`Филлеры, можно пропустить: ${fl}.`);
     if (rc && !g.notes.some((x) => x.startsWith('Пересказы'))) g.notes.push(`Пересказы, можно пропустить: ${rc}.`);
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO guides (anime_id, data, source, updated_at) VALUES (?, ?, ?, ?)')
-    .bind(a.id, JSON.stringify(g), g.source, g.updatedAt)
+  const saved = await env.DB.prepare('INSERT OR REPLACE INTO guides (anime_id, data, source, updated_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM guide_locks WHERE anime_id = ? AND token = ? AND expires_at > ?)')
+    .bind(a.id, JSON.stringify(g), g.source, g.updatedAt, a.id, token, now())
     .run();
+  if (!saved.meta.changes) throw new HttpError(409, 'Время сборки гайда истекло. Попробуй ещё раз.');
   return g;
 }
 

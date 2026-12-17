@@ -70,3 +70,7 @@
 - Владелец выполнил `npx wrangler d1 migrations list nya --remote` через Wrangler 4.173.1. Результат: `No migrations to apply!` — ожидающих миграций нет. Это не доказывает целостность данных или отсутствие ручных изменений схемы.
 - Обновление Wrangler и смена CLI в рамках аудита не требуются.
 - Следующий шаг: проверка целостности D1 через `npx wrangler d1 execute nya --remote --command "PRAGMA integrity_check;"`, если команда поддерживается D1; при отсутствии поддержки проверить схему и доступность таблиц безопасными запросами чтения. Код и production не изменялись.
+
+### 2026-12-17 — ChatGPT — AUDIT-006
+- Статус: REVIEW. Владелец выполнил PRAGMA integrity_check на remote D1; ответ SQLITE_AUTH (7500). Это не свидетельствует о повреждении базы. Целостность пока не подтверждена.
+- По официальной документации https://developers.cloudflare.com/d1/sql-api/sql-statements/ поддерживается PRAGMA quick_check. Следующая проверка: `npx wrangler d1 execute nya --remote --command "PRAGMA quick_check;"`. Не изменять права, данные или production.

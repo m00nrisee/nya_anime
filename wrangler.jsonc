@@ -13,8 +13,8 @@
     {
       "binding": "DB",
       "database_name": "nya",
-      // Подставь id после `npx wrangler d1 create nya` (см. docs/DEPLOY.md)
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // id базы владельца (для своей копии подставь id из `npx wrangler d1 create nya`, см. docs/DEPLOY.md)
+      "database_id": "10d95f67-7e50-4f93-bbb0-c4215850470c",
       "migrations_dir": "migrations"
     }
   ],

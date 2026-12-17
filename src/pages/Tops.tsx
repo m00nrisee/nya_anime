@@ -176,8 +176,8 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
         <div className="row" role="radiogroup" aria-label="Сколько тайтлов" style={{ gap: 6, flexWrap: 'wrap' }}>
           <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>Сколько тайтлов</span>
           {(['auto', ...COUNT_CHOICES] as CountChoice[]).map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={count === c} className={'chip' + (count === c ? ' accent' : '')} disabled={!!busy} onClick={() => setCount(c)}
-              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ height: 30, fontSize: 13, cursor: 'pointer' }}>
+            <button key={c} type="button" role="radio" aria-checked={count === c} className="chip" disabled={!!busy} onClick={() => setCount(c)}
+              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ height: 30, fontSize: 13, cursor: 'pointer', ...(count === c ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' } : null) }}>
               {c === 'auto' ? (top && requested ? `Как было (${requested})` : 'Авто') : c}
             </button>
           ))}

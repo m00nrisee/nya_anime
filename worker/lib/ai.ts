@@ -1,5 +1,5 @@
 // ИИ: разбор запроса и сборка персонального топа.
-// Основной путь — Cloudflare Workers AI. Если задан ANTHROPIC_API_KEY, используется Claude.
+// Провайдеры: Claude и Gemini при наличии ключей, затем Cloudflare Workers AI.
 // Без ИИ топ всё равно собирается: по жанрам любимых тайтлов и оценкам.
 import type { Env } from '../env';
 import type { AnimeCard, TopItem } from '../../shared/types';
@@ -99,21 +99,27 @@ async function askClaude(env: Env, system: string, user: string): Promise<string
   return (j.content || []).map((c: any) => c.text || '').join('');
 }
 
-/** Порядок: Claude (если есть ключ) → Gemini (если есть ключ) → Workers AI. Сбой Gemini не ломает топ. */
+/** Порядок: Claude → Gemini → Workers AI; сбой любого провайдера не блокирует следующий. */
 export async function askAI(env: Env, system: string, user: string): Promise<string> {
-  if (env.ANTHROPIC_API_KEY) return askClaude(env, system, user);
-  if (env.GEMINI_API_KEY) {
+  const providers: [string, () => Promise<string>][] = [];
+  if (env.ANTHROPIC_API_KEY) providers.push(['Claude', () => askClaude(env, system, user)]);
+  if (env.GEMINI_API_KEY) providers.push(['Gemini', () => askGemini(env, system, user)]);
+  providers.push(['Workers AI', () => askWorkersAI(env, system, user)]);
+  for (const [name, call] of providers) {
     try {
-      return await askGemini(env, system, user);
-    } catch (e) {
-      console.log('Gemini недоступен, переключаюсь на Workers AI:', String(e));
+      const answer = await call();
+      if (typeof answer !== 'string' || !answer.trim()) throw new Error('empty response');
+      return answer;
+    } catch {
+      // Не логируем тело ответа провайдера, запрос пользователя или ключи.
+      console.warn(`AI provider failed: ${name}`);
     }
   }
-  return askWorkersAI(env, system, user);
+  throw new Error('AI providers unavailable');
 }
 
 async function askGemini(env: Env, system: string, user: string): Promise<string> {
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
@@ -123,7 +129,7 @@ async function askGemini(env: Env, system: string, user: string): Promise<string
       generationConfig: { temperature: 0.3, maxOutputTokens: 4000 },
     }),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Gemini ${res.status}`);
   const j: any = await res.json();
   const text = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
   if (!text) throw new Error('Gemini вернул пустой ответ');
@@ -136,7 +142,7 @@ async function askWorkersAI(env: Env, system: string, user: string): Promise<str
     max_tokens: 3000,
     temperature: 0.3,
   } as any);
-  return typeof r === 'string' ? r : r?.response ?? JSON.stringify(r);
+  return typeof r === 'string' ? r : typeof r?.response === 'string' ? r.response : '';
 }
 
 /** Дневной лимит ИИ на пользователя. Админа не ограничиваем. */

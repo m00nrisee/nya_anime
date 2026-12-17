@@ -1,16 +1,11 @@
 // Состояние гайда для интерфейса.
 // Поля incomplete / aiPending / missing / retryAfter приходят с сервера и необязательны
-// (контракт SYNC-005; старые записи кэша их не содержат). Пока они не добавлены в shared/types,
-// описываем их здесь локально.
+// (контракт SYNC-005, тип Guide в shared/types; старые записи кэша их не содержат).
+// retryAfter — ориентир следующей автоматической попытки сервера, не гарантия.
+import type { Guide } from '../../shared/types';
 
-export type GuidePart = 'arcs' | 'fillers';
-
-export interface GuideFlags {
-  incomplete?: boolean;
-  aiPending?: boolean;
-  missing?: GuidePart[];
-  retryAfter?: number; // unix секунды: ориентир следующей автоматической попытки сервера, не гарантия
-}
+export type GuidePart = NonNullable<Guide['missing']>[number];
+export type GuideFlags = Pick<Guide, 'incomplete' | 'aiPending' | 'missing' | 'retryAfter'>;
 
 export type GuideState =
   | { kind: 'ready' }

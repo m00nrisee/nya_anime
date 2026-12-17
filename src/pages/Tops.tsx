@@ -146,7 +146,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
   };
 
   const shown = all ? items : items.slice(0, 10);
-  const requested = (top as (Top & { requestedCount?: number }) | null)?.requestedCount;
+  const requested = top?.requestedCount;
   const shortfall = top ? shortfallText(items.length, requested) : null;
   const meta = top ? `${items.length} ${plural(items.length, 'тайтл', 'тайтла', 'тайтлов')} · обновлён ${new Date(top.updatedAt * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : 'Новый';
 

@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
 import { eps, plural } from '../lib/format';
-import { guideState, isBusy, partialText, retryText, type GuideFlags } from '../lib/guideStatus';
+import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
 type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
@@ -232,7 +232,7 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
   const [spoil, setSpoil] = useState(() => localStorage.getItem('guide.spoil') !== '0');
   const [n, setN] = useState(0);
   // n > 0 — пересборка по кнопке админа (?rebuild=1 сервер выполняет только для админа, SYNC-005)
-  const g = useLoad(() => api.get<{ guide: Guide & GuideFlags }>(`/api/anime/${anime.id}/guide${n ? '?rebuild=1' : ''}`), [anime.id, n]);
+  const g = useLoad(() => api.get<{ guide: Guide }>(`/api/anime/${anime.id}/guide${n ? '?rebuild=1' : ''}`), [anime.id, n]);
   const guide = g.data?.guide;
   if (g.loading && !guide) return <Skeleton h={260} r={22} />;
   if (!guide) {

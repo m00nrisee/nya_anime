@@ -29,7 +29,7 @@ export function partialText(missing: GuidePart[] | null): string {
   if (!missing) return 'Часть данных для гайда пока не получена: MyAnimeList или ИИ не ответили.';
   const what = missing.map((m) => PART[m]);
   const list = what.length > 1 ? what.slice(0, -1).join(', ') + ' и ' + what[what.length - 1] : what[0];
-  return `Пока не получено: ${list}. MyAnimeList или ИИ не ответили.`;
+  return `Пока не получено: ${list}. ${missing.length === 1 && missing[0] === 'fillers' ? 'Нет полного списка от источников филлеров.' : missing.length === 1 && missing[0] === 'arcs' ? 'Не удалось собрать арки.' : 'Не удалось получить все данные.'}`;
 }
 
 /** «Следующая попытка примерно через 3 ч» — или null, если время уже прошло / неизвестно. */

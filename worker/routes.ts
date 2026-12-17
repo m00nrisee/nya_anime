@@ -40,7 +40,7 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   if (exists) throw bad('Такой логин уже занят');
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
-  const r = await env.DB.prepare('INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?)')
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) VALUES (?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?)`)
     .bind(login, name, hash, salt, now())
     .run();
   const id = Number(r.meta.last_row_id);

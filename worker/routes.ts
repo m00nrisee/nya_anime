@@ -5,7 +5,7 @@ import { Router, json, body, bad, notFound, HttpError, now, intParam } from './l
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
-import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem } from './lib/ai';
+import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
@@ -535,6 +535,7 @@ const toTop = (r: any): Top => ({
   name: r.name,
   prompt: r.prompt,
   rules: JSON.parse(r.rules || '[]'),
+  requestedCount: savedTopCount(JSON.parse(r.rules || '[]')),
   items: JSON.parse(r.items || '[]'),
   source: r.source,
   createdAt: r.created_at,
@@ -549,10 +550,11 @@ router.get('/api/tops', async (req, { env }) => {
 
 router.post('/api/tops', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ name?: string; prompt?: string }>(req);
+  const b = await body<{ name?: string; prompt?: string; count?: number }>(req);
   const prompt = String(b.prompt || '').slice(0, 1000);
+  const count = resolveTopCount(b.count, prompt);
   const useAi = await aiAllowed(env, u);
-  const { rules, items } = await buildTop(env, u.id, prompt, useAi);
+  const { rules, items } = await buildTop(env, u.id, prompt, useAi, count);
   const name = String(b.name || '').trim().slice(0, 80) || autoName(prompt);
   const t = now();
   const r = await env.DB.prepare('INSERT INTO tops (user_id, name, prompt, rules, items, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -576,14 +578,17 @@ async function ownTop(env: Env, u: UserRow, id: string) {
 router.put('/api/tops/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
   const r: any = await ownTop(env, u, id);
-  const b = await body<{ name?: string; prompt?: string; rebuild?: boolean; items?: TopItem[] }>(req);
+  const b = await body<{ name?: string; prompt?: string; rebuild?: boolean; count?: number; items?: TopItem[] }>(req);
   const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) || r.name : r.name;
   const prompt = b.prompt !== undefined ? String(b.prompt).slice(0, 1000) : r.prompt;
   let rules = r.rules;
   let items = r.items;
+  if (b.count !== undefined) resolveTopCount(b.count, '');
   if (b.rebuild) {
+    const previous = savedTopCount(JSON.parse(r.rules || '[]'));
+    const count = resolveTopCount(b.count, b.prompt !== undefined && prompt !== r.prompt ? prompt : '', previous ?? resolveTopCount(undefined, r.prompt));
     const useAi = await aiAllowed(env, u);
-    const res = await buildTop(env, u.id, prompt, useAi);
+    const res = await buildTop(env, u.id, prompt, useAi, count);
     rules = JSON.stringify(res.rules);
     items = JSON.stringify(res.items);
   } else if (b.items) {

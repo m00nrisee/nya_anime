@@ -20,6 +20,9 @@ const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Login = lazy(() => import('./pages/Login'));
 const Settings = lazy(() => import('./pages/Settings'));
+const History = lazy(() => import('./pages/History'));
+const Collections = lazy(() => import('./pages/Collections'));
+const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
 /** Страница только для вошедших: гостя отправляем на вход и возвращаем обратно. */
 function Private({ children }: { children: React.ReactElement }) {
@@ -53,6 +56,9 @@ export default function App() {
           <Route path="/tracker" element={<Private><Tracker /></Private>} />
           <Route path="/import" element={<Private><ImportList /></Private>} />
           <Route path="/wrapped" element={<Private><Wrapped /></Private>} />
+          <Route path="/history" element={<Private><History /></Private>} />
+          <Route path="/collections" element={<Private><Collections /></Private>} />
+          <Route path="/collections/:id" element={<Private><CollectionPage /></Private>} />
           <Route path="/reports" element={<Private><Reports /></Private>} />
           <Route path="/settings" element={<Private><Settings /></Private>} />
           <Route path="/login" element={<Login mode="login" />} />

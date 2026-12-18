@@ -6,6 +6,9 @@ import { I, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { readStrictSpoilers,saveStrictSpoilers } from '../lib/spoilerSettings';
 import { useAuth } from '../lib/auth';
+import type { NotificationSettings, NotificationSettingsPatch } from '../../shared/platform';
+import { HOURS } from '../lib/platform';
+import './platform.css';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -75,7 +78,48 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
         <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Для тайтлов в «Смотрю» и «В планах», кроме скрытых из календаря" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
         <Toggle on={user.notifyReports} label="Отчёт по анонсам" sub="Понедельник, 9:00 по Ташкенту" onClick={() => put({ notifyReports: !user.notifyReports })} />
       </div>
+      {user.notifyEpisodes ? <NotifySchedule key={String(user.notifyEpisodes)} /> : null}
     </Card>
+  );
+}
+
+/** Как присылать новые серии: сразу или одной сводкой в выбранный час. */
+function NotifySchedule() {
+  const toast = useToast();
+  const st = useLoad(() => api.get<NotificationSettings>('/api/me/notifications'), []);
+  const [busy, setBusy] = useState(false);
+  const put = async (p: NotificationSettingsPatch) => {
+    setBusy(true);
+    try { const r = await api.put<NotificationSettings>('/api/me/notifications', p); st.setData(() => r); toast('Сохранено'); } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+  };
+  const d = st.data;
+  if (st.error) return <div className="err" style={{ fontSize: 14 }}>Не удалось загрузить режим уведомлений: {st.error}</div>;
+  if (!d) return null;
+  return (
+    <div className="col pl-notify">
+      <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+        <span style={{ fontWeight: 600 }}>Новые серии приходят</span>
+        <div className="seg" role="radiogroup" aria-label="Режим уведомлений о сериях">
+          <button role="radio" aria-checked={d.mode === 'instant'} disabled={busy} onClick={() => d.mode !== 'instant' && put({ mode: 'instant' })}>Сразу</button>
+          <button role="radio" aria-checked={d.mode === 'daily'} disabled={busy} onClick={() => d.mode !== 'daily' && put({ mode: 'daily' })}>Сводкой раз в день</button>
+        </div>
+        {d.mode === 'daily' ? (
+          <label className="row" style={{ gap: 8 }}>
+            <span className="muted">в</span>
+            <select className="field" style={{ width: 110, minHeight: 40, padding: '0 12px' }} value={d.dailyHour} disabled={busy} onChange={(e) => put({ dailyHour: Number(e.target.value) })} aria-label="Час сводки по Ташкенту">
+              {HOURS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
+            </select>
+            <span className="muted">по Ташкенту</span>
+          </label>
+        ) : null}
+      </div>
+      <span className="muted" style={{ fontSize: 14 }}>
+        Проверка выходит раз в 30 минут. Уже отмеченные серии не присылаются.
+        {d.mutedTitles ? ` Уведомления выключены для ${d.mutedTitles} тайтл. (колокольчик на странице тайтла).` : ''}
+        {d.mode === 'daily' && d.pending ? ` В очереди на сводку: ${d.pending}.` : ''}
+        {!d.telegramLinked ? ' Сначала привяжи Telegram.' : ''}
+      </span>
+    </div>
   );
 }
 
@@ -184,7 +228,7 @@ function Data() {
     finally{setImporting(false);}
   };
   return (
-    <Card title="Мои данные" sub="Трекер, история серий, топы, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
+    <Card title="Мои данные" sub="Трекер, история серий, топы, коллекции, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
       <div className="row" style={{ gap: 10 }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
         <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>

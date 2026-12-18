@@ -11,6 +11,7 @@ const NAV: [string, string, boolean][] = [
   ['/top100', 'Топ-100', false],
   ['/tops', 'Мои топы', true],
   ['/tracker', 'Трекер', true],
+  ['/collections', 'Коллекции', true],
   ['/calendar', 'Календарь', false],
   ['/guides', 'Гайды', false],
   ['/community', 'Сообщество', false],
@@ -166,6 +167,7 @@ function UserMenu() {
       {open ? (
         <div className="menu" onClick={() => setOpen(false)}>
           <div className="who">{user.name}{user.role === 'admin' ? ' · админ' : ''}</div>
+          <Link to="/history">История и статистика</Link>
           <Link to="/settings">Настройки и Telegram</Link>
           <button onClick={async () => { await logout(); nav('/'); }}>Выйти</button>
         </div>

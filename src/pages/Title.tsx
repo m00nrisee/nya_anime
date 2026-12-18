@@ -8,6 +8,9 @@ import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToas
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
+import { CollectionPicker } from '../components/CollectionPicker';
+import { fillersAhead, rangeText } from '../lib/platform';
+import type { SkipFillersResult } from '../../shared/platform';
 import { eps, plural } from '../lib/format';
 import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
@@ -84,6 +87,14 @@ export default function Title() {
   };
 
   const ep = entry?.episode ?? 0;
+  // Явный пропуск известных филлеров: сервер засчитывает их как просмотренные и двигает трекер
+  const skipFillers = async (episodes: number[]) => {
+    try {
+      const res = await api.post<SkipFillersResult>(`/api/entries/${a.id}/skip-fillers`, { episodes });
+      toast(res.skipped.length ? `Пропущено и засчитано: ${rangeText(res.skipped)}` : 'Эти серии уже засчитаны');
+      r.reload();
+    } catch (e: any) { toast(e.message); }
+  };
   const nextEp = Math.min(ep + 1, total || ep + 1);
   const meta = [a.kind, a.year, total ? eps(total) : null, a.status, a.studios[0], a.minAge].filter(Boolean) as (string | number)[];
 
@@ -115,6 +126,7 @@ export default function Title() {
               <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
                 <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}
               </button>
+              {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
             </div>
             {(() => {
               // Где остановился в плеере Yummy (пишет расширение)
@@ -150,7 +162,7 @@ export default function Title() {
           </div>
         </section>
 
-        <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} />
+        <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
         <AnimeEncyclopedia key={a.id} anime={a} />
       </main>
       {scoreOpen ? <ScoreModal value={entry?.score ?? null} onClose={() => setScoreOpen(false)} onPick={(s) => { setScoreOpen(false); save({ score: s, ...(entry ? {} : { status: 'completed' as Status }) }, s ? `Оценка ${s} сохранена` : 'Оценка убрана'); }} /> : null}
@@ -215,7 +227,7 @@ function DropModal({ value, onClose, onSave }: { value: string; onClose: () => v
 
 type GuideLoad = ReturnType<typeof useLoad<{ guide: Guide } | null>>;
 
-function TitleDetails({ a, episode, single, archive }: { a: AnimeFull; episode: number; single: boolean; archive: Resp['archive'] }) {
+function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFull; episode: number; single: boolean; archive: Resp['archive']; skipFillers?: (eps: number[]) => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
   const [n, setN] = useState(0);
@@ -226,7 +238,7 @@ function TitleDetails({ a, episode, single, archive }: { a: AnimeFull; episode: 
   return (
   <div className="title-details">
     <div className="col" style={{ gap: 24 }}>
-      {!single ? <GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} /> : null}
+      {!single ? <GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /> : null}
       {archive ? (
         <SpoilerGate enabled={strict} label="Почему в Топ-100">
         <section className="card pad col" style={{ gap: 10 }}>
@@ -253,7 +265,8 @@ function SpoilerGate({enabled,label,children}:{enabled:boolean;label:string;chil
   return <div className="col" style={{gap:8}}><section className="card row" style={{padding:16,justifyContent:'space-between',gap:10}}><span>{label}</span><button className="btn ghost sm" aria-expanded={revealed} onClick={()=>setRevealed(!revealed)}>{revealed?'Скрыть':'Показать'}</button></section>{revealed?children:null}</div>;
 }
 
-function GuideCard({ anime, episode, g, rebuild }: { anime: AnimeFull; episode: number; g: GuideLoad; rebuild: () => void }) {
+function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFull; episode: number; g: GuideLoad; rebuild: () => void; skipFillers?: (eps: number[]) => Promise<void> }) {
+  const [skipping, setSkipping] = useState(false);
   const { user } = useAuth();
   const strict=readStrictSpoilers();
   const [spoil, setSpoil] = useState(() => strict || readGuideSpoilers());
@@ -309,6 +322,19 @@ function GuideCard({ anime, episode, g, rebuild }: { anime: AnimeFull; episode: 
         <span><i style={{ background: '#ffffff25' }} />Осталось</span>
         <span><i style={{ background: 'var(--yellow)' }} />Можно пропустить · {skipCount}</span>
       </div> : null}
+      {(() => {
+        const ahead = skipFillers ? fillersAhead(guide, episode, total || null) : [];
+        if (!ahead.length) return null;
+        return (
+          <div className="row pl-skip">
+            <span className="grow col" style={{ gap: 2, minWidth: 220 }}>
+              <span style={{ fontWeight: 600 }}>Дальше филлеры: {rangeText(ahead)}</span>
+              <span className="muted" style={{ fontSize: 14 }}>Можно пропустить: они засчитаются как просмотренные и отдельно покажутся в статистике.</span>
+            </span>
+            <button className="btn ghost sm" disabled={skipping} onClick={async () => { setSkipping(true); await skipFillers!(ahead); setSkipping(false); }}>{skipping ? 'Засчитываю…' : 'Пропустить и засчитать'}</button>
+          </div>
+        );
+      })()}
       {(hasArcs || hasSkip) ? (
         <div className="col" style={{ gap: 6 }}>
           {segments.map((s) => {

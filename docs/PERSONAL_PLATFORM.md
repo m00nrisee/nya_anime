@@ -5,3 +5,5 @@
 - Production remains unchanged until reviewed and checked; these features are independent of the provider.
 
 - Backup improvement: export watchLog and restore exact historical marks without reinserting identical timestamps. Old files remain supported; UI previews counts and warns about replacing matching tracker rows before applying. No credentials in export. External MAL/AniList/Shikimori matching not implemented yet.
+
+- Installable web app foundation: manifest with standalone display, same-origin scope, app icons. Network-only by design; no service worker or private API cache, no offline watch claim. Browser installation and mobile layout still require manual verification; existing desktop layout unchanged. See https://web.dev/articles/install-criteria.

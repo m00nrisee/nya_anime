@@ -17,6 +17,10 @@ export interface Env {
   LOCAL_BOOTSTRAP?: string;
   /** Только локальный опциональный тест публичных метаданных AniSkip. */
   ANISKIP_PREVIEW?: string;
+  /** Local admin-only catalog smoke; never configure preview on production. */
+  KODIK_CATALOG_PREVIEW?: string;
+  KODIK_PREVIEW_COUNTRY?: string;
+  KODIK_API_TOKEN?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

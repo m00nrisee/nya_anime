@@ -20,6 +20,14 @@ describe('worker API smoke', () => {
     expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
+  it('keeps catalog preview disabled on public host even when configured',async()=>{
+    const res=await worker.fetch(new Request('https://example.test/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1',KODIK_API_TOKEN:'test',KODIK_PREVIEW_COUNTRY:'UZ'} as Env,exec);
+    expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+  });
+  it('requires authentication for local catalog preview',async()=>{
+    const res=await worker.fetch(new Request('http://localhost/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1'} as Env,exec);
+    expect(res.status).toBe(401);
+  });
   it('keeps AniSkip preview disabled on public host even with local opt-in', async () => {
     const res = await worker.fetch(new Request('https://example.test/api/anime/111/skip-times?episode=1&duration=1400'),{ANISKIP_PREVIEW:'1'} as Env,exec);
     expect(res.status).toBe(200);

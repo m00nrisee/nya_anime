@@ -12,6 +12,7 @@ import { lookupAniSkip } from './lib/aniskip';
 import { validVideoDuration } from '../shared/skipTimes';
 import { readWatchMarkers } from '../shared/watchNavigation';
 import { playbackStatus } from './lib/playback';
+import { lookupKodikCatalog } from './lib/kodikLookup';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
 import { seedOwner } from './seed';
@@ -178,6 +179,21 @@ router.post('/api/me/import', async (req, { env }) => {
 // ---------- Тайтлы ----------
 
 router.get('/api/playback/status', () => json(playbackStatus()));
+// Local metadata smoke only; not an embed or a public proxy.
+router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
+  if(env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({state:'disabled',reason:'provider_not_configured'});
+  const u=await requireUser(req,env);
+  if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
+  if(!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json({state:'unavailable',reason:'provider_unavailable'});
+  const a=await getAnime(id).catch(()=>null);
+  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement')return json({state:'unavailable',reason:'title_not_available'});
+  const total=a.episodes?.count??0, aired=a.episodes?.aired|| (a.statusAlias==='released'?(total|| (a.kindAlias==='movie'?1:0)):0);
+  if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
+  const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
+  if(!kind)return json({state:'unavailable',reason:'title_not_available'});
+  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN));
+});
 
 router.get('/api/genres', () => json({ genres: GENRES }));
 

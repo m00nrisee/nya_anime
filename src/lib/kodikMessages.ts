@@ -2,7 +2,7 @@
 type Msg={key:'kodik_player_api';value:Record<string,unknown>};
 export type KodikEvent=
  | {type:'play'|'pause'|'started'|'ended'|'enter_pip'|'exit_pip'}
- | {type:'time'|'duration'|'seek';seconds:number}
+ | {type:'time'|'position'|'duration'|'seek';seconds:number}
  | {type:'volume';volume:number;muted:boolean}
  | {type:'speed';speed:number}
  | {type:'episode';episode:number|null;season:number|null;trackId:string;label:string}
@@ -32,7 +32,8 @@ export function decodeKodikMessage(message:{origin:string;source:unknown;data:un
  case 'kodik_player_video_ended':return {type:'ended'};
  case 'kodik_player_enter_pip':return {type:'enter_pip'};
  case 'kodik_player_exit_pip':return {type:'exit_pip'};
- case 'kodik_player_time_update':case 'kodik_player_time':return range(v,0,MAX)?{type:'time',seconds:v}:null;
+ case 'kodik_player_time_update':return range(v,0,MAX)?{type:'time',seconds:v}:null;
+ case 'kodik_player_time':return range(v,0,MAX)?{type:'position',seconds:v}:null;
  case 'kodik_player_duration_update':return range(v,.1,MAX)?{type:'duration',seconds:v}:null;
  case 'kodik_player_seek':return range(o?.time,0,MAX)?{type:'seek',seconds:o.time}:null;
  case 'kodik_player_speed_change':return range(o?.speed,.25,2)?{type:'speed',speed:o.speed}:null;

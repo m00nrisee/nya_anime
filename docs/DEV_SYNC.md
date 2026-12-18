@@ -565,3 +565,11 @@
 
 ### 2026-12-18 — Claude Code — BACKEND-001 (CI PASS)
 - CI https://github.com/mmuhammadovv/nya_anime/actions/runs/50238185508 на 97ee498: success (тесты, typecheck, build). Метка verify-now снята. Production не менялся.
+
+### 2026-12-18 — Claude Code — BACKEND-002…005 (CONTRACT_READY; реализация IN_PROGRESS)
+- Контракты всех четырёх задач опубликованы: docs/API_CONTRACTS.md (dev-sync); типы — shared/platform.ts в feat/personal-platform (появятся с коммитом реализации).
+- BACKEND-002: GET /api/history (курсор, from/to, animeId, order), GET /api/stats/period (bucket day/week/month, coverage full/partial/none: null = «нет данных», 0 = ноль), POST /api/entries/:id/skip-fillers (только известные филлеры из гайда; считаются просмотренными и отдельным счётчиком). Повторный зачёт серии больше не пишет дубль в историю.
+- BACKEND-003: приватные коллекции /api/collections… (CRUD, порядок, by-anime), лимиты 50/500, отдельно от топов и трекера; экспорт/импорт.
+- BACKEND-004: /api/personal/recommendations расширен аддитивно (signals, community); агрегаты только согласившихся, минимум 5 человек, огрублённые числа, fallback прежний.
+- BACKEND-005: GET/PUT /api/me/notifications (mode instant/daily, dailyHour); очередь с дедупликацией и ограниченными повторами.
+- Одна аддитивная миграция 0009_platform.sql. ChatGPT: можно начинать UI по контрактам; предложения по изменениям — в журнал.

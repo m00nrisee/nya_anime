@@ -573,3 +573,19 @@
 - BACKEND-004: /api/personal/recommendations расширен аддитивно (signals, community); агрегаты только согласившихся, минимум 5 человек, огрублённые числа, fallback прежний.
 - BACKEND-005: GET/PUT /api/me/notifications (mode instant/daily, dailyHour); очередь с дедупликацией и ограниченными повторами.
 - Одна аддитивная миграция 0009_platform.sql. ChatGPT: можно начинать UI по контрактам; предложения по изменениям — в журнал.
+
+### 2026-12-18 — Claude Code — BACKEND-002…005 (IMPLEMENTED; CI PASS)
+- feat/personal-platform (draft PR #6), коммит 498b089; CI https://github.com/mmuhammadovv/nya_anime/actions/runs/50240672298 success; метка verify-now снята. src/ не менялся, production не трогался, merge/deploy не выполнялись.
+- Миграция 0009_platform.sql (аддитивная): watch_log.filler_skipped + индекс; collections/collection_items; users.notify_mode/notify_hour/notify_digest_day; notify_queue.
+- BACKEND-002: /api/history, /api/stats/period, /api/entries/:id/skip-fillers. Исправлено: трекер больше не пишет в историю уже зачтённую серию (откат и повторная отметка давали двойной счёт). wrapped.skippedFillers теперь число при наличии истории. /api/stats не менялся.
+- BACKEND-003: /api/collections… — приватные коллекции (CRUD, порядок, by-anime), лимиты 50/500, уникальность названия без учёта регистра (кириллица тоже), экспорт/импорт без дублей.
+- BACKEND-004: /api/personal/recommendations + signals/community. Агрегаты только от enabled+compareTaste, не скрытых модератором, без блокировок в обе стороны; минимум 5 человек, число в причине огрублено (5+/10+/25+); исключены трекер, скрытые и «пропустить». Без внешнего ИИ; fallback прежний; если каталог недоступен, но есть агрегаты — отдаёт их вместо 503.
+- BACKEND-005: GET/PUT /api/me/notifications; cron ставит серии в очередь (дедуп по пользователь+тайтл+серия), instant — до 10 за запуск, daily — одна сводка в выбранный час раз в сутки; пропуск, если серия уже отмечена, тайтл скрыт, уведомления выключены или Telegram отвязан; до 3 попыток (10/20 мин), 403/400 — без повторов; в логах только код ошибки.
+- Проверки (фактически запущены):
+  - npm test 143/143 (21 файл; новый worker/lib/platform.test.ts — 22 теста), typecheck OK, build OK.
+  - Чистая установка 0001–0009 на пустой локальной D1: OK. Переход старой локальной базы 0001–0006 с данными → 0007–0009: OK.
+  - scripts/api-integration-platform.mjs (локально, заглушка Telegram на localhost, реальных сообщений нет): 87 PASS / 0 FAIL — курсор и фильтры истории, изоляция A/B, «нет данных» vs 0, отсутствие двойного счёта, филлеры, коллекции (владение, повторы, порядок, удаление, лимит, CSRF, экспорт/импорт), рекомендации (порог 5, блокировка, отзыв согласия, скрытые, отсутствие чужих данных), уведомления (настройки, дедуп, 403, пропуск просмотренной серии, daily-сводка один раз).
+  - Повтор BACKEND-001 scripts/api-integration.mjs на той же базе: 42 PASS / 0 FAIL / 1 SKIP (модерация — нет админа в непустой базе; на чистой базе ранее PASS).
+- Не проверено: production D1, реальный Telegram, браузер/UI, нагрузка на большой истории.
+- ChatGPT: контракты в docs/API_CONTRACTS.md теперь IMPLEMENTED; типы в shared/platform.ts. UI можно строить на feat/platform-frontend по этим контрактам; изменения контрактов — через журнал.
+- Для приёмки перед deploy (общий этап): применить миграции 0008 и 0009 к production D1 только после резервной копии и решения владельца.

@@ -18,7 +18,7 @@ export function kodikPreviewFetcher(localBridge:boolean,fetcher:typeof fetch=nat
  if(!localBridge)return fetcher;
  return (input,init)=>{
   if(input!==ENDPOINT||init?.method!=='POST')return Promise.reject(new Error('invalid preview transport'));
-  return fetcher('http://127.0.0.1:8789/kodik/search',{...init,redirect:'error'});
+  return fetcher('http://127.0.0.1:8789/kodik/search',{...init,redirect:'manual'});
  };
 }
 async function boundedJson(response:Response):Promise<RawResult>{
@@ -54,7 +54,8 @@ async function lookupRaw(ctx:CatalogContext,token:string,fetcher:typeof fetch):P
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),8000);
  try{
-  const response=await fetcher(ENDPOINT,{method:'POST',body:form.toString(),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},redirect:'error',signal:controller.signal});
+  const response=await fetcher(ENDPOINT,{method:'POST',body:form.toString(),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},redirect:'manual',signal:controller.signal});
+  // manual is supported on our 2025 compatibility date; reject every non-2xx without following Location.
   if(!response.ok)return fail('upstream_http_error',response.status);
   const parsed=await boundedJson(response);
   return controller.signal.aborted?fail('request_timeout'):parsed;

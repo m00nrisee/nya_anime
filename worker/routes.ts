@@ -18,6 +18,12 @@ import { storyTerms, mergeStoryResults } from './lib/storySearch';
 import { loadEncyclopedia } from './lib/wikidata';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
+import { lookupAniSkip } from './lib/aniskip';
+import { validVideoDuration } from '../shared/skipTimes';
+import { readWatchMarkers } from '../shared/watchNavigation';
+import { playbackStatus } from './lib/playback';
+import { lookupKodikCatalog,lookupKodikSource } from './lib/kodikLookup';
+import { authorizedTitle,parsePreviewOrigins } from './lib/kodikSource';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
 import { seedOwner } from './seed';
@@ -229,6 +235,41 @@ router.post('/api/me/import', async (req, { env }) => {
 
 // ---------- Тайтлы ----------
 
+router.get('/api/playback/status', () => json(playbackStatus()));
+// Local metadata smoke only; not an embed or a public proxy.
+router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
+  if(env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({state:'disabled',reason:'provider_not_configured'});
+  const u=await requireUser(req,env);
+  if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
+  if(!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json({state:'unavailable',reason:'provider_unavailable'});
+  const a=await getAnime(id).catch(()=>null);
+  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement')return json({state:'unavailable',reason:'title_not_available'});
+  const total=a.episodes?.count??0, aired=a.episodes?.aired|| (a.statusAlias==='released'?(total|| (a.kindAlias==='movie'?1:0)):0);
+  if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
+  const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
+  if(!kind)return json({state:'unavailable',reason:'title_not_available'});
+  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN));
+});
+
+// Local, explicit per-title authorization only. No public embed route.
+router.get('/api/playback/preview-source/:id', async(req,{env,url},{id})=>{
+ const disabled={state:'disabled',reason:'provider_not_configured'};
+ const unavailable={state:'unavailable',reason:'title_not_available'};
+ if(env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json(disabled);
+ const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ const episode=url.searchParams.get('episode')??'',track=url.searchParams.get('track')??'';
+ if(!/^\d{1,10}$/.test(id)||!/^\d{1,6}$/.test(episode)||!/^\d{1,10}$/.test(track)||Number(episode)<1||Number(track)<1)throw bad('Некорректный выбор');
+ const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
+ if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json(disabled);
+ const a=await getAnime(id).catch(()=>null);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
+ const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
+ const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
+ if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
+ return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins));
+});
+
 router.get('/api/genres', () => json({ genres: GENRES }));
 
 router.get('/api/anime/search', async (req, { url }) => {
@@ -301,6 +342,36 @@ router.get('/api/anime/:id/encyclopedia',async(req,{env},{id})=>{
   const a=await getAnime(id).catch(()=>null);
   if(!a)throw notFound('Тайтл не найден');
   return json(a.malId?await loadEncyclopedia(a.malId):{state:'no_data',workId:null,facts:[]});
+});
+
+// Читаем только сохранённые данные: без генерации гайда, AI, сетевых запросов и изменения D1.
+router.get('/api/anime/:id/skip-times', async (_req, { env, url }, { id }) => {
+  // Доступ только в локальном opt-in. До проверки условий источника production не проксирует запросы.
+  if (env.ANISKIP_PREVIEW !== '1' || !['localhost','127.0.0.1','[::1]'].includes(url.hostname))
+    return json({state:'disabled',duration:0,segments:[]});
+  const episodeRaw = url.searchParams.get('episode') ?? '';
+  const durationRaw = url.searchParams.get('duration') ?? '';
+  const episode = Number(episodeRaw), duration = Number(durationRaw), animeId = Number(id);
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(animeId) || animeId < 1 || !/^\d+$/.test(episodeRaw) ||
+      !Number.isSafeInteger(episode) || episode < 1 || !validVideoDuration(duration)) throw bad('Некорректные параметры таймкодов');
+  const a = await getAnime(animeId).catch(() => null);
+  if (!a || a.id !== animeId) throw notFound('Тайтл не найден');
+  const aired = a.statusAlias === 'announcement' ? 0 : a.episodes?.aired || (a.statusAlias === 'released' ? a.episodes?.count || (a.kindAlias === 'movie' ? 1 : 0) : 0);
+  if (!a.malId || episode > aired || (a.episodes?.count && episode > a.episodes.count))
+    return json({state:'not_found',duration,segments:[]});
+  return json(await lookupAniSkip(a.malId,episode,duration));
+});
+
+router.get('/api/anime/:id/watch-markers', async (_req, { env }, { id }) => {
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) throw bad('Некорректный ID тайтла');
+  const animeId = Number(id);
+  const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(animeId).first<{ data: string }>();
+  let guide: unknown;
+  if (row) {
+    try { guide = JSON.parse(row.data); } catch { /* повреждённый кэш не даёт ложных меток */ }
+  }
+  if (guide === undefined) guide = (guidesArchive as Record<string, unknown>)[String(animeId)];
+  return json(readWatchMarkers(animeId, guide));
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
@@ -903,3 +974,4 @@ router.post('/tg/webhook', async (req, { env, exec }) => {
   if (update) exec.waitUntil(handleUpdate(env, update).catch((e) => console.error('tg', e)));
   return new Response('ok');
 });
+

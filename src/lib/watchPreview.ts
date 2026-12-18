@@ -1,0 +1,36 @@
+import type { AnimeCard } from '../../shared/types';
+
+export interface WatchProgress {
+  episode: number;
+  pos: number;
+  dur: number;
+  updatedAt: number;
+}
+
+/** Берём только уже вышедшие серии, не считаем будущие доступными. */
+export function airedEpisodes(anime: Pick<AnimeCard, 'episodes' | 'statusAlias' | 'kindAlias'>): number {
+  const safe = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  if (anime.statusAlias === 'announcement') return 0;
+  const total = safe(anime.episodes?.count);
+  const aired = safe(anime.episodes?.aired);
+  const available = aired || (anime.statusAlias === 'released' ? total || (anime.kindAlias === 'movie' ? 1 : 0) : 0);
+  return Math.min(available, total || available, 100000);
+}
+
+export function chooseEpisode(count: number, watched: number, progress: WatchProgress[], requested?: string | null): number | null {
+  if (!Number.isSafeInteger(count) || count <= 0) return null;
+  const explicit = requested && /^\d+$/.test(requested) ? Number(requested) : 0;
+  if (Number.isSafeInteger(explicit) && explicit >= 1 && explicit <= count) return explicit;
+  const done = Number.isSafeInteger(watched) ? Math.max(0, Math.min(watched, count)) : 0;
+  const resume = progress.filter(p => Number.isSafeInteger(p.episode) && p.episode > done && p.episode <= count &&
+    Number.isFinite(p.pos) && Number.isFinite(p.dur) && p.pos > 30 && p.pos < p.dur * .9)
+    .sort((a,b) => b.updatedAt - a.updatedAt)[0];
+  return resume?.episode ?? Math.min(done + 1, count);
+}
+
+export function episodeWindow(count: number, current: number | null, size = 60): { start: number; end: number } {
+  if (!Number.isSafeInteger(count) || count <= 0 || !Number.isSafeInteger(size) || size <= 0) return { start: 0, end: 0 };
+  const selected = Math.max(1, Math.min(count, current ?? 1));
+  const start = Math.floor((selected - 1) / size) * size + 1;
+  return { start, end: Math.min(count, start + size - 1) };
+}

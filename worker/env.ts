@@ -25,6 +25,8 @@ export interface Env {
   KODIK_LOCAL_BRIDGE?: string;
   /** Independent local playback gate, explicit rights-approved external IDs and provider HTTPS origins. */
   KODIK_EMBED_PREVIEW?: string;
+  /** Separate opt-in for local account writes. */
+  KODIK_PROGRESS_PREVIEW?: string;
   KODIK_AUTHORIZED_SHIKIMORI_IDS?: string;
   KODIK_PREVIEW_ORIGINS?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */

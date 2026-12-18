@@ -14,6 +14,7 @@ import { api } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
 
+type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
 type AnimeResponse = { anime: AnimeFull; entry: Entry | null; progress?: WatchProgress[] };
 
 export default function WatchPreview() {
@@ -45,10 +46,37 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   useEffect(() => { savePlayerPreferences(browserStorage(),prefs); },[prefs]);
   const [navigationNotice, setNavigationNotice] = useState('');
   const [credits,setCredits] = useState<EpisodeCredit[]>([]);
+  const [syncEnabled,setSyncEnabled]=useState(false);
+  const [queue,setQueue]=useState<ProgressClaim[]>([]);
+  const [syncError,setSyncError]=useState('');
+  const [syncNote,setSyncNote]=useState('');
+  const [syncedEpisode,setSyncedEpisode]=useState(watched);
+  const inFlight=useRef(false);
+  function enqueue(claims:ProgressClaim[]){
+    if(!syncEnabled||mode!=='official'||!claims.length)return;
+    setQueue(old=>[...old,...claims]);
+  }
+  useEffect(()=>{
+    if(!syncEnabled||!queue.length||syncError||inFlight.current)return;
+    inFlight.current=true;
+    const claim=queue[0];
+    setSyncNote('Сохраняю серию '+claim.episode+'…');
+    api.post<{state:'saved';changed:boolean;contiguous:number}>(`/api/playback/preview-progress/${anime.id}`,claim)
+      .then(result=>{
+        if(result.state!=='saved')throw new Error('Сохранение не подтверждено');
+        setSyncedEpisode(result.contiguous);
+        setSyncNote(result.changed?'Серия '+claim.episode+' сохранена.':'Серия '+claim.episode+' уже учтена.');
+        inFlight.current=false;
+        setQueue(old=>old.slice(1));
+      })
+      .catch(e=>{inFlight.current=false;setSyncError(e instanceof Error?e.message:'Не удалось сохранить серию');});
+  },[syncEnabled,queue,syncError,anime.id]);
   const summary=summarizeCredits(credits);
   const creditedSet=new Set(credits.map(e=>e.episode));
   function creditRange(from:number,to:number) {
     setCredits(old=>creditGuideRange(old,count,watched,from,to,marks,anime.durationMin?anime.durationMin*60:null));
+    const skipped=creditGuideRange([],count,watched,from,to,marks,null).filter(e=>e.kind!=='played'&&!creditedSet.has(e.episode));
+    enqueue(skipped.flatMap<ProgressClaim>(e=>e.kind==='played'?[]:[{episode:e.episode,kind:e.kind,explicit:true}]));
   }
   function recordCompletion(cp:PlaybackCheckpoint) {
     if(cp.complete && selected!==null)setCredits(old=>old.some(e=>e.episode===selected&&e.kind==='played')?old:creditCompleted(old,selected,watched,cp.duration));
@@ -170,7 +198,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
         <div className={`watch-preview-grid${theater ? ' theater' : '' }`}>
           <section className="card watch-preview-main">
             <div className="row" style={{gap:8,flexWrap:'wrap'}}><button className={`btn ${mode==='official'?'primary':'ghost'}`} onClick={()=>{closeFile();setMode('official');}} aria-pressed={mode==='official'}>Онлайн-плеер (тест)</button><button className={`btn ${mode==='file'?'primary':'ghost'}`} onClick={()=>setMode('file')} aria-pressed={mode==='file'}>Свой видеофайл</button></div>
-            {mode==='official'&&selected!==null?<KodikPreview key={anime.id} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} onComplete={(cp,advance)=>{recordCompletion(cp);if(advance)go(next,true);}}/>:null}
+            {mode==='official'&&selected!==null?<KodikPreview key={anime.id} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} onComplete={(cp,advance,source)=>{recordCompletion(cp);if(cp.complete)enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next,true);}}/>:null}
             {mode==='file'?<>
             <div className="watch-preview-screen">
               {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onDurationChange={e => { if (key && key === activeFile.current && validVideoDuration(e.currentTarget.duration)) setVideoDuration(e.currentTarget.duration); }} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onVolumeChange={e => { if (key && key === activeFile.current) changePrefs({volume:e.currentTarget.volume,muted:e.currentTarget.muted}); }} onRateChange={e => { if (key && key === activeFile.current) changePrefs({rate:e.currentTarget.playbackRate}); }} onError={() => setMediaError(true)} /> :
@@ -211,10 +239,14 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <label><input type="checkbox" checked={autoAdvance} onChange={e => changePrefs({autoAdvance:e.target.checked})} />Автопереход после завершения</label>
             </div>
             {currentKind && selected!==null && selected>watched && !creditedSet.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
-            {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. История аккаунта не изменена.</div>:null}
+            {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. </div>:null}
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
-            <div className="watch-preview-note">Локальный тест не изменяет историю просмотра.</div>
+            {mode==='official'?<div className="col" style={{gap:8}}>
+              <label className="row" style={{gap:8}}><input type="checkbox" checked={syncEnabled} onChange={e=>setSyncEnabled(e.target.checked)} />Сохранять новые зачтённые серии в локальный аккаунт</label>
+              <div className="watch-preview-note" role="status">{syncEnabled?('В трекере: '+syncedEpisode+' / '+count+(queue.length?' · в очереди: '+queue.length:'')+(syncNote?' · '+syncNote:'')):'Без сохранения в аккаунт. Включи настройку до просмотра.'}</div>
+              {syncError?<div className="err" role="alert">{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить</button></div>:null}
+            </div>:<div className="watch-preview-note">Свой файл не изменяет историю аккаунта.</div>}
           </section>
           <aside className="card watch-preview-episodes">
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>

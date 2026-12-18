@@ -18,7 +18,7 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
   try {
     if (cached && cached.until > Date.now()) raw = cached.data;
     else {
-      const res = await fetcher(url,{headers:{accept:'application/json'},signal:AbortSignal.timeout(5000),redirect:'error'});
+      const res = await fetcher(url,{headers:{accept:'application/json'},signal:AbortSignal.timeout(5000),redirect:'manual'});
       if (res.status === 404) raw = {found:false};
       else {
         if (!res.ok) return empty('unavailable');

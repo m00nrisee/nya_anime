@@ -91,7 +91,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   {times?.state==='available'?<span className="watch-preview-note">Таймкоды: <a className="link" href="https://aniskip.com/" target="_blank" rel="noreferrer">AniSkip</a>. Пропуск засчитывается только после подтверждения перехода.</span>:null}
  </div>;
 }
-export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;onComplete:(cp:PlaybackCheckpoint,advance:boolean)=>void}){
+export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const generation=useRef(0),autoTarget=useRef<{episode:number;track:string}|null>(null);
@@ -116,10 +116,10 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
   if(m.size>30){const oldest=m.keys().next().value;if(oldest!==undefined)m.delete(oldest);}
  }
  function finish(s:Source,cp:PlaybackCheckpoint){
-  const advance=prefs.autoAdvance&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
+  const advance=cp.complete&&prefs.autoAdvance&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
   if(advance&&nextEpisode!==null)autoTarget.current={episode:nextEpisode,track:s.trackId};
-  else if(prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
-  onComplete(cp,advance);
+  else if(cp.complete&&prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
+  onComplete(cp,advance,s);
  }
  const show=source?.episode===episode&&source.trackId===track?source:null;
  return <div className="col" style={{gap:12}}>
@@ -128,6 +128,6 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
   {catalog?.state==='available'?tracks.length?<div className="row" style={{gap:8,flexWrap:'wrap'}}><label className="col grow" style={{gap:4}}>Озвучка для серии {episode}<select className="field" disabled={busy} value={track} onChange={e=>{setTrack(e.target.value);setSource(null);setError('');}}><option value="">Выбрать озвучку</option>{tracks.map(t=><option key={t.id} value={t.id}>{t.label} · {t.kind==='sub'?'субтитры':'озвучка'}</option>)}</select></label><button className="btn primary" disabled={!track||busy} onClick={()=>void openFor(episode,track)}>{busy?'Загрузка…':'Открыть плеер'}</button>{show?<button className="btn ghost" onClick={()=>setSource(null)}>Закрыть</button>:null}</div>:<p className="muted">Для этой серии нет доступных озвучек.</p>:null}
   {error?<p className="err" role="alert">{error}</p>:null}
   {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={cp=>remember(show,cp)} onEnd={cp=>finish(show,cp)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty"><p className="muted">Выбери доступную озвучку и открой разрешённый плеер.</p></div></div>}
-  <span className="watch-preview-note">Локальный тест. История аккаунта не меняется.</span>
+  <span className="watch-preview-note">Локальный тест официального источника.</span>
  </div>;
 }

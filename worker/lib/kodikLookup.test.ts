@@ -10,10 +10,29 @@ describe('local provider metadata lookup',()=>{
   const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];
   expect(url).toBe('https://v1.kod-api.com/search');
   expect(opts.method).toBe('POST');expect(opts.redirect).toBe('error');
-  const p=opts.body as URLSearchParams;expect(p.get('token')).toBe(token);expect(p.get('shikimori_id')).toBe('20');expect(p.get('not_blocked_in')).toBe('UZ');
+  const p=new URLSearchParams(String(opts.body));expect(p.get('token')).toBe(token);expect(p.get('shikimori_id')).toBe('20');expect(p.get('not_blocked_in')).toBe('UZ');
   expect(p.get('with_episodes')).toBe('true');expect(out).toEqual({state:'unavailable',reason:'title_not_available'});
  });
  it('does not fetch with invalid configuration',async()=>{const f=fetcher(Response.json({}));await lookupKodikCatalog(ctx,'',f as unknown as typeof fetch);await lookupKodikCatalog({...ctx,country:'XX'},token,f as unknown as typeof fetch);expect(f).not.toHaveBeenCalled();});
- it('does not reveal provider errors or token',async()=>{const f=fetcher(new Response(token,{status:401}));expect(await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch)).toEqual({state:'unavailable',reason:'provider_unavailable'});});
+ it('does not reveal provider errors or token',async()=>{const f=fetcher(new Response(token,{status:401}));expect(await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch)).toEqual({state:'unavailable',reason:'provider_unavailable',diagnostic:'upstream_http_error',httpStatus:401});});
  it('rejects oversized or invalid responses',async()=>{const f=fetcher(new Response('bad',{headers:{'content-length':String(5*1024*1024)}}));expect((await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch)).state).toBe('unavailable');});
+ it('returns only a fixed safe diagnostic for a thrown network exception',async()=>{
+  const f=vi.fn(async()=>{throw new Error(token);});
+  expect(await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch)).toEqual({state:'unavailable',reason:'provider_unavailable',diagnostic:'request_failed'});
+ });
+ it('returns bounded configuration and decoding diagnostics without response text',async()=>{
+  const f=fetcher(new Response('bad'));
+  expect(await lookupKodikCatalog(ctx,'bad token',f as unknown as typeof fetch)).toMatchObject({diagnostic:'invalid_token_configuration'});
+  expect(await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch)).toMatchObject({diagnostic:'invalid_json'});
+  expect(await lookupKodikCatalog(ctx,token,fetcher(new Response(new Uint8Array([255]))) as unknown as typeof fetch)).toMatchObject({diagnostic:'body_decode_failed'});
+  expect(await lookupKodikCatalog(ctx,token,fetcher(new Response('too big',{headers:{'content-length':String(5*1024*1024)}})) as unknown as typeof fetch)).toMatchObject({diagnostic:'body_too_large'});
+ });
+ it('assembles UTF-8 split between response chunks before decoding',async()=>{
+  const bytes=new TextEncoder().encode(JSON.stringify({total:1,results:[{shikimori_id:20,type:'anime-serial',translation:{id:735,title:'Озвучка',type:'voice'},blocked_countries:[],blocked_seasons:{},seasons:{'1':{episodes:{'1':'test'}}}}]}));
+  const response=new Response(new ReadableStream({start(c){for(const b of bytes)c.enqueue(new Uint8Array([b]));c.close();}}));
+  expect(await lookupKodikCatalog(ctx,token,fetcher(response) as unknown as typeof fetch)).toMatchObject({state:'available',episodes:[{number:1,tracks:[{id:'735',label:'Озвучка'}]}]});
+ });
+ it('identifies rejected catalog shape separately from transport errors',async()=>{
+  expect(await lookupKodikCatalog(ctx,token,fetcher(Response.json({total:2,results:[]})) as unknown as typeof fetch)).toMatchObject({diagnostic:'catalog_rejected'});
+ });
 });

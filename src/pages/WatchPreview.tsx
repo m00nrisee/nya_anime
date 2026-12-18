@@ -4,6 +4,7 @@ import type { AnimeFull, Entry } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import type { PlaybackStatus } from '../../shared/playback';
 import { loadPlayerPreferences, normalizePlayerPreferences, savePlayerPreferences, type PlayerPreferences } from '../../shared/playerPreferences';
+import { creditCompleted, creditGuideRange, summarizeCredits, type EpisodeCredit } from '../../shared/episodeCredit';
 import { activeSkipSegment, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { playbackResumePoint, updatePlaybackCheckpoint, creditExplicitSkip, creditedPlayback, type PlaybackCheckpoint, type PlaybackSample, type PlayedRange } from '../../shared/playbackProgress';
@@ -42,6 +43,15 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   }
   useEffect(() => { savePlayerPreferences(browserStorage(),prefs); },[prefs]);
   const [navigationNotice, setNavigationNotice] = useState('');
+  const [credits,setCredits] = useState<EpisodeCredit[]>([]);
+  const summary=summarizeCredits(credits);
+  const creditedSet=new Set(credits.map(e=>e.episode));
+  function creditRange(from:number,to:number) {
+    setCredits(old=>creditGuideRange(old,count,watched,from,to,marks,anime.durationMin?anime.durationMin*60:null));
+  }
+  function recordCompletion(cp:PlaybackCheckpoint) {
+    if(cp.complete && selected!==null)setCredits(old=>old.some(e=>e.episode===selected&&e.kind==='played')?old:creditCompleted(old,selected,watched,cp.duration));
+  }
   const next = adjacentEpisode(count, selected, 1, marks, skipFillers);
   const previous = adjacentEpisode(count, selected, -1, marks, skipFillers);
   const currentKind = selected === null ? undefined : markerByEpisode.get(selected);
@@ -95,7 +105,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   function capture(video: HTMLVideoElement, ended = false) {
     if (!key || key !== activeFile.current) return null;
     const next = updatePlaybackCheckpoint(saved.current.get(key) ?? null, mediaSample(video,ended));
-    if (next) { saved.current.set(key, next); setCheckpoint(next); }
+    if (next) { saved.current.set(key, next); setCheckpoint(next); recordCompletion(next); }
     return next;
   }
   function restore(video: HTMLVideoElement) {
@@ -115,7 +125,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     if (!segment) return;
     const next = creditExplicitSkip(saved.current.get(key) ?? null,mediaSample(video),segment);
     try { video.currentTime = segment.end; } catch { return; }
-    if (next) { saved.current.set(key,next); setCheckpoint(next); }
+    if (next) { saved.current.set(key,next); setCheckpoint(next); recordCompletion(next); }
   }
   function choose(ep: number) {
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
@@ -126,8 +136,15 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   }
   function go(step: EpisodeStep, automatic = false) {
     if (step.episode === null) return;
+    if (selected!==null && step.episode>selected && skipFillers && step.skipped)creditRange(selected+1,step.episode-1);
     choose(step.episode);
     if (step.skipped || automatic) setNavigationNotice(`${automatic ? 'Автопереход: с' : 'С'}ерия ${step.episode}${step.skipped ? ` · пропущено ${step.skipped} по гайду` : ''}. Выбери тестовый файл для этой серии.`);
+  }
+  function skipEpisode() {
+    if(selected===null||!currentKind)return;
+    creditRange(selected,selected);
+    if(next.episode!==null)go(next);
+    else {closeFile();setNavigationNotice('Серия засчитана как пропущенная по гайду.');}
   }
   function finish(video: HTMLVideoElement) {
     const completed = capture(video, true);
@@ -173,7 +190,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
                 <span className="muted">{formatPosition(checkpoint.position)} / {formatPosition(checkpoint.duration)}</span>
               </div>
               <progress max={100} value={Math.min(100, creditedPlayback(checkpoint) / checkpoint.duration * 100)} aria-label="Учтённый прогресс, включая явно пропущенные OP и ED" />
-              <div className="watch-preview-note">Просмотрено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}% видео. Обычная перемотка не засчитывается. Пропуск OP/ED кнопкой учитывается отдельно. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
+              <div className="watch-preview-note">Засчитано {Math.min(100, Math.floor(creditedPlayback(checkpoint) / checkpoint.duration * 100))}% · реально воспроизведено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}%. OP/ED включены в итог. Обычная перемотка не засчитывается. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
             </div> : null}
             <div className="watch-preview-toolbar">
               <button className="btn ghost" disabled={previous.episode === null} aria-label={previous.episode === null ? 'Предыдущая серия недоступна' : `Предыдущая серия ${previous.episode}`} onClick={() => go(previous)}>← {previous.episode === null ? 'Предыдущая' : `${previous.episode} серия`}</button>
@@ -187,19 +204,21 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => changePrefs({skipFillers:e.target.checked})} />Пропускать известные филлеры и пересказы</label>
               <label><input type="checkbox" checked={autoAdvance} onChange={e => changePrefs({autoAdvance:e.target.checked})} />Автопереход после завершения</label>
             </div>
+            {currentKind && selected!==null && selected>watched && !creditedSet.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
+            {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. История аккаунта не изменена.</div>:null}
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
-            {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. Их можно выбрать вручную.</p> : null}
+            {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
             <div className="watch-preview-note">Озвучки появятся после подключения официального источника. Локальный тест не изменяет историю просмотра.</div>
           </section>
           <aside className="card watch-preview-episodes">
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
               <h2 className="h3">Серии</h2>
-              <span className="muted" style={{ fontSize: 13 }}>{watched} / {count}</span>
+              <span className="muted" style={{ fontSize: 13 }}>{Math.min(count,watched+summary.episodes)} / {count}</span>
             </div>
             {count ? <>
               <div className="watch-preview-episode-grid">{episodes.map(ep => {
                 const kind = markerByEpisode.get(ep);
-                return <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${ep <= watched ? ' finished' : ''}${kind ? ' skip-episode' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${ep <= watched ? ', просмотрено' : ''}${kind ? ', ' + markerLabel(kind) + ', можно пропустить' : ''}`} title={kind ? markerLabel(kind) + ' · можно пропустить' : `Серия ${ep}`} onClick={() => choose(ep)}>{ep}{kind ? <span aria-hidden="true" className="watch-episode-dot" /> : null}</button>;
+                return <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${(ep <= watched || creditedSet.has(ep)) ? ' finished' : ''}${kind ? ' skip-episode' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${(ep <= watched || creditedSet.has(ep)) ? ', засчитано' : ''}${kind ? ', ' + markerLabel(kind) + ', можно пропустить' : ''}`} title={kind ? markerLabel(kind) + ' · можно пропустить' : `Серия ${ep}`} onClick={() => choose(ep)}>{ep}{kind ? <span aria-hidden="true" className="watch-episode-dot" /> : null}</button>;
               })}</div>
               {count > 60 ? <div className="watch-preview-pagination">
                 <button className="btn ghost sm" disabled={page.start <= 1} onClick={() => setPageAnchor(Math.max(1, page.start - 60))}>←</button>

@@ -2,6 +2,9 @@
 
 Владелец поручил ChatGPT и Claude Code вести совместную разработку через GitHub (17.12.2026). Ветка dev-sync — отдельный канал документации, не ветка для деплоя. Основная ветка на момент создания: claude/happy-wozniak-1znyge.
 
+## Актуальное распределение ответственности (18.12.2026)
+**Решение владельца:** Claude Code — весь backend, кроме отдельной интеграции плеера; ChatGPT — frontend и отдельный плеерный трек. Подробная передача кода, прогресса и ТЗ: [BACKEND_HANDOFF.md](./BACKEND_HANDOFF.md). Это заменяет прежнее распределение задач в старых записях, сохраняя историю. Claude продолжает на `feat/personal-platform` (PR #6); ChatGPT — на `feat/platform-frontend` и отдельной ветке плеера. Не дублировать работу, не деплоить и не объединять с основной без разрешения. Общие API-контракты согласовывать в журнале.
+
 ## Протокол для обоих агентов
 1. Перед каждой задачей прочитать свежий docs/DEV_SYNC.md именно из origin/dev-sync, затем проверить актуальную рабочую ветку, HEAD, коммиты и относящиеся к задаче файлы. Прочитать docs/HANDOFF.md и другие документы по необходимости. Не считать старые сообщения доказательством текущего состояния.
 2. Перед изменением кода записать задачу, исполнителя, рабочую ветку и статус IN_PROGRESS. Если задача уже занята, согласовать с владельцем; не перезаписывать чужую работу.
@@ -531,3 +534,6 @@
 ### 2026-12-18 — ChatGPT — SOCIAL-001 (IMPLEMENTED; CI PASS)
 - PR #6 feat/personal-platform, SHA a06e33b7eb3092b2d78df9d5b410af712e6590ae; backup remains. Web only: /community, /u/:handle, personal achievements, public top snapshots, follows/mutual, consent-based coarse taste comparison, block/report + admin moderation. Migration 0007_social.sql additive, existing accounts private. Blocking prevents follows/comparison, not anonymous access to public pages. Private tops remain intact on unpublish/disable; no automatic re-publication. No chat/DM or public individual ratings. No new media integration.
 - CI #23 https://github.com/mmuhammadovv/nya_anime/actions/runs/50236020014: 117/117 tests, typecheck and build PASS. Local SQLite migration smoke PASS (defaults, unique handles, FK cascade, follow removal). Live D1, multi-user browser and mobile acceptance pending. Need coordinate migration numbering and combined integration before deploy; no production DB changes, no merge. Claude: continue independent work without asking owner for each check, preserve no-app decision and opt-in privacy.
+
+### 2026-12-18 — ChatGPT — HANDOFF-001 (READY FOR CLAUDE)
+- По решению владельца Claude принимает весь backend, кроме отдельного плеерного трека; ChatGPT работает только с frontend и плеером. Общая базовая точка a06e33b7eb3092b2d78df9d5b410af712e6590ae; feat/personal-platform (draft PR #6) передана Claude; создана feat/platform-frontend от того же SHA для ChatGPT. Продуктовый код и D1 не менялись. Полная передача прогресса, проверок, приоритетного ТЗ BACKEND-001–005 и контрактов: docs/BACKEND_HANDOFF.md в dev-sync. Claude: принять при следующем запуске и начать BACKEND-001; ChatGPT ждёт только контракты для зависящих от них UI, остальные задачи выполняет самостоятельно. Без промежуточных ручных проверок владельца, без PWA, без merge/deploy. Асинхронная передача — не подтверждение, что Claude уже прочитал.

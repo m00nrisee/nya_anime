@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T07:37:28+00:00",
+  "title": "Design System: Nya Anime",
+  "extensions": {
+    "colorMeta": {
+      "vermilion": {
+        "role": "primary",
+        "displayName": "Киноварь",
+        "canonical": "#ff6a3d",
+        "tonalRamp": [
+          "#3d1206",
+          "#6b2410",
+          "#a3371a",
+          "#d84b26",
+          "#ff6a3d",
+          "#ff9573",
+          "#ffc2ad",
+          "#ffe8df"
+        ]
+      },
+      "vermilion-hover": {
+        "role": "primary",
+        "displayName": "Киноварь, наведение",
+        "canonical": "#ff8360",
+        "tonalRamp": []
+      },
+      "status-watching": {
+        "role": "secondary",
+        "displayName": "Смотрю",
+        "canonical": "#ff6a3d",
+        "tonalRamp": []
+      },
+      "status-planned": {
+        "role": "secondary",
+        "displayName": "В планах",
+        "canonical": "#6aa8ff",
+        "tonalRamp": [
+          "#0e2240",
+          "#17396b",
+          "#2556a0",
+          "#3f7fdc",
+          "#6aa8ff",
+          "#95c2ff",
+          "#c3dcff",
+          "#e8f1ff"
+        ]
+      },
+      "status-completed": {
+        "role": "secondary",
+        "displayName": "Просмотрено",
+        "canonical": "#43c98a",
+        "tonalRamp": [
+          "#0a2e1d",
+          "#114a30",
+          "#15824f",
+          "#2aa86d",
+          "#43c98a",
+          "#79dcac",
+          "#b0ecce",
+          "#e3f8ee"
+        ]
+      },
+      "status-paused": {
+        "role": "secondary",
+        "displayName": "На паузе",
+        "canonical": "#eec247",
+        "tonalRamp": [
+          "#2e2304",
+          "#4d3b05",
+          "#8a6a00",
+          "#c29a1c",
+          "#eec247",
+          "#f4d57e",
+          "#f8e6b2",
+          "#fdf6e1"
+        ]
+      },
+      "status-dropped": {
+        "role": "secondary",
+        "displayName": "Брошено",
+        "canonical": "#f0707d",
+        "tonalRamp": [
+          "#3a0d13",
+          "#5e1820",
+          "#c23a48",
+          "#df5664",
+          "#f0707d",
+          "#f59ba4",
+          "#f9c6cb",
+          "#fdeaec"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Тушь",
+        "canonical": "#101216",
+        "tonalRamp": []
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "Тёмная бумага",
+        "canonical": "#0c0d10",
+        "tonalRamp": [
+          "#0c0d10",
+          "#15171b",
+          "#1b1e23",
+          "#20232a",
+          "#343a44",
+          "#8c929c",
+          "#d0d4d9",
+          "#eceef0"
+        ]
+      },
+      "light-paper": {
+        "role": "neutral",
+        "displayName": "Светлая бумага",
+        "canonical": "#eceef1",
+        "tonalRamp": [
+          "#121418",
+          "#2a2e35",
+          "#535a64",
+          "#8d95a1",
+          "#c3c8cf",
+          "#d8dbe0",
+          "#eceef1",
+          "#f7f8f9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Номер текущей серии в панели «Последний тайтл»."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Заголовок гостевой главной."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Название тайтла в .feature и пустые состояния главной."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": ".h1 внутренних страниц."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Крупные числа в строках, заглушка постера."
+      },
+      "shelf-title": {
+        "displayName": "Shelf title",
+        "purpose": "Заголовки полок главной."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Вводный абзац и подпись к номеру серии."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Основной текст, поля, навигация разделов."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Вкладки, ссылки полок, подписи полей."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Мета под постером, подписи."
+      },
+      "sticker": {
+        "displayName": "Sticker",
+        "purpose": "Статусные стикеры и бирки на постере."
+      }
+    },
+    "themes": {
+      "default": "dark",
+      "attribute": "data-theme on <html>",
+      "storage": "localStorage.theme",
+      "grain": {
+        "dark": {
+          "glowAlpha": 0.75,
+          "grainOpacity": 0.22,
+          "blend": "overlay",
+          "pageGrain": 0.05
+        },
+        "light": {
+          "glowAlpha": 0.5,
+          "grainOpacity": 0.32,
+          "blend": "multiply",
+          "pageGrain": 0.045
+        }
+      },
+      "grainSource": "SVG feTurbulence fractalNoise, baseFrequency .9, numOctaves 3, inline data URI in --grain (src/styles.css)"
+    },
+    "glowTriads": [
+      [
+        "#ff6a3d",
+        "#ff4fa3",
+        "#7a6cff"
+      ],
+      [
+        "#3a6bff",
+        "#3fd1ff",
+        "#9d7bff"
+      ],
+      [
+        "#ff9f43",
+        "#ff5e62",
+        "#ffd36e"
+      ],
+      [
+        "#2fcf9a",
+        "#3fa9ff",
+        "#e7f06b"
+      ],
+      [
+        "#ff4fa3",
+        "#8a5cff",
+        "#3fd1ff"
+      ],
+      [
+        "#ff7a59",
+        "#ffc56e",
+        "#5f8bff"
+      ]
+    ],
+    "shadows": [
+      {
+        "name": "shadow-pop-dark",
+        "value": "0 18px 40px #000000b3, 0 2px 6px #00000080",
+        "purpose": "Всплывающие слои в тёмной теме."
+      },
+      {
+        "name": "shadow-pop-light",
+        "value": "0 18px 40px #1012162e, 0 2px 6px #1012161a",
+        "purpose": "Всплывающие слои в светлой теме."
+      },
+      {
+        "name": "feature-poster",
+        "value": "0 20px 40px #00000040",
+        "purpose": "Постер над градиентом в .feature."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Тост, плашка возврата, ползунок переключателя."
+      },
+      {
+        "name": "hover",
+        "value": "0.15s",
+        "purpose": "Смена тона и цвета при наведении."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce отключает переходы и анимации",
+        "purpose": "Доступность."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "min-width",
+        "value": "1200px"
+      },
+      {
+        "name": "container",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Единственное залитое действие блока: «Смотреть N-ю», «Создать аккаунт».",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Смотреть 24-ю</button>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-btn{font-family:'Golos Text',system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line-2);background:var(--card-hover);color:var(--text);font-weight:600;font-size:14.5px;cursor:pointer;transition:background .15s,border-color .15s}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.ds-btn-primary{background:#ff6a3d;border-color:#ff6a3d;color:#101216;font-weight:700}.ds-btn-primary:hover{background:#ff8360;border-color:#ff8360}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Вторичное действие рядом с основной: «+1 серия».",
+      "html": "<button class=\"ds-btn\">+1 серия</button>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-btn{font-family:'Golos Text',system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line-2);background:var(--card-hover);color:var(--text);font-weight:600;font-size:14.5px;cursor:pointer;transition:background .15s,border-color .15s}.ds-btn:hover{background:var(--raised);border-color:var(--sel)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Status Stickers",
+      "kind": "chip",
+      "refersTo": "sticker-watching",
+      "description": "StatusChip: пять статусов трекера, текст тушью.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-st\" style=\"background:#ff6a3d\">Смотрю <b>23/148</b></span><span class=\"ds-st\" style=\"background:#6aa8ff\">В планах</span><span class=\"ds-st\" style=\"background:#43c98a\">Просмотрено</span><span class=\"ds-st\" style=\"background:#eec247\">На паузе</span><span class=\"ds-st\" style=\"background:#f0707d\">Брошено</span></div>",
+      "css": ".ds-row{display:flex;gap:8px;flex-wrap:wrap;padding:12px;background:#0c0d10}.ds-st{font-family:'Golos Text',system-ui,sans-serif;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:4px;font-size:12px;font-weight:700;line-height:1;color:#101216;white-space:nowrap}.ds-st b{font-weight:800}"
+    },
+    {
+      "name": "Glow Panel",
+      "kind": "card",
+      "refersTo": "glow-panel",
+      "description": "Подпись мира: зернистое градиентное поле с цветом по id тайтла и номером серии 104px.",
+      "html": "<section class=\"ds-glow\"><span class=\"ds-st\">Смотрю</span><div class=\"ds-title\">Hunter x Hunter (2011)</div><div class=\"ds-ep\"><strong>23</strong><span>из 148<br>серий</span></div></section>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-glow{font-family:'Golos Text',system-ui,sans-serif;position:relative;isolation:isolate;overflow:hidden;background:#121419;border:1px solid var(--line);border-radius:14px;padding:32px;color:var(--text);display:flex;flex-direction:column;gap:18px;--g1:#ff6a3d;--g2:#ff4fa3;--g3:#7a6cff}.ds-glow::before{content:'';position:absolute;inset:-20%;z-index:-2;opacity:.75;filter:blur(30px) saturate(1.1);background:radial-gradient(45% 55% at 18% 28%,var(--g1),transparent 70%),radial-gradient(40% 50% at 82% 22%,var(--g2),transparent 70%),radial-gradient(55% 60% at 62% 98%,var(--g3),transparent 72%)}.ds-glow::after{content:'';position:absolute;inset:0;z-index:-1;background:var(--grain);opacity:.22;mix-blend-mode:overlay;pointer-events:none}.ds-st{align-self:flex-start;height:22px;padding:0 7px;border-radius:4px;background:#ff6a3d;color:#101216;font-size:12px;font-weight:700;display:inline-flex;align-items:center}.ds-title{font-size:40px;font-weight:750;letter-spacing:-.03em;line-height:1.04}.ds-ep{display:flex;align-items:flex-end;gap:10px;line-height:.85}.ds-ep strong{font-size:104px;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.ds-ep span{font-size:18px;color:var(--text-2);padding-bottom:8px;line-height:1.2}"
+    },
+    {
+      "name": "Poster Tile",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Плитка постера в полке: стикер, прогресс киноварью, название и мета.",
+      "html": "<a class=\"ds-tile\" href=\"#\"><span class=\"ds-case\"><span class=\"ds-poster\"></span><span class=\"ds-tag\">#1</span><span class=\"ds-prog\"><i></i></span></span><span class=\"ds-t\">Фрирен, провожающая в последний путь</span><span class=\"ds-m\">TV · 2023 · Приключения</span></a>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-tile{font-family:'Golos Text',system-ui,sans-serif;display:flex;flex-direction:column;gap:8px;width:170px;color:var(--text);text-decoration:none}.ds-case{position:relative;display:block;border-radius:8px;overflow:hidden;background:var(--card);box-shadow:inset 0 0 0 1px #ffffff0f}.ds-poster{display:block;aspect-ratio:2/3;background:linear-gradient(160deg,#2a3550,#15171b)}.ds-tag{position:absolute;left:8px;top:8px;height:22px;padding:0 6px;border-radius:4px;background:#0c0d10d0;color:#eceef0;font-size:12px;font-weight:700;display:inline-flex;align-items:center}.ds-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#0c0d10b3}.ds-prog i{display:block;height:100%;width:40%;background:var(--accent)}.ds-t{font-weight:600;font-size:14.5px;line-height:1.3;transition:color .15s}.ds-tile:hover .ds-t{color:#ffc2ad}.ds-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}.ds-m{font-size:13px;color:var(--muted)}"
+    },
+    {
+      "name": "Shelf Head",
+      "kind": "custom",
+      "refersTo": "shelf-title",
+      "description": "Заголовок полки с волосяной линейкой сверху.",
+      "html": "<div class=\"ds-sh\"><h2>Недавно смотрел</h2><span class=\"ds-sub\">5 в «Смотрю»</span><a href=\"#\">Весь трекер</a></div>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-sh{font-family:'Golos Text',system-ui,sans-serif;display:flex;align-items:baseline;gap:14px;padding-top:14px;border-top:1px solid var(--line);color:var(--text);background:var(--bg);padding-bottom:8px}.ds-sh h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}.ds-sub{color:var(--muted);font-size:14px}.ds-sh a{margin-left:auto;color:#ff8a66;font-weight:600;font-size:14px;text-decoration:none}.ds-sh a:hover{color:#ffc2ad;text-decoration:underline}.ds-sh a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Section Navigation",
+      "kind": "nav",
+      "refersTo": "subnav-tab",
+      "description": "Шапка: Главная + четыре раздела, ниже вкладки раздела.",
+      "html": "<div class=\"ds-top\"><nav class=\"ds-nav\"><a href=\"#\">Главная</a><a href=\"#\" class=\"on\">Смотрю</a><a href=\"#\">Найти</a><a href=\"#\">Неделя</a><a href=\"#\">Люди</a></nav><nav class=\"ds-sub\"><a href=\"#\" class=\"on\">Трекер</a><a href=\"#\">История</a><a href=\"#\">Коллекции</a><a href=\"#\">Итоги года</a></nav></div>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-top{font-family:'Golos Text',system-ui,sans-serif;background:var(--bg);border-bottom:1px solid var(--line)}.ds-nav{display:flex;gap:4px;height:64px;padding:0 16px;font-size:15px;font-weight:550}.ds-nav a{position:relative;display:flex;align-items:center;padding:0 12px;color:var(--muted);text-decoration:none;transition:color .15s}.ds-nav a:hover{color:var(--text)}.ds-nav a.on{color:var(--text);font-weight:650}.ds-nav a.on::after{content:'';position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--text)}.ds-sub{display:flex;gap:4px;height:44px;align-items:center;padding:0 16px;border-top:1px solid var(--line)}.ds-sub a{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;color:var(--muted);font-size:14px;font-weight:550;text-decoration:none}.ds-sub a:hover{color:var(--text);background:#ffffff0a}.ds-sub a.on{color:var(--text);background:var(--pill-2)}.ds-nav a:focus-visible,.ds-sub a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Поле на цвете бумаги; фокус — линия киноварью.",
+      "html": "<label class=\"ds-lbl\">Название топа<input class=\"ds-field\" placeholder=\"хочу как Фрирен, но с боями\"></label>",
+      "css": ":host{--accent:#ff6a3d;--ink:#101216;--bg:#0c0d10;--card:#15171b;--card-hover:#1b1e23;--raised:#20232a;--line:#24282f;--line-2:#343a44;--sel:#4a5260;--text:#eceef0;--text-2:#d0d4d9;--muted:#a5abb4;--pill-2:#ffffff14;--grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");}.ds-lbl{font-family:'Golos Text',system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--text-2);background:var(--card);padding:16px}.ds-field{font:inherit;font-size:15px;font-weight:400;height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);outline:none;transition:border-color .15s}.ds-field::placeholder{color:#8c929c}.ds-field:hover{border-color:var(--sel)}.ds-field:focus,.ds-field:focus-visible{border-color:var(--accent)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Grain Poster",
+    "overview": "**Creative North Star: \"The Grain Poster\"**\n\nКаждый экран — японский швейцарский плакат о собственном просмотре: строгая сетка, крупный гротеск, тяжёлые цифры и одно мягкое цветовое поле с плёночным зерном. Поле — подпись тайтла: три цвета выбираются по id аниме, поэтому у «Охотника х Охотника» всегда своя заря, а у «Фрирен» — своя. Всё остальное — бумага, волосяные линейки и текст.\n\nМир двухтемный по желанию владельца. Тёмная тема (по умолчанию, `data-theme=\"dark\"` на `<html>`) — почти чёрная бумага, градиент светится изнутри. Светлая — холодная серая бумага, тот же градиент становится пастелью, а зерно ложится через `multiply`. Переключатель — иконка солнца/луны в шапке, выбор хранится в `localStorage.theme` и применяется до первой отрисовки.\n\nСтруктура — четыре раздела с вкладками внутри (Смотрю / Найти / Неделя / Люди) плюс Главная. Главная устроена как у большинства аниме-сайтов (ряды постеров), но всегда начинается с тайтла, который смотрел последним: огромный номер серии и одна кнопка до следующей.\n\nОтвергнутые направления (не возвращать): неон, манга, мягкая лаванда; клон AniLiberty/Yummy с размытым постером на фоне; сланцевый мир «Ночная прокатная стойка» (Night Rental Counter) — отклонён 18.12.2026 за структуру.",
+    "keyCharacteristics": [
+      "Один зернистый градиент на экран-блок, цвет по id тайтла.",
+      "Волосяная линейка над каждой полкой вместо рамок-карточек.",
+      "Цифры — главный шрифтовой жест: 104px номер серии, табличные цифры везде.",
+      "Киноварь — единственный цвет действия; пять статусов живут только на стикерах.",
+      "Тени только у всплывающих слоёв; поверхность плоская."
+    ],
+    "rules": [
+      {
+        "name": "The One Action Rule",
+        "body": "Киноварь — только для главного действия и фокуса; на экране не больше одной залитой киноварью кнопки на блок.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sticker Rule",
+        "body": "Пять статусных цветов появляются только как заливка стикера (22px, радиус 4px, текст тушью) или выбранного пункта статуса в трекере — не как рамки или фон секций. Текстом статусные оттенки идут только для ошибок и предупреждений (`.err`, пропуск филлеров в гайде), через `--green/--yellow/--red`, которые в светлой теме затемнены.",
+        "section": "colors"
+      },
+      {
+        "name": "The Field Is The Title Rule",
+        "body": "Цвет градиента определяется `glowStyle(id)`; тот же тайтл всегда получает то же поле, а произвольные градиенты вне `.glow` запрещены.",
+        "section": "colors"
+      },
+      {
+        "name": "The Heavy Numeral Rule",
+        "body": "Самое крупное на экране — число (серия, ранг, счётчик), а не слоган; заголовки идут шагом ниже.",
+        "section": "typography"
+      },
+      {
+        "name": "The Grain Rule",
+        "body": "Зерно — сознательная подпись мира, о которой попросил владелец: SVG `feTurbulence` (fractalNoise, baseFrequency .9, 3 октавы), встроенный data URI в `--grain`. Оно лежит поверх каждой `.glow` (непрозрачность 0.22 + `overlay` в тёмной, 0.32 + `multiply` в светлой), на знаке логотипа (0.5) и тонко на всей странице через `body::before` (0.05 / 0.045). Растровые текстуры и сторонние файлы шума не используются.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "Тень получают только слои, которые всплывают над страницей; карточки и полки остаются плоскими.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** начинать главную с последнего просмотренного тайтла в `.glow.feature` с номером серии 104px.",
+      "**Do** брать цвета градиента только из `glowStyle(id)` и накрывать каждое поле зерном из `--grain`.",
+      "**Do** ставить волосяную линейку (1px `--line`) над заголовком каждой полки.",
+      "**Do** проверять обе темы: текст не ниже 4.5:1 и на #0c0d10, и на #eceef1.",
+      "**Do** держать статусы на стикерах 22px с текстом тушью (#101216)."
+    ],
+    "donts": [
+      "**Don't** возвращать сланцевый мир «прокатной стойки», лавандовый клон или размытый постер на фоне.",
+      "**Don't** заливать киноварью больше одной кнопки в блоке и красить статусными цветами рамки, фоны секций или заголовки.",
+      "**Don't** вешать тени на карточки и полки; тень — только у всплывающих слоёв и постера в `.feature`.",
+      "**Don't** подменять зерно растровыми текстурами или убирать его ради «чистоты» — это подпись мира.",
+      "**Don't** добавлять баннеры, новости, маскотов, сезонные украшения и десятипунктовое меню: разделов четыре."
+    ]
+  }
+}

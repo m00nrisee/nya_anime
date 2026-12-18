@@ -18,9 +18,9 @@ export function epState(e: Entry, sched: SchedMap, nowSec: number) {
 }
 
 export const TONE: Record<'ok' | 'news' | 'wait', React.CSSProperties> = {
-  ok: { background: 'var(--green)', color: 'var(--green-bg)' },
-  news: { background: 'var(--accent)', color: '#fff' },
-  wait: { background: '#ffffff21', color: 'var(--text-2)' },
+  ok: { background: 'transparent', color: 'var(--accent-pale)', boxShadow: 'inset 0 0 0 1px #ff6a3d73' },
+  news: { background: 'var(--accent-bg)', color: 'var(--accent-pale)', boxShadow: 'inset 0 0 0 1px #ff6a3d99' },
+  wait: { background: 'var(--raised)', color: 'var(--text-2)', boxShadow: 'inset 0 0 0 1px var(--line-2)' },
 };
 
 export const fullPoster = (p: string | null | undefined) =>

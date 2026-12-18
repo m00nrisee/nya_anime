@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { User } from '../../shared/types';
-import { Ambient } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -34,7 +33,6 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <div className="page">
-      <Ambient />
       <main className="wrap" style={{ display: 'flex', justifyContent: 'center', paddingTop: 72 }}>
         <form onSubmit={submit} className="card col" style={{ width: 420, padding: 32, gap: 18 }}>
           <h1 className="h2" style={{ fontSize: 30 }}>{reg ? 'Регистрация' : 'Вход'}</h1>

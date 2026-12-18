@@ -62,7 +62,7 @@ function PickerModal({ animeId, title, onClose }: { animeId: number; title: stri
           <span className="muted ellipsis">{title}</span>
         </div>
         {data.error ? <div className="err">{data.error}</div> : null}
-        {data.loading && !data.data ? <Skeleton h={120} r={14} /> : null}
+        {data.loading && !data.data ? <Skeleton h={120} r={10} /> : null}
         {data.data && !items.length ? <span className="muted">Коллекций пока нет — создай первую ниже.</span> : null}
         <div className="col pl-pick-list">
           {items.map((c) => {

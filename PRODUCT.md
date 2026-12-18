@@ -31,7 +31,7 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 
 ## Capabilities and Constraints
 
-- Sections: Главная (continue watching only), Каталог, Топ-100, Мои топы, Трекер, Календарь, Гайды, Отчёты, Статистика, профиль.
+- Sections: Главная (last watched first, then poster rows), Каталог, Топ-100, Мои топы, Трекер, Календарь, Гайды, Отчёты, Статистика, профиль.
 - Lists (tops, catalog, tracker) switch between a poster grid and a compact list.
 - Tracker statuses: Смотрю / В планах / Просмотрено / Брошено / На паузе; own score; reason for dropping.
 - Guides are assembled automatically (order from relations, fillers from MyAnimeList flags, arcs by AI and marked as possibly inaccurate) with a spoiler-free mode.
@@ -42,7 +42,10 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 ## Brand Commitments
 
 - Name: Nya Anime.
-- The owner rejected three original concepts (neon, manga, soft lavender) and asked for the familiar shape of AniLiberty and Yummy Anime, with nothing that distracts. Standing preference: convention is the commitment; AniLiberty and Yummy Anime set the craft bar and structure (poster-first cards, plain top nav, day tabs in the schedule, title page with poster left and facts right). No banners, news, social links, mascots or seasonal decorations.
+- The owner rejected three original concepts (neon, manga, soft lavender), then on 18 Dec 2026 rejected the AniLiberty/Yummy-style clone and its structure too.
+- Standing preference since 18 Dec 2026 (owner's words): Japanese Swiss style with soft gradients that carry a grain effect; light and dark themes with a switch.
+- Structure: four top sections (Смотрю, Найти, Неделя, Люди) with tabs inside each; the home page is shaped like most anime sites (rows of posters: new episodes, recommendations, Top-100, plans) but must always lead with the anime the person watched last.
+- No banners, news, social links, mascots or seasonal decorations.
 - Their logos, mascots and artwork are not reused.
 
 ## Evidence on Hand
@@ -60,4 +63,4 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 
 ## Accessibility & Inclusion
 
-Comfortable reading in a dark room: no glaring whites, text contrast at least 4.5:1, keyboard navigation (`/` focuses search).
+Comfortable reading in a dark room (dark theme by default; a light theme is available): no glaring whites, text contrast at least 4.5:1, keyboard navigation (`/` focuses search).

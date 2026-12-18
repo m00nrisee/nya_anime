@@ -48,11 +48,11 @@ export default function Top100() {
       </div>
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       <ol className="col" style={{ gap: 10, listStyle: 'none', margin: 0, padding: 0 }}>
-        {r.loading && !r.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={150} r={20} />) : null}
+        {r.loading && !r.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={150} r={12} />) : null}
         {list.map((t) => (
-          <li key={t.id} className="card lift" style={{ display: 'grid', gridTemplateColumns: '56px 90px minmax(0, 1fr) 190px', gap: 20, alignItems: 'center', padding: '14px 18px 14px 12px', borderRadius: 20 }}>
-            <span style={{ fontSize: 30, fontWeight: 800, textAlign: 'center', color: t.rank <= 10 ? 'var(--accent-soft)' : 'var(--muted-2)' }}>{t.rank}</span>
-            <Link to={'/anime/' + t.url} className="pz" style={{ borderRadius: 12 }}><Poster src={t.poster} alt={'Постер «' + t.title + '»'} /></Link>
+          <li key={t.id} className="card lift" style={{ display: 'grid', gridTemplateColumns: '56px 90px minmax(0, 1fr) 190px', gap: 20, alignItems: 'center', padding: '14px 18px 14px 12px', borderRadius: 12 }}>
+            <span style={{ fontSize: 30, fontWeight: 700, textAlign: 'center', color: t.rank <= 10 ? 'var(--text)' : 'var(--muted)' }}>{t.rank}</span>
+            <Link to={'/anime/' + t.url} className="pz" style={{ borderRadius: 8 }}><Poster src={t.poster} alt={'Постер «' + t.title + '»'} /></Link>
             <div className="col" style={{ gap: 6, minWidth: 0 }}>
               <Link to={'/anime/' + t.url} style={{ fontWeight: 700, fontSize: 19, lineHeight: 1.25 }}>{t.title}</Link>
               <span style={{ fontSize: 14, color: 'var(--muted)' }}>{[t.type, t.year, t.episodes, t.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</span>
@@ -64,7 +64,7 @@ export default function Top100() {
               </span>
             </div>
             <div className="col" style={{ gap: 8, alignItems: 'stretch' }}>
-              <a className="btn primary sm" href={yummyLink(t.url)} target="_blank" rel="noreferrer" style={{ boxShadow: 'none' }}><I.play size={14} />Yummy Anime</a>
+              <a className="btn primary sm" href={yummyLink(t.url)} target="_blank" rel="noreferrer"><I.play size={14} />Yummy Anime</a>
               {t.mine ? (
                 <span className="chip outline" style={{ justifyContent: 'center', height: 38 }}>{STATUS_LABEL[t.mine.status]}{t.mine.status === 'watching' ? ` · ${t.mine.episode}` : ''}</span>
               ) : watched(t) ? (

@@ -27,7 +27,7 @@ export default function History() {
       </div>
       <PeriodPicker preset={preset} setPreset={setPreset} custom={custom} setCustom={setCustom} />
       {stats.error ? <ErrorBox text={stats.error} retry={stats.reload} /> : null}
-      {stats.loading && !stats.data ? <Skeleton h={320} r={22} /> : null}
+      {stats.loading && !stats.data ? <Skeleton h={320} r={12} /> : null}
       {stats.data ? <StatsView s={stats.data} /> : null}
       <HistoryList animeId={Number(params.get('anime')) || null} setAnime={(id) => setParams(id ? { anime: String(id) } : {}, { replace: true })} />
     </main>
@@ -141,7 +141,7 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
         </label>
       </div>
       {state === 'error' ? <ErrorBox text="Не удалось загрузить историю" retry={() => load(null, true)} /> : null}
-      {state === 'loading' ? <Skeleton h={200} r={20} /> : null}
+      {state === 'loading' ? <Skeleton h={200} r={12} /> : null}
       {state !== 'loading' && state !== 'error' && !items.length ? (
         <div className="empty dashed">{animeId ? 'По этому тайтлу записей нет.' : 'История пуста. Отмечай серии кнопкой «+1 серия» — они появятся здесь.'} Записи, импортированные из других сервисов, в ленту не попадают: даты не выдумываются.</div>
       ) : null}

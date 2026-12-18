@@ -53,7 +53,7 @@ export default function Collections() {
         <button className="btn primary sm" disabled={items.length >= COLLECTION_LIMIT} onClick={() => setCreating(true)}><I.plus size={16} />Новая коллекция</button>
       </div>
       {list.error ? <ErrorBox text={list.error} retry={list.reload} /> : null}
-      {list.loading && !list.data ? <Skeleton h={220} r={22} /> : null}
+      {list.loading && !list.data ? <Skeleton h={220} r={12} /> : null}
       {list.data && !items.length ? (
         <div className="empty dashed">Коллекций пока нет. Создай первую и добавляй тайтлы кнопкой «В коллекцию» на странице аниме.</div>
       ) : null}
@@ -90,7 +90,7 @@ export function CollectionPage() {
     try { const r = await fn(); c.setData(() => r); if (ok) toast(ok); } catch (e) { toast(message(e)); c.reload(); } finally { setBusy(false); }
   };
   if (c.error) return <main className="wrap col pl-page"><Link className="link" to="/collections">← Коллекции</Link><ErrorBox text={c.status === 404 ? 'Коллекция не найдена' : c.error} retry={c.status === 404 ? undefined : c.reload} /></main>;
-  if (!col) return <main className="wrap col pl-page"><Skeleton h={300} r={22} /></main>;
+  if (!col) return <main className="wrap col pl-page"><Skeleton h={300} r={12} /></main>;
   const ids = col.items.map((x) => x.animeId);
   return (
     <main className="wrap col pl-page">

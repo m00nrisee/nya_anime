@@ -61,14 +61,14 @@ export default function Tracker() {
           <div className="seg" role="tablist" aria-label="Статус">
             {STATUS_ORDER.map((s) => (
               <button key={s} role="tab" aria-selected={tab === s} onClick={() => setSp({ tab: s }, { replace: true })}>
-                {STATUS_LABEL[s]}<span style={{ opacity: 0.6, fontWeight: 700 }}>{counts[s] || 0}</span>
+                <i className={'dot s-' + s} aria-hidden="true" />{STATUS_LABEL[s]}<span style={{ opacity: 0.6, fontWeight: 700 }}>{counts[s] || 0}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти в списке" aria-label="Найти в списке" style={{ maxWidth: 280, height: 42, padding: '0 16px', borderRadius: 999 }} />
-          <select className="field" value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label="Сортировка" style={{ width: 'auto', height: 42, padding: '0 14px', borderRadius: 999, marginLeft: 'auto' }}>
+          <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти в списке" aria-label="Найти в списке" style={{ maxWidth: 280, height: 42, padding: '0 16px', borderRadius: 8 }} />
+          <select className="field" value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label="Сортировка" style={{ width: 'auto', height: 42, padding: '0 14px', borderRadius: 8, marginLeft: 'auto' }}>
             <option value="updated">Недавние</option>
             <option value="title">По названию</option>
             <option value="score">По моей оценке</option>
@@ -76,7 +76,7 @@ export default function Tracker() {
         </div>
         {all.error ? <ErrorBox text={all.error} retry={all.reload} /> : null}
         <div className="col" style={{ gap: 8 }}>
-          {all.loading && !all.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={100} r={18} />) : null}
+          {all.loading && !all.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={100} r={12} />) : null}
           {list.map((e) => <Row key={e.animeId} e={e} onPlus={() => plus(e)} onUpdate={(p) => update(e, p)} onRemove={() => remove(e)} />)}
           {all.data && !list.length ? (
             <div className="empty">
@@ -110,8 +110,8 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
   const ongoing = !e.episodesTotal || aired < e.episodesTotal;
   const fresh = e.status === 'watching' && ongoing ? aired - e.episode : 0;
   return (
-    <article className="card lift" style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 150px 120px auto', gap: 16, alignItems: 'center', padding: 10, borderRadius: 18 }}>
-      <Link to={'/anime/' + e.url} className="pz" style={{ borderRadius: 10 }}><Poster src={e.poster} alt="" /></Link>
+    <article className="card lift" style={{ display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 150px 120px auto', gap: 16, alignItems: 'center', padding: 10, borderRadius: 12 }}>
+      <Link to={'/anime/' + e.url} className="pz" style={{ borderRadius: 8 }}><Poster src={e.poster} alt="" /></Link>
       <div className="col" style={{ gap: 6, minWidth: 0 }}>
         <Link to={'/anime/' + e.url} className="ellipsis" style={{ fontWeight: 700, fontSize: 16 }}>{e.title}</Link>
         <div className="row" style={{ gap: 10 }}>
@@ -121,16 +121,16 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
         </div>
         {e.dropReason && e.status === 'dropped' ? <span className="faint" style={{ fontSize: 13 }}>{e.dropReason}</span> : null}
       </div>
-      <select className="field" value={e.status} onChange={(ev) => onUpdate({ status: ev.target.value as Status })} aria-label="Статус" style={{ height: 38, padding: '0 10px', fontSize: 14, borderRadius: 12 }}>
+      <select className="field" value={e.status} onChange={(ev) => onUpdate({ status: ev.target.value as Status })} aria-label="Статус" style={{ height: 38, padding: '0 10px', fontSize: 14, borderRadius: 8 }}>
         {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
       </select>
-      <select className="field" value={e.score ?? ''} onChange={(ev) => onUpdate({ score: ev.target.value ? Number(ev.target.value) : null })} aria-label="Моя оценка" style={{ height: 38, padding: '0 10px', fontSize: 14, borderRadius: 12 }}>
+      <select className="field" value={e.score ?? ''} onChange={(ev) => onUpdate({ score: ev.target.value ? Number(ev.target.value) : null })} aria-label="Моя оценка" style={{ height: 38, padding: '0 10px', fontSize: 14, borderRadius: 8 }}>
         <option value="">Без оценки</option>
-        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>★ {n}</option>)}
+        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>Оценка {n}</option>)}
       </select>
       <div className="row" style={{ gap: 6 }}>
         {e.status === 'watching' || e.status === 'paused' ? <button className="btn xs" onClick={onPlus} aria-label="Плюс одна серия" style={{ height: 38, width: 44, padding: 0 }}>+1</button> : null}
-        <a className="btn primary xs" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'} style={{ height: 38, width: 38, padding: 0, boxShadow: 'none' }}><I.play size={14} /></a>
+        <a className="btn primary xs" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'} style={{ height: 38, width: 38, padding: 0 }}><I.play size={14} /></a>
         <button className="icon-btn" onClick={onRemove} aria-label="Убрать из трекера" title="Убрать из трекера" style={{ width: 38, height: 38 }}><I.trash size={15} /></button>
       </div>
     </article>
@@ -159,7 +159,7 @@ function TodayBox() {
       {r.loading && !r.data ? <Skeleton h={120} /> : null}
       {r.data && !r.data.items.length ? <p className="muted" style={{ margin: 0, fontSize: 15 }}>Не из чего выбрать: добавь что-нибудь в «Смотрю» или «В планах».</p> : null}
       {r.data?.items.map(({ entry: e, plan }) => (
-        <Link key={e.animeId} to={'/anime/' + e.url} className="row lift" style={{ gap: 12, padding: 8, margin: -8, borderRadius: 14 }}>
+        <Link key={e.animeId} to={'/anime/' + e.url} className="row lift" style={{ gap: 12, padding: 8, margin: -8, borderRadius: 10 }}>
           <Poster src={e.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
           <span className="col grow" style={{ gap: 2 }}>
             <span className="ellipsis" style={{ fontWeight: 700, fontSize: 15 }}>{e.title}</span>
@@ -172,7 +172,7 @@ function TodayBox() {
 }
 
 function StatsBox({ s }: { s: Stats | null }) {
-  if (!s) return <Skeleton h={300} r={22} />;
+  if (!s) return <Skeleton h={300} r={12} />;
   const months = lastMonths(s.months);
   const max = Math.max(1, ...months.map((m) => m.eps));
   const gmax = Math.max(1, ...s.genres.map((g) => g.n));
@@ -190,7 +190,7 @@ function StatsBox({ s }: { s: Stats | null }) {
         <div className="row" role="img" aria-label={'Серий по месяцам: ' + months.map((m) => `${m.label} ${m.eps}`).join(', ')} style={{ alignItems: 'flex-end', gap: 4, height: 90 }}>
           {months.map((m) => (
             <div key={m.key} className="col" style={{ flex: 1, alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${m.label}: ${m.eps} ${plural(m.eps, 'серия', 'серии', 'серий')}`}>
-              <div style={{ width: '100%', height: `${(m.eps / max) * 70}px`, minHeight: m.eps ? 3 : 1, background: m.eps ? 'var(--accent)' : '#ffffff1f', borderRadius: '4px 4px 1px 1px' }} />
+              <div style={{ width: '100%', height: `${(m.eps / max) * 70}px`, minHeight: m.eps ? 3 : 1, background: m.eps ? 'var(--data)' : 'var(--line-2)', borderRadius: '4px 4px 1px 1px' }} />
               <span style={{ fontSize: 10, color: 'var(--faint)' }}>{m.label}</span>
             </div>
           ))}
@@ -202,7 +202,7 @@ function StatsBox({ s }: { s: Stats | null }) {
           {s.genres.map((g) => (
             <div key={g.name} className="row" style={{ gap: 10, fontSize: 13 }}>
               <span style={{ width: 120 }} className="ellipsis">{g.name}</span>
-              <div className="grow" style={{ height: 6, borderRadius: 3, background: '#ffffff14' }}><div style={{ width: `${(g.n / gmax) * 100}%`, height: '100%', borderRadius: 3, background: 'var(--accent-soft)' }} /></div>
+              <div className="grow" style={{ height: 6, borderRadius: 3, background: 'var(--line-2)' }}><div style={{ width: `${(g.n / gmax) * 100}%`, height: '100%', borderRadius: 3, background: 'var(--data)' }} /></div>
               <span className="muted" style={{ width: 22, textAlign: 'right' }}>{g.n}</span>
             </div>
           ))}
@@ -213,7 +213,7 @@ function StatsBox({ s }: { s: Stats | null }) {
 }
 
 function Num({ v, l }: { v: number; l: string }) {
-  return <div className="col" style={{ gap: 2 }}><span style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>{v.toLocaleString('ru-RU')}</span><span className="muted" style={{ fontSize: 13 }}>{l}</span></div>;
+  return <div className="col" style={{ gap: 2 }}><span style={{ fontSize: 26, fontWeight: 700, lineHeight: 1 }}>{v.toLocaleString('ru-RU')}</span><span className="muted" style={{ fontSize: 13 }}>{l}</span></div>;
 }
 
 function lastMonths(data: Stats['months']) {

@@ -30,6 +30,8 @@ export const I = {
   external: (p: IP) => <Svg {...p}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Svg>,
   clock: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Svg>,
   paste: (p: IP) => <Svg {...p}><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6" /></Svg>,
+  sun: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></Svg>,
+  moon: (p: IP) => <Svg {...p}><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" /></Svg>,
 };
 
 // ---------- Постер с откатом на полноразмерный jpg ----------
@@ -38,7 +40,15 @@ export function Poster({ src, alt, className, style }: { src: string | null | un
   useEffect(() => {
     setS(src || '');
   }, [src]);
-  if (!s) return <div className={'poster ' + (className || '')} style={style} role="img" aria-label={alt} />;
+  if (!s) {
+    // Нет постера: коробка без обложки подписана первой буквой названия
+    const name = /«(.+)»/.exec(alt)?.[1] || alt;
+    return (
+      <div className={'poster poster-empty ' + (className || '')} style={{ ...glowStyle(name), ...style }} role="img" aria-label={alt || 'Нет постера'}>
+        {name ? <span aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span> : null}
+      </div>
+    );
+  }
   return (
     <img
       src={s}
@@ -54,24 +64,19 @@ export function Poster({ src, alt, className, style }: { src: string | null | un
   );
 }
 
-/** Подсветка страницы размытым постером текущего тайтла. */
-export function Ambient({ src }: { src?: string | null }) {
-  return (
-    <>
-      {src ? <img className="ambient" src={src} alt="" aria-hidden="true" /> : null}
-      <div className="ambient-fade" />
-    </>
-  );
-}
-
 export function Switch({ on }: { on: boolean }) {
   return <span className={'switch' + (on ? ' on' : '')} aria-hidden="true" />;
 }
 
-const STATUS_CLASS: Record<Status, string> = { watching: 'red', planned: 'white', completed: 'green', paused: 'outline', dropped: 'outline' };
+/** Стикер статуса: цвет говорит статус, число — где остановился. */
 export function StatusChip({ status, episode, total, className }: { status: Status; episode?: number; total?: number | null; className?: string }) {
-  const tail = status === 'watching' && episode ? ` · ${episode}${total ? '/' + total : ''}` : '';
-  return <span className={`chip ${STATUS_CLASS[status]} ${className || ''}`}>{STATUS_LABEL[status] + tail}</span>;
+  const tail = status === 'watching' && episode ? `${episode}${total ? '/' + total : ''}` : '';
+  return (
+    <span className={`sticker s-${status} ${className || ''}`}>
+      {STATUS_LABEL[status]}
+      {tail ? <b>{tail}</b> : null}
+    </span>
+  );
 }
 
 export function Skeleton({ h = 20, w = '100%', r }: { h?: number | string; w?: number | string; r?: number }) {
@@ -161,4 +166,19 @@ export function ErrorBox({ text, retry }: { text: string; retry?: () => void }) 
       {retry ? <button className="btn ghost sm" onClick={retry}>Попробовать ещё раз</button> : null}
     </div>
   );
+}
+
+/** Мягкий градиент с зерном: цвета выбираются по id тайтла, чтобы у каждого был свой. */
+const GLOWS: [string, string, string][] = [
+  ['#ff6a3d', '#ff4fa3', '#7a6cff'],
+  ['#3a6bff', '#3fd1ff', '#9d7bff'],
+  ['#ff9f43', '#ff5e62', '#ffd36e'],
+  ['#2fcf9a', '#3fa9ff', '#e7f06b'],
+  ['#ff4fa3', '#8a5cff', '#3fd1ff'],
+  ['#ff7a59', '#ffc56e', '#5f8bff'],
+];
+export function glowStyle(seed: number | string | undefined): React.CSSProperties {
+  const n = typeof seed === 'number' ? seed : [...String(seed ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const [a, b, c] = GLOWS[Math.abs(n) % GLOWS.length];
+  return { ['--g1' as string]: a, ['--g2' as string]: b, ['--g3' as string]: c };
 }

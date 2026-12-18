@@ -19,7 +19,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  const frame=useRef<HTMLIFrameElement|null>(null);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
- const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false);
+ const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0);
  const [loaded,setLoaded]=useState(false),[resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
  function send(command:KodikCommand){
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
@@ -30,16 +30,25 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  useEffect(()=>{
   const receive=(e:MessageEvent)=>{
    const event=decodeKodikMessage(e,frame.current?.contentWindow,source.origin,[source.origin]);if(!event)return;
-   let next=reduceKodikSession(current.current,event,performance.now());
+   const before=current.current;
+   let next=reduceKodikSession(before,event,performance.now());
+   if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
+    // A new identity or montage cannot use a previously offered position.
+    resumeOffered.current=0;setResume(0);restored.current=true;finished.current=false;prefsApplied.current=false;
+   }
    if(next.confirmed&&next.duration!==null&&!restored.current){
     restored.current=true;
-    setResume(playbackResumePoint(previous,next.duration));next=restoreKodikCoverage(next,previous);
+    resumeOffered.current=playbackResumePoint(previous,next.duration);setResume(resumeOffered.current);next=restoreKodikCoverage(next,previous);
    }
    current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
    if(next.confirmed&&event.type==='speed')latest.current.onPrefs({rate:event.speed});
-   if(next.confirmed&&next.checkpoint)latest.current.onCheckpoint(next.checkpoint);
+   if(next.confirmed&&next.checkpoint){
+    // Loading an iframe at zero must not erase an incomplete saved position before the user decides to resume.
+    if(resumeOffered.current&&next.checkpoint.position>=resumeOffered.current){resumeOffered.current=0;setResume(0);}
+    latest.current.onCheckpoint(resumeOffered.current&&!next.checkpoint.complete?{...next.checkpoint,position:resumeOffered.current}:next.checkpoint);
+   }
    if(next.ended&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint);}
   };
   window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive);
@@ -75,7 +84,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
    <label className="row" style={{gap:6}}>Громкость <input aria-label="Громкость плеера" type="range" min={0} max={1} step={.05} value={prefs.volume} disabled={!loaded} onChange={e=>{const volume=Number(e.target.value);onPrefs({volume});send({method:'volume',volume});}}/></label>
    <label className="row" style={{gap:6}}>Скорость <select aria-label="Скорость воспроизведения" className="field" value={Math.min(2,prefs.rate)} disabled={!loaded} onChange={e=>{const speed=Number(e.target.value);onPrefs({rate:speed});send({method:'speed',speed});}}>{Array.from(new Set([.25,.5,.75,1,1.25,1.5,1.75,2,Math.min(2,prefs.rate)])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
    <button className="btn ghost sm" disabled={!loaded} onClick={()=>send({method:'enter_pip'})}>Картинка в картинке</button>
-   {resume>0&&session.confirmed&&!session.ended?<button className="btn ghost sm" onClick={()=>{send({method:'seek',seconds:resume});setResume(0);}}>Продолжить с {clock(resume)}</button>:null}
+   {resume>0&&session.confirmed&&!session.ended?<button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});resumeOffered.current=0;setResume(0);}}>Продолжить с {clock(resume)}</button>:null}
   </div>
   <div className="watch-preview-note" role="status">{!session.confirmed?'Нажми Play внутри плеера. Ожидаю подтверждения серии и озвучки.':cp?'Позиция '+clock(cp.position)+' / '+clock(cp.duration)+' · зачтено '+Math.min(100,Math.floor(creditedPlayback(cp)/cp.duration*100))+'%'+(session.ended?' · завершение зафиксировано':''):'Серия и озвучка подтверждены; ожидаю время и длительность.'}</div>
   {cp?<progress max={100} value={Math.min(100,100*creditedPlayback(cp)/cp.duration)} aria-label="Зачтённое покрытие просмотра"/>:null}

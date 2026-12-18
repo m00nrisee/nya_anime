@@ -12,7 +12,7 @@ import { lookupAniSkip } from './lib/aniskip';
 import { validVideoDuration } from '../shared/skipTimes';
 import { readWatchMarkers } from '../shared/watchNavigation';
 import { playbackStatus } from './lib/playback';
-import { lookupKodikCatalog,lookupKodikSource } from './lib/kodikLookup';
+import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './lib/kodikLookup';
 import { authorizedTitle,parsePreviewOrigins } from './lib/kodikSource';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
@@ -193,7 +193,7 @@ router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
   if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
   const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
   if(!kind)return json({state:'unavailable',reason:'title_not_available'});
-  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN));
+  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
 });
 
 // Local, explicit per-title authorization only. No public embed route.
@@ -211,7 +211,7 @@ router.get('/api/playback/preview-source/:id', async(req,{env,url},{id})=>{
  const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
  if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
- return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins));
+ return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
 });
 
 router.get('/api/genres', () => json({ genres: GENRES }));

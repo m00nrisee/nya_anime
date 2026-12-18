@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {lookupKodikCatalog} from './kodikLookup';
+import {lookupKodikCatalog,kodikPreviewFetcher} from './kodikLookup';
 const ctx={animeId:111,shikimoriId:20,aired:2,kind:'serial' as const,country:'UZ'};
 const token='test-credential';
 const fetcher=(response:Response)=>vi.fn(async()=>response);
@@ -34,5 +34,15 @@ describe('local provider metadata lookup',()=>{
  });
  it('identifies rejected catalog shape separately from transport errors',async()=>{
   expect(await lookupKodikCatalog(ctx,token,fetcher(Response.json({total:2,results:[]})) as unknown as typeof fetch)).toMatchObject({diagnostic:'catalog_rejected'});
+ });
+ it('uses fixed loopback metadata transport only on explicit opt-in',async()=>{
+  const f=fetcher(Response.json({total:0,results:[]}));
+  const direct=kodikPreviewFetcher(false,f as unknown as typeof fetch);
+  expect(direct).toBe(f);
+  const local=kodikPreviewFetcher(true,f as unknown as typeof fetch);
+  await expect(local('https://example.com',{method:'POST'})).rejects.toThrow();
+  expect(f).not.toHaveBeenCalled();
+  await lookupKodikCatalog(ctx,token,local);
+  const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];expect(url).toBe('http://127.0.0.1:8789/kodik/search');expect(opts.redirect).toBe('error');
  });
 });

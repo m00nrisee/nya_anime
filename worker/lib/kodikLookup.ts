@@ -12,6 +12,15 @@ function unavailable(f:Failure){
  return {state:'unavailable' as const,reason:'provider_unavailable' as const,diagnostic:f.diagnostic,...(f.httpStatus===undefined?{}:{httpStatus:f.httpStatus})};
 }
 const nativeFetch:typeof fetch=(input,init)=>globalThis.fetch(input,init);
+/** The caller already enforces loopback + local admin + explicit preview opt-in.
+ * Fixed loopback target only, no arbitrary URL or fallback after provider denial. */
+export function kodikPreviewFetcher(localBridge:boolean,fetcher:typeof fetch=nativeFetch):typeof fetch{
+ if(!localBridge)return fetcher;
+ return (input,init)=>{
+  if(input!==ENDPOINT||init?.method!=='POST')return Promise.reject(new Error('invalid preview transport'));
+  return fetcher('http://127.0.0.1:8789/kodik/search',{...init,redirect:'error'});
+ };
+}
 async function boundedJson(response:Response):Promise<RawResult>{
  if(!response.body)return fail('body_missing');
  if(Number(response.headers.get('content-length'))>MAX_BYTES)return fail('body_too_large');

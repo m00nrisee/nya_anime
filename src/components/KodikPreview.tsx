@@ -7,7 +7,7 @@ import {activeSkipSegment,validVideoDuration,type SkipTimesResult} from '../../s
 import {api} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
-import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip} from '../lib/kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip} from '../lib/kodikSession';
 
 type Source=Extract<PlaybackSource,{state:'available'}>;
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
@@ -23,6 +23,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
  const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
  const [loaded,setLoaded]=useState(false),[resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
+ const latestTimes=useRef(times);latestTimes.current=times;
  function send(command:KodikCommand){
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
  }
@@ -33,7 +34,9 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   const receive=(e:MessageEvent)=>{
    const event=decodeKodikMessage(e,frame.current?.contentWindow,source.origin,[source.origin]);if(!event)return;
    const before=current.current;
-   let next=reduceKodikSession(before,event,performance.now());
+   const at=performance.now(),known=latestTimes.current;
+   let next=event.type==='skip'&&known?.state==='available'&&before.duration!==null&&Math.abs(known.duration-before.duration)<=.25
+    ?acceptKodikNativeSkip(before,event.label,known.segments,at):reduceKodikSession(before,event,at);
    if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
     // A new identity or montage cannot use a previously offered position.
     resumeOffered.current=0;setResume(0);autoResumeSent.current=false;restored.current=true;finished.current=false;prefsApplied.current=false;
@@ -96,10 +99,11 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   {times?.state==='available'?<span className="watch-preview-note">Таймкоды: <a className="link" href="https://aniskip.com/" target="_blank" rel="noreferrer">AniSkip</a>. Пропуск засчитывается только после подтверждения перехода.</span>:null}
  </div>;
 }
-export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
+export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,onChooseEpisode}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;onChooseEpisode:(episode:number)=>void;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const [resumeNotice,setResumeNotice]=useState('');
+ const [lastSaved,setLastSaved]=useState<number|null>(null);
  const writes=useRef(new Map<string,{at:number;busy:boolean}>());
  const hashes=useRef(new Map<string,string>());
  const pendingWrites=useRef(new Map<string,{source:Source;checkpoint:PlaybackCheckpoint}>());
@@ -137,8 +141,10 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  useEffect(()=>{
   if(!syncEnabled||catalog?.state!=='available')return;
   let alive=true;
-  api.get<{preferredTrack:string|null}>('/api/playback/preview-resume/'+animeId).then(value=>{
-   if(alive&&value.preferredTrack&&available(episode).some(t=>t.id===value.preferredTrack))setTrack(old=>old||value.preferredTrack||'');
+  api.get<{preferredTrack:string|null;episode:number|null}>('/api/playback/preview-resume/'+animeId).then(value=>{
+   if(!alive)return;
+   if(value.episode&&available(value.episode).length)setLastSaved(value.episode);
+   if(value.preferredTrack&&available(episode).some(t=>t.id===value.preferredTrack))setTrack(old=>old||value.preferredTrack||'');
   }).catch(()=>{});
   return()=>{alive=false;};
  },[syncEnabled,animeId,catalog,episode]);
@@ -170,6 +176,7 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  const show=source?.episode===episode&&source.trackId===track?source:null;
  return <div className="col" style={{gap:12}}>
   <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><h2 className="h3">Видеоплеер</h2><button className="btn ghost sm" disabled={busy} onClick={load}>{catalog?'Обновить озвучки':'Загрузить озвучки'}</button></div>
+  {syncEnabled&&lastSaved!==null&&lastSaved!==episode&&!show?<button className="btn ghost sm" onClick={()=>onChooseEpisode(lastSaved)}>Последняя сохранённая серия: {lastSaved} →</button>:null}
   {catalog?.state==='disabled'?<p className="muted">Каталог отключён в локальных настройках.</p>:catalog?.state==='unavailable'?<p className="muted">Каталог недоступен.</p>:null}
   {catalog?.state==='available'?tracks.length?<div className="row" style={{gap:8,flexWrap:'wrap'}}><label className="col grow" style={{gap:4}}>Озвучка для серии {episode}<select className="field" disabled={busy} value={track} onChange={e=>{setTrack(e.target.value);setSource(null);setError('');}}><option value="">Выбрать озвучку</option>{tracks.map(t=><option key={t.id} value={t.id}>{t.label} · {t.kind==='sub'?'субтитры':'озвучка'}</option>)}</select></label><button className="btn primary" disabled={!track||busy} onClick={()=>void openFor(episode,track)}>{busy?'Загрузка…':'Открыть плеер'}</button>{show?<button className="btn ghost" onClick={()=>{const cp=checkpoints.current.get(sourceKey(show));if(cp)persist(show,cp,true);setSource(null);}}>Закрыть</button>:null}</div>:<p className="muted">Для этой серии нет доступных озвучек.</p>:null}
   {error?<p className="err" role="alert">{error}</p>:null}

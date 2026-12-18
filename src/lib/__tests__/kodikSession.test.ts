@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,type KodikSession} from '../kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,type KodikSession} from '../kodikSession';
 import type {KodikEvent} from '../kodikMessages';
 const selection={episode:1,season:1,trackId:'7',singleEpisode:false};
 const identity:KodikEvent={type:'episode',episode:1,season:1,trackId:'7',label:'Studio'};
@@ -39,6 +39,13 @@ describe('explicit skip and exact-source resume',()=>{
   expect(restoreKodikCoverage(started(),old).checkpoint?.covered).toBe(1);
   expect(restoreKodikCoverage(started(),{...old,duration:200}).checkpoint).toBeNull();
   expect(restoreKodikCoverage(started(),{...old,complete:true}).checkpoint).toBeNull();
+ });
+ it('credits the native opening button only with matching timecodes, seek and tick',()=>{
+  const s=acceptKodikNativeSkip(initial(),'Пропустить опенинг',[op],2100);
+  expect(s.pendingSkip).not.toBeNull();
+  expect(run([[{type:'seek',seconds:20},2300],[time(20),3000]],s).checkpoint?.approvedSkips).toEqual([[2,20]]);
+  for(const wrong of [acceptKodikNativeSkip(initial(),'Пропустить',[op],2100),acceptKodikNativeSkip(initial(),'Пропустить эндинг',[op],2100),acceptKodikNativeSkip(initial(),'Пропустить опенинг',[],2100)])
+   expect(run([[{type:'seek',seconds:20},2300],[time(20),3000]],wrong).checkpoint?.approvedSkips).toBeUndefined();
  });
  it('unlocks timed-out commands without credit',()=>{
   const s=requestKodikSkip(initial(),op,2100);

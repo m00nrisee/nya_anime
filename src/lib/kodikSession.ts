@@ -17,6 +17,15 @@ export function requestKodikSkip(s:KodikSession,segment:SkipSegment,at:number):K
  return {...s,anchor:null,pendingSkip:{from:s.anchor.position,segment:active,requestedAt:at,acknowledged:false}};
 }
 /** A missing provider acknowledgement must not leave the controls locked. */
+export function acceptKodikNativeSkip(s:KodikSession,label:string,segments:readonly SkipSegment[],at:number):KodikSession{
+ const kind=label==='Пропустить опенинг'?'op':label==='Пропустить эндинг'?'ed':null;
+ if(!kind||!s.anchor||s.duration===null)return reduceKodikSession(s,{type:'skip',label},at);
+ const segment=activeSkipSegment(s.anchor.position,s.duration,segments.filter(x=>x.kind===kind));
+ if(!segment)return reduceKodikSession(s,{type:'skip',label},at);
+ // The iframe already performs the seek. This only records a pending
+ // observation. The normal reducer still requires matching seek and tick.
+ return requestKodikSkip(s,segment,at);
+}
 export function expireKodikSkip(s:KodikSession,at:number):KodikSession{
  return s.pendingSkip&&Number.isFinite(at)&&at-s.pendingSkip.requestedAt>5000?{...s,pendingSkip:null,anchor:null}:s;
 }

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AnimeCard } from '../../shared/types';
+import StorySearch from '../components/StorySearch';
+import '../components/personal.css';
 import { AnimeRow, AnimeTile, type Mine } from '../components/AnimeTile';
 import { ErrorBox, I, Skeleton, Switch } from '../components/ui';
 import { api, qs } from '../lib/api';
@@ -173,6 +175,7 @@ export default function Catalog() {
             <button role="radio" aria-checked={view === 'list'} onClick={() => { setView('list'); localStorage.setItem('catalog.view', 'list'); }}><I.list size={16} />Список</button>
           </div>
         </div>
+        {user?<details><summary className="link" style={{cursor:'pointer',marginBottom:10}}>Поиск по описанию сюжета</summary><StorySearch /></details>:null}
         {active.length ? (
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             {active.map((c) => (

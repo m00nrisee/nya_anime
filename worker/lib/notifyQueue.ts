@@ -4,6 +4,7 @@ import type { Env } from '../env';
 import type { EntryRow } from './entries';
 import { notifyEpisode, tg } from './telegram';
 import { TZ } from './history';
+import { tzOffset } from '../../shared/timezone';
 
 export const MAX_ATTEMPTS = 3;
 export const BATCH = 300;
@@ -12,8 +13,8 @@ const STALE_PENDING = 3 * 86400;
 const KEEP_DONE = 30 * 86400;
 
 export const backoff = (attempts: number) => 600 * 2 ** Math.max(0, attempts - 1); // 10, 20 минут
-export const localHour = (t: number) => new Date((t + TZ) * 1000).getUTCHours();
-export const localDay = (t: number) => new Date((t + TZ) * 1000).toISOString().slice(0, 10);
+export const localHour = (t: number, off = TZ) => new Date((t + off) * 1000).getUTCHours();
+export const localDay = (t: number, off = TZ) => new Date((t + off) * 1000).toISOString().slice(0, 10);
 
 export type SendOutcome = { ok: true } | { ok: false; fatal: boolean; code: number };
 /** Ответ Telegram → исход. 403 (бот заблокирован) и 400 (чат не найден) не повторяем. */
@@ -25,7 +26,7 @@ export function classify(r: any): SendOutcome {
 
 export interface QueueRow extends EntryRow {
   user_id: number; q_episode: number; attempts: number; tg_chat_id: number | null; notify_episodes: number;
-  notify_mode: string; notify_hour: number; notify_digest_day: string | null; has_entry: number; hidden: number;
+  notify_mode: string; notify_hour: number; notify_digest_day: string | null; has_entry: number; hidden: number; tz?: string | null;
 }
 
 /** Почему уведомление больше не нужно; null — отправлять. */
@@ -38,10 +39,10 @@ export function skipReason(r: QueueRow): string | null {
   return null;
 }
 
-/** Решение по пользователю в этом запуске: отправить сейчас по одной, сводкой или подождать. */
-export function plan(mode: string, hour: number, digestDay: string | null, t: number): 'instant' | 'digest' | 'wait' {
+/** Решение по пользователю в этом запуске: отправить сейчас по одной, сводкой или подождать. Час сводки — в поясе пользователя. */
+export function plan(mode: string, hour: number, digestDay: string | null, t: number, off = TZ): 'instant' | 'digest' | 'wait' {
   if (mode !== 'daily') return 'instant';
-  return localHour(t) === hour && digestDay !== localDay(t) ? 'digest' : 'wait';
+  return localHour(t, off) === hour && digestDay !== localDay(t, off) ? 'digest' : 'wait';
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -84,7 +85,7 @@ export async function deliver(env: Env, t: number) {
   ]);
   if (!env.TELEGRAM_BOT_TOKEN) return { sent: 0, skipped: 0, failed: 0 };
   const rows = (await env.DB.prepare(
-    `SELECT q.user_id, q.anime_id, q.episode AS q_episode, q.attempts, u.tg_chat_id, u.notify_episodes, u.notify_mode, u.notify_hour, u.notify_digest_day,
+    `SELECT q.user_id, q.anime_id, q.episode AS q_episode, q.attempts, u.tg_chat_id, u.notify_episodes, u.notify_mode, u.notify_hour, u.notify_digest_day, u.tz,
             e.status, e.episode, e.notify, e.title, e.url, e.poster, (e.anime_id IS NOT NULL) AS has_entry,
             EXISTS (SELECT 1 FROM dismissed d WHERE d.user_id = q.user_id AND d.anime_id = q.anime_id AND d.kind = 'calendar') AS hidden
      FROM notify_queue q JOIN users u ON u.id = q.user_id
@@ -100,7 +101,8 @@ export async function deliver(env: Env, t: number) {
   }
   for (const [userId, list] of byUser) {
     const u = list[0];
-    const how = plan(u.notify_mode, u.notify_hour, u.notify_digest_day, t);
+    const off = tzOffset(u.tz ?? null, t);
+    const how = plan(u.notify_mode, u.notify_hour, u.notify_digest_day, t, off);
     if (how === 'wait') continue;
     if (how === 'digest') {
       const out = await send(() => tg(env, 'sendMessage', {
@@ -108,7 +110,7 @@ export async function deliver(env: Env, t: number) {
         reply_markup: { inline_keyboard: [[{ text: 'Календарь на сайте', url: `${env.SITE_URL.replace(/\/$/, '')}/calendar` }]] },
       }));
       if (out.ok) {
-        updates.push(...list.map((r) => done(env, r, 'sent', t)), env.DB.prepare('UPDATE users SET notify_digest_day = ? WHERE id = ?').bind(localDay(t), userId));
+        updates.push(...list.map((r) => done(env, r, 'sent', t)), env.DB.prepare('UPDATE users SET notify_digest_day = ? WHERE id = ?').bind(localDay(t, off), userId));
         stats.sent += list.length;
       } else { updates.push(...list.map((r) => failure(env, r, out, t))); stats.failed += list.length; }
       continue;

@@ -5,7 +5,8 @@ import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { PageHead } from '../components/layout';
-import { plural } from '../lib/format';
+import { plural, tash } from '../lib/format';
+import { Select } from '../components/ds';
 
 type Stats = { counts: Partial<Record<Status, number>>; episodes: number; hours: number; avgScore: number | null; months: { m: string; eps: number; mins: number }[]; genres: { name: string; n: number }[] };
 type Today = { items: { entry: Entry; plan: string }[] };
@@ -61,12 +62,8 @@ export default function Tracker() {
         count={all.data ? all.data.items.length : null}
         side={
           <>
-            <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти в списке" aria-label="Найти в списке" style={{ width: 220, height: 36, padding: '0 14px', borderRadius: 999 }} />
-            <select className="field" value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label="Сортировка" style={{ width: 'auto', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13 }}>
-              <option value="updated">Недавние</option>
-              <option value="title">По названию</option>
-              <option value="score">По оценке</option>
-            </select>
+            <label className="search-inline-field"><I.search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти в списке" aria-label="Найти в списке" /></label>
+            <Select label="Сортировка" size="sm" value={sort} onChange={(v) => setSort(v as typeof sort)} options={[{ value: 'updated', label: 'Недавние' }, { value: 'title', label: 'По названию' }, { value: 'score', label: 'По оценке' }]} />
           </>
         }
       />
@@ -116,7 +113,7 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
   const ongoing = !e.episodesTotal || aired < e.episodesTotal;
   const fresh = e.status === 'watching' && ongoing ? aired - e.episode : 0;
   return (
-    <article className="hcard" style={{ gridTemplateColumns: '56px minmax(0, 1fr) 140px 120px auto', alignItems: 'center', padding: 10 }}>
+    <article className="hcard trk-row" style={{ gridTemplateColumns: '56px minmax(0, 1fr) 140px 120px auto', alignItems: 'center', padding: 10 }}>
       <Link to={'/anime/' + e.url} className="pz" style={{ borderRadius: 8 }} tabIndex={-1} aria-hidden="true"><Poster src={e.poster} alt="" /></Link>
       <div className="col" style={{ gap: 6, minWidth: 0 }}>
         <Link to={'/anime/' + e.url} style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{e.title}</Link>
@@ -127,13 +124,9 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
         </div>
         {e.dropReason && e.status === 'dropped' ? <span className="faint" style={{ fontSize: 13 }}>{e.dropReason}</span> : null}
       </div>
-      <select className="field" value={e.status} onChange={(ev) => onUpdate({ status: ev.target.value as Status })} aria-label="Статус" style={{ height: 34, padding: '0 10px', fontSize: 13, borderRadius: 10 }}>
-        {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-      </select>
-      <select className="field" value={e.score ?? ''} onChange={(ev) => onUpdate({ score: ev.target.value ? Number(ev.target.value) : null })} aria-label="Моя оценка" style={{ height: 34, padding: '0 10px', fontSize: 13, borderRadius: 10 }}>
-        <option value="">Без оценки</option>
-        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>★ {n}</option>)}
-      </select>
+      <Select<Status> label={'Статус «' + e.title + '»'} size="sm" value={e.status} onChange={(v) => onUpdate({ status: v })} options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+      <Select<number> label={'Оценка «' + e.title + '»'} size="sm" value={e.score ?? 0} onChange={(v) => onUpdate({ score: v || null })}
+        options={[{ value: 0, label: 'Без оценки' }, ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({ value: n, label: <span className="row" style={{ gap: 6 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{n}</span>, text: String(n) }))]} />
       <div className="row" style={{ gap: 6 }}>
         {e.status === 'watching' || e.status === 'paused' ? <button className="btn xs" onClick={onPlus} aria-label="Плюс одна серия" style={{ height: 34, width: 40, padding: 0 }}>+1</button> : null}
         <a className="btn primary xs" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'} style={{ height: 34, width: 34, padding: 0 }}><I.play size={12} /></a>
@@ -185,7 +178,7 @@ function StatsBox({ s }: { s: Stats | null }) {
   return (
     <section className="card col" style={{ padding: 16, gap: 16 }}>
       <h2 className="h3">Статистика</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+      <div className="trk-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
         <Num v={s.counts.completed || 0} l="досмотрено" />
         <Num v={s.episodes} l="серий" />
         <Num v={s.hours} l="часов" />
@@ -223,7 +216,7 @@ function Num({ v, l }: { v: number; l: string }) {
 }
 
 function lastMonths(data: Stats['months']) {
-  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  const d = tash(Math.floor(Date.now() / 1000));
   const out = [];
   for (let i = 11; i >= 0; i--) {
     const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));

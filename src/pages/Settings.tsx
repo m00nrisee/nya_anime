@@ -3,7 +3,7 @@ import { CommunityModeration } from '../components/CommunityModeration';
 import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
-import { I, Switch, useLoad, useToast } from '../components/ui';
+import { I, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { readStrictSpoilers,saveStrictSpoilers } from '../lib/spoilerSettings';
 import { useAuth } from '../lib/auth';
@@ -11,6 +11,8 @@ import type { NotificationSettings, NotificationSettingsPatch } from '../../shar
 import { HOURS } from '../lib/platform';
 import './platform.css';
 import { PageHead, SectionNav } from '../components/layout';
+import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
+import { TimezoneSelect } from '../components/TimezoneSelect';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -28,7 +30,7 @@ export default function Settings() {
       ]} />
       <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
       <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>
-      <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Имя, аватар, описание, открытые списки и кто может писать тебе"><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
+      <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
       <div id="s-data" className="anchor"><Data /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
@@ -36,12 +38,15 @@ export default function Settings() {
   );
 }
 
-function Card({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Card({ title, sub, icon, children }: { title: string; sub?: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="card col" style={{ padding: 20, gap: 14 }}>
-      <div className="col" style={{ gap: 4 }}>
-        <h2 className="h2">{title}</h2>
-        {sub ? <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{sub}</p> : null}
+    <section className="set-card">
+      <div className="set-head">
+        {icon ? <span className="set-ico" aria-hidden="true">{icon}</span> : null}
+        <div className="col grow" style={{ gap: 2 }}>
+          <h2 className="h3" style={{ fontSize: 17 }}>{title}</h2>
+          {sub ? <span className="faint" style={{ fontSize: 13 }}>{sub}</span> : null}
+        </div>
       </div>
       {children}
     </section>
@@ -50,6 +55,7 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
 
 function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [code, setCode] = useState<{ code: string; bot: string | null; configured: boolean } | null>(null);
   const put = async (p: Partial<{ notifyEpisodes: boolean; notifyReports: boolean }>) => {
     try { const r = await api.put<{ user: User }>('/api/me', p); setUser(r.user); } catch (e: any) { toast(e.message); }
@@ -58,12 +64,12 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
     try { setCode(await api.post('/api/me/telegram/code')); } catch (e: any) { toast(e.message); }
   };
   const unlink = async () => {
-    if (!confirm('Отвязать Telegram? Уведомления перестанут приходить.')) return;
+    if (!(await confirm({ title: 'Отвязать Telegram?', text: 'Уведомления о сериях и сводки перестанут приходить. Привязать снова можно в любой момент.', ok: 'Отвязать', danger: true }))) return;
     const r = await api.del<{ user: User }>('/api/me/telegram');
     setUser(r.user);
   };
   return (
-    <Card title="Telegram" sub="Новые серии и анонсы недели в боте">
+    <Card title="Telegram" sub="Новые серии и анонсы недели в боте" icon={<I.send size={17} />}>
       {user.telegram.linked ? (
         <div className="row" style={{ gap: 12 }}>
           <span className="chip green">Привязан{user.telegram.username ? ' · @' + user.telegram.username : ''}</span>
@@ -85,7 +91,7 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
       )}
       <div className="col" style={{ gap: 10, paddingTop: 4 }}>
         <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Смотрю и В планах" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
-        <Toggle on={user.notifyReports} label="Отчёт по анонсам" sub="Понедельник, 9:00 по Ташкенту" onClick={() => put({ notifyReports: !user.notifyReports })} />
+        <Toggle on={user.notifyReports} label="Отчёт по анонсам" sub="По понедельникам утром" onClick={() => put({ notifyReports: !user.notifyReports })} />
       </div>
       {user.notifyEpisodes ? <NotifySchedule key={String(user.notifyEpisodes)} /> : null}
     </Card>
@@ -113,13 +119,11 @@ function NotifySchedule() {
           <button role="radio" aria-checked={d.mode === 'daily'} disabled={busy} onClick={() => d.mode !== 'daily' && put({ mode: 'daily' })}>Сводкой раз в день</button>
         </div>
         {d.mode === 'daily' ? (
-          <label className="row" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 8 }}>
             <span className="muted">в</span>
-            <select className="field" style={{ width: 110, minHeight: 40, padding: '0 12px' }} value={d.dailyHour} disabled={busy} onChange={(e) => put({ dailyHour: Number(e.target.value) })} aria-label="Час сводки по Ташкенту">
-              {HOURS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
-            </select>
-            <span className="muted">по Ташкенту</span>
-          </label>
+            <Select<number> label="Час сводки" size="sm" value={d.dailyHour} disabled={busy} onChange={(v) => put({ dailyHour: v })} options={HOURS.map((h) => ({ value: h.value, label: h.label }))} />
+            <span className="muted">по твоему времени</span>
+          </div>
         ) : null}
       </div>
       <span className="muted" style={{ fontSize: 14 }}>
@@ -133,12 +137,7 @@ function NotifySchedule() {
 }
 
 function Toggle({ on, label, sub, onClick }: { on: boolean; label: string; sub: string; onClick: () => void }) {
-  return (
-    <button className="row" aria-pressed={on} onClick={onClick} style={{ gap: 14, border: 0, background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}>
-      <Switch on={on} />
-      <span className="col"><span style={{ fontWeight: 600 }}>{label}</span><span className="muted" style={{ fontSize: 14 }}>{sub}</span></span>
-    </button>
-  );
+  return <DsToggle on={on} label={label} sub={sub} onChange={onClick} />;
 }
 
 function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) {
@@ -154,12 +153,13 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
     try { await api.put('/api/me', { oldPassword: oldP, password: newP }); setOldP(''); setNewP(''); toast('Пароль изменён. На других устройствах нужно будет войти заново.'); } catch (e: any) { toast(e.message); }
   };
   return (
-    <Card title="Профиль" sub={`Логин: ${user.login}`}>
+    <Card title="Аккаунт" sub={`Логин: ${user.login}`} icon={<I.user size={18} />}>
       <div className="row" style={{ gap: 10, alignItems: 'flex-end' }}>
         <label className="lbl grow">Как тебя называть<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
         <button className="btn ghost" disabled={name === user.name} onClick={saveName}>Сохранить</button>
       </div>
-      <form className="row" style={{ gap: 10, alignItems: 'flex-end' }} onSubmit={savePass}>
+      <div className="set-block"><span className="set-label">Часовой пояс</span><TimezoneSelect /></div>
+      <form className="row set-pass" style={{ gap: 10, alignItems: 'flex-end' }} onSubmit={savePass}>
         <input type="text" autoComplete="username" value={user.login} readOnly hidden />
         <label className="lbl grow">Старый пароль<input className="field" type="password" autoComplete="current-password" value={oldP} onChange={(e) => setOldP(e.target.value)} required /></label>
         <label className="lbl grow">Новый пароль<input className="field" type="password" autoComplete="new-password" value={newP} onChange={(e) => setNewP(e.target.value)} minLength={8} maxLength={1024} required /></label>
@@ -172,7 +172,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
 function SpoilerSettings(){
   const [strict,setStrict]=useState(()=>readStrictSpoilers());
   const toast=useToast();
-  return <Card title="Защита от спойлеров" sub="Скрывает описание, названия будущих арок и порядок просмотра"><button className="switch-btn" aria-pressed={strict} onClick={()=>{const next=!strict;if(saveStrictSpoilers(next))setStrict(next);else toast('Браузер не позволил сохранить настройку');}}><Switch on={strict}/>Строгий режим</button></Card>;
+  return <Card title="Защита от спойлеров" icon={<I.eyeOff size={18} />}><DsToggle on={strict} label="Строгий режим" sub="Скрывает описание, названия будущих арок и порядок просмотра" onChange={()=>{const next=!strict;if(saveStrictSpoilers(next))setStrict(next);else toast({ text: 'Браузер не позволил сохранить настройку', kind: 'error' });}} /></Card>;
 }
 
 function Data() {
@@ -197,7 +197,7 @@ function Data() {
     finally{setImporting(false);}
   };
   return (
-    <Card title="Мои данные" sub="Всё одним файлом: трекер, история, топы, коллекции">
+    <Card title="Мои данные" sub="Всё одним файлом: трекер, история, топы, коллекции" icon={<I.upload size={17} />}>
       <div className="row" style={{ gap: 10 }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
         <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>
@@ -211,16 +211,17 @@ function Data() {
 
 function Admin() {
   const toast = useToast();
+  const confirm = useConfirm();
   const users = useLoad(() => api.get<{ items: { id: number; login: string; name: string; role: string; created_at: number; tg: number }[] }>('/api/admin/users'), []);
   const hook = async () => {
     try { const r = await api.post<{ ok: boolean; hook: string }>('/api/admin/telegram/webhook'); toast(r.ok ? 'Бот подключён: ' + r.hook : 'Telegram не принял вебхук'); } catch (e: any) { toast(e.message); }
   };
   const seed = async () => {
-    if (!confirm('Загрузить архив (просмотренное из Топ-100 и два архивных топа) ещё раз? Существующие записи не пропадут.')) return;
+    if (!(await confirm({ title: 'Загрузить архив ещё раз?', text: 'Просмотренное из Топ-100 и два архивных топа. Существующие записи не пропадут.', ok: 'Загрузить' }))) return;
     try { const r = await api.post<{ entries: number }>('/api/admin/seed'); toast('Архив загружен: ' + r.entries); } catch (e: any) { toast(e.message); }
   };
   return (
-    <Card title="Админ" sub="">
+    <Card title="Админ" icon={<I.gear size={18} />}>
       <div className="row" style={{ gap: 10 }}>
         <button className="btn ghost sm" onClick={hook}><I.send size={14} />Подключить бота к сайту</button>
         <button className="btn ghost sm" onClick={seed}>Загрузить архив заново</button>

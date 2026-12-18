@@ -2,7 +2,7 @@
 // Контракт: docs/API_CONTRACTS.md (dev-sync), типы: shared/platform.ts.
 import type { Ctx } from '../routes';
 import type { HistoryPage, NotificationSettings, NotifyMode, StatsBucket } from '../../shared/platform';
-import { requireUser } from './auth';
+import { requireUser, userOffset } from './auth';
 import { body, bad, notFound, json, now, type Router } from './http';
 import { getEntry, upsertEntry, entryAsAnime } from './entries';
 import { getAnime } from './yani';
@@ -20,6 +20,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
   // ---------- BACKEND-002: история ----------
   router.get('/api/history', async (req, { env, url }) => {
     const u = await requireUser(req, env);
+    const off = userOffset(u);
     const q = url.searchParams;
     const limitRaw = q.get('limit');
     const limit = limitRaw === null ? HISTORY_PAGE : Number(limitRaw);
@@ -33,7 +34,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
     for (const [key, edge] of [['from', 0], ['to', 1]] as const) {
       const raw = q.get(key);
       if (raw === null) continue;
-      const t = parseDay(raw);
+      const t = parseDay(raw, off);
       if (t === null) throw bad(`${key}: дата YYYY-MM-DD`);
       where.push(edge ? 'w.at < ?' : 'w.at >= ?');
       args.push(edge ? t + DAY : t);
@@ -66,15 +67,16 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
       }
     }
     const last = page[page.length - 1];
-    const res: HistoryPage = { items: page.map(toHistoryItem), nextCursor: rows.length > limit && last ? encodeCursor(last.at, last.id) : null };
+    const res: HistoryPage = { items: page.map((r) => toHistoryItem(r, off)), nextCursor: rows.length > limit && last ? encodeCursor(last.at, last.id) : null };
     return json(res);
   });
 
   router.get('/api/stats/period', async (req, { env, url }) => {
     const u = await requireUser(req, env);
     const q = url.searchParams;
+    const off = userOffset(u);
     const from = q.get('from') ?? '', to = q.get('to') ?? '';
-    const start = parseDay(from), endDay = parseDay(to);
+    const start = parseDay(from, off), endDay = parseDay(to, off);
     if (start === null || endDay === null) throw bad('from и to: даты YYYY-MM-DD');
     if (from > to) throw bad('from позже to');
     const bucket = (q.get('bucket') ?? 'day') as StatsBucket;
@@ -93,7 +95,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
     ]);
     return json(summarizePeriod({
       from, to, bucket, since: since?.t ?? null, rows: rows.results, completed: completed?.n ?? 0,
-      genres: new Map(genres.results.map((g) => [g.anime_id, g.genres])),
+      genres: new Map(genres.results.map((g) => [g.anime_id, g.genres])), offset: off,
     }));
   });
 

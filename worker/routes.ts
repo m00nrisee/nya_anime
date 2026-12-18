@@ -1,12 +1,14 @@
 import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
 import { registerCommunityRoutes } from './lib/communityRoutes';
+import { registerAvatarRoutes } from './lib/avatarRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
+import { DEFAULT_TZ, isTimeZone } from '../shared/timezone';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, userOffset, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
@@ -36,6 +38,7 @@ export const router = new Router<Ctx>();
 registerSocialRoutes(router);
 registerPlatformRoutes(router);
 registerCommunityRoutes(router);
+registerAvatarRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -50,8 +53,10 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 
 router.post('/api/auth/register', async (req, { env, url }) => {
   await limitAuth(req, env, 'register');
-  const b = await body<{ login?: string; name?: string; password?: string }>(req);
+  const b = await body<{ login?: string; name?: string; password?: string; tz?: string }>(req);
   const login = String(b.login || '').trim();
+  // Пояс из браузера; неизвестный — по умолчанию (Ташкент)
+  const tz = isTimeZone(b.tz) ? b.tz : DEFAULT_TZ;
   const password = String(b.password || '');
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(login)) throw bad('Логин: 3–32 символа, латиница, цифры, точка, дефис, подчёркивание');
   if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
@@ -62,8 +67,8 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
   const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
-  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
-    .bind(login, name, hash, salt, now(), bootstrap ? 1 : 0)
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), tz, bootstrap ? 1 : 0)
     .run();
   if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
@@ -94,7 +99,11 @@ router.get('/api/me', async (req, { env }) => {
 
 router.put('/api/me', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string }>(req);
+  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string; tz?: string }>(req);
+  if (b.tz !== undefined) {
+    if (!isTimeZone(b.tz)) throw bad('Неизвестный часовой пояс');
+    await env.DB.prepare('UPDATE users SET tz = ? WHERE id = ?').bind(b.tz, u.id).run();
+  }
   if (b.name !== undefined) await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(String(b.name).trim().slice(0, 40) || u.login, u.id).run();
   if (b.notifyEpisodes !== undefined) await env.DB.prepare('UPDATE users SET notify_episodes = ? WHERE id = ?').bind(b.notifyEpisodes ? 1 : 0, u.id).run();
   if (b.notifyReports !== undefined) await env.DB.prepare('UPDATE users SET notify_reports = ? WHERE id = ?').bind(b.notifyReports ? 1 : 0, u.id).run();
@@ -426,8 +435,8 @@ router.get('/api/stats', async (req, { env }) => {
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM entries WHERE user_id = ? GROUP BY status').bind(u.id).all<any>(),
     env.DB.prepare('SELECT SUM(episode) AS eps, SUM(episode * COALESCE(duration_min, 24)) AS mins, AVG(score) AS avg FROM entries WHERE user_id = ?').bind(u.id).first<any>(),
     env.DB.prepare(
-      "SELECT strftime('%Y-%m', at + 18000, 'unixepoch') AS m, COUNT(*) AS eps, SUM(minutes) AS mins FROM watch_log WHERE user_id = ? AND at > ? GROUP BY m ORDER BY m",
-    ).bind(u.id, now() - 370 * 86400).all<any>(),
+      "SELECT strftime('%Y-%m', at + ?, 'unixepoch') AS m, COUNT(*) AS eps, SUM(minutes) AS mins FROM watch_log WHERE user_id = ? AND at > ? GROUP BY m ORDER BY m",
+    ).bind(userOffset(u), u.id, now() - 370 * 86400).all<any>(),
     env.DB.prepare("SELECT genres, score FROM entries WHERE user_id = ? AND status IN ('completed','watching')").bind(u.id).all<any>(),
   ]);
   const g = new Map<string, number>();
@@ -491,18 +500,19 @@ router.post('/api/personal/import-entry', async(req,{env})=>{
 
 router.get('/api/personal/wrapped', async (req,{env,url}) => {
   const u=await requireUser(req,env);
-  const currentYear=new Date((now()+18000)*1000).getUTCFullYear();
+  const off=userOffset(u);
+  const currentYear=new Date((now()+off)*1000).getUTCFullYear();
   const raw=url.searchParams.get('year');
   const year=raw===null?currentYear:Number(raw);
   if(!Number.isInteger(year)||year<2000||year>currentYear) throw bad('Некорректный год');
-  const {start,end}=yearBounds(year);
+  const {start,end}=yearBounds(year,off);
   const [history,completed]=await Promise.all([
     env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,MIN(w.filler_skipped) AS filler,
-      strftime('%Y-%m-%d',MIN(w.at)+18000,'unixepoch') AS day,
-      CAST(strftime('%H',MIN(w.at)+18000,'unixepoch') AS INTEGER) AS hour,
+      strftime('%Y-%m-%d',MIN(w.at)+?1,'unixepoch') AS day,
+      CAST(strftime('%H',MIN(w.at)+?1,'unixepoch') AS INTEGER) AS hour,
       e.title,e.url,e.poster,e.score,e.genres
       FROM watch_log w LEFT JOIN entries e ON e.user_id=w.user_id AND e.anime_id=w.anime_id
-      WHERE w.user_id=? AND w.at>=? AND w.at<? GROUP BY w.anime_id,w.episode ORDER BY day`).bind(u.id,start,end).all<WrappedRow>(),
+      WHERE w.user_id=?2 AND w.at>=?3 AND w.at<?4 GROUP BY w.anime_id,w.episode ORDER BY day`).bind(off,u.id,start,end).all<WrappedRow>(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE user_id=? AND status='completed' AND completed_at>=? AND completed_at<?").bind(u.id,start,end).first<{n:number}>()
   ]);
   const rows=history.results;

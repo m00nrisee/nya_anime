@@ -2,8 +2,10 @@
 import type { PlatformRecommendation, StatsBucket } from '../../shared/platform';
 import type { Guide } from '../../shared/types';
 
-const TZ_MS = 18000 * 1000; // Ташкент, как на сервере
-export const todayTashkent = (now = Date.now()) => new Date(now + TZ_MS).toISOString().slice(0, 10);
+import { zoneOffset } from './zone';
+
+/** Сегодняшняя дата в поясе пользователя (сервер считает дни в нём же). */
+export const todayTashkent = (now = Date.now()) => new Date(now + zoneOffset(Math.floor(now / 1000)) * 1000).toISOString().slice(0, 10);
 export const shiftDay = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 export type PeriodPreset = '7d' | '30d' | '90d' | 'year' | 'custom';

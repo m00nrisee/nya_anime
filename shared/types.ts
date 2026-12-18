@@ -84,6 +84,8 @@ export interface User {
   telegram: { linked: boolean; username: string | null };
   notifyEpisodes: boolean;
   notifyReports: boolean;
+  /** Часовой пояс IANA, например Asia/Tashkent. */
+  tz: string;
 }
 
 export interface TopItem {

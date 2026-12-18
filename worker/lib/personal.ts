@@ -17,8 +17,8 @@ export function rankPersonal(cards: AnimeCard[], excluded: ReadonlySet<number>, 
     return {anime, reason: matches.length ? 'Твои любимые жанры: ' + matches.slice(0,3).join(', ') : 'Высокий рейтинг в каталоге', rank: affinity * 2 + (anime.rating ?? 0)};
   }).sort((a,b) => b.rank-a.rank || a.anime.id-b.anime.id).slice(0,12).map(({anime,reason}) => ({anime,reason}));
 }
-export function yearBounds(year: number) {
-  return { start: Date.UTC(year,0,1)/1000-18000, end: Date.UTC(year+1,0,1)/1000-18000 };
+export function yearBounds(year: number, off = 18000) {
+  return { start: Date.UTC(year,0,1)/1000-off, end: Date.UTC(year+1,0,1)/1000-off };
 }
 export interface WrappedRow { anime_id: number; episode: number; minutes: number; day: string; hour?: number | null; title: string | null; url: string | null; poster: string | null; score: number | null; genres: string | null; filler?: number | null }
 export function summarizeYear(year: number, rows: WrappedRow[], completed: number): WrappedResult {

@@ -3,14 +3,15 @@ export const plural = (n: number, a: string, b: string, c: string) =>
 
 export const eps = (n: number) => `${n} ${plural(n, 'серия', 'серии', 'серий')}`;
 
-/** Время по Ташкенту (UTC+5), не зависит от часового пояса браузера. */
-const TZ = 5 * 3600;
-export const tash = (unix: number) => new Date((unix + TZ) * 1000);
+import { zoneOffset } from './zone';
+
+/** Время в часовом поясе пользователя (из настроек; у гостя — пояс браузера). Поля читать через getUTC*. */
+export const tash = (unix: number) => new Date((unix + zoneOffset(unix)) * 1000);
 export const hhmm = (unix: number) => {
   const d = tash(unix);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
-export const dayIndex = (unix: number) => Math.floor((unix + TZ) / 86400);
+export const dayIndex = (unix: number) => Math.floor((unix + zoneOffset(unix)) / 86400);
 export const WEEKDAY = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
 export const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 export const MONTH_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];

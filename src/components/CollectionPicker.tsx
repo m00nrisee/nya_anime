@@ -5,6 +5,7 @@ import { COLLECTION_LIMIT } from '../../shared/platform';
 import { api } from '../lib/api';
 import { I, Modal, Skeleton, useLoad, useToast } from './ui';
 import '../pages/platform.css';
+import { Checkbox } from './ds';
 
 /** Кнопка «В коллекцию» на странице тайтла: отметить, в каких коллекциях он лежит. */
 export function CollectionPicker({ animeId, title }: { animeId: number; title: string }) {
@@ -68,11 +69,7 @@ function PickerModal({ animeId, title, onClose }: { animeId: number; title: stri
           {items.map((c) => {
             const on = !!data.data?.has.has(c.id);
             return (
-              <label key={c.id} className="row pl-pick">
-                <input type="checkbox" checked={on} disabled={busy !== null} onChange={() => toggle(c)} />
-                <span className="grow ellipsis">{c.name}</span>
-                {on ? <I.check size={14} style={{ color: 'var(--green)' }} /> : null}
-              </label>
+              <Checkbox key={c.id} className="pl-pick" checked={on} disabled={busy !== null} onChange={() => toggle(c)} label={<span className="ellipsis" style={{ display: 'block' }}>{c.name}</span>} />
             );
           })}
         </div>

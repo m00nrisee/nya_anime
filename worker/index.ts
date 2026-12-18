@@ -23,7 +23,9 @@ export default {
       const origin = req.headers.get('origin');
       if ((origin && origin !== url.origin) || req.headers.get('sec-fetch-site') === 'cross-site') return protectApi(json({ error: 'Чужой источник запроса' }, { status: 403 }));
     }
-    return protectApi(await handle(req, env, url, exec));
+    const res = await handle(req, env, url, exec);
+    // Аватарки — публичные неизменяемые картинки: оставляем их кэш, остальное API не кэшируется
+    return protectApi(res, req.method === 'GET' && url.pathname.startsWith('/api/avatars/') && res.ok);
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
@@ -34,9 +36,9 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-export function protectApi(res: Response): Response {
+export function protectApi(res: Response, keepCache = false): Response {
   const headers = new Headers(res.headers);
-  headers.set('cache-control', 'no-store');
+  if (!keepCache) headers.set('cache-control', 'no-store');
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
   headers.set('x-frame-options', 'DENY');

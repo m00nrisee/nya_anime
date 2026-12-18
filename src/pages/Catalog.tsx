@@ -8,6 +8,7 @@ import { ErrorBox, I, Skeleton, Switch } from '../components/ui';
 import { PageHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { Select } from '../components/ds';
 
 type Item = AnimeCard & { hooks: string | null; mine: Mine };
 const PAGE = 36;
@@ -141,9 +142,7 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
           <>
             {preset === 'announcement' && user ? <Link className="btn ghost sm" to="/reports">Сводка недели</Link> : null}
             <button className="btn ghost sm" disabled={rolling} onClick={random} title="Случайный тайтл с учётом фильтров"><I.shuffle size={15} />Случайное</button>
-            <select className="field" aria-label="Сортировка" value={f.sort} onChange={(e) => set('sort', e.target.value === 'top' ? '' : e.target.value)} style={{ width: 'auto', height: 36, borderRadius: 999, padding: '0 14px', background: 'var(--pill)', border: 0, fontWeight: 600, fontSize: 13 }}>
-              {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            <Select label="Сортировка" size="sm" value={f.sort || 'top'} onChange={(v) => set('sort', v === 'top' ? '' : v)} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
             <div className="seg" role="radiogroup" aria-label="Вид">
               <button role="radio" aria-checked={view === 'grid'} aria-label="Сетка" onClick={() => { setView('grid'); localStorage.setItem('catalog.view', 'grid'); }}><I.grid size={14} /></button>
               <button role="radio" aria-checked={view === 'list'} aria-label="Список" onClick={() => { setView('list'); localStorage.setItem('catalog.view', 'list'); }}><I.list size={14} /></button>

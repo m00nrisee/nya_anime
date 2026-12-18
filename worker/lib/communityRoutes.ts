@@ -154,7 +154,8 @@ async function counts(env: Env, u: UserRow): Promise<Counts> {
     env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND seen = 0').bind(u.id).first<{ n: number }>(),
     ownProfile(env, u.id),
   ]);
-  return { messages: m?.n ?? 0, notifications: n?.n ?? 0, handle: p?.enabled && !p.moderated ? p.handle : null };
+  const a = await env.DB.prepare('SELECT key FROM avatars WHERE user_id = ?').bind(u.id).first<{ key: string }>();
+  return { messages: m?.n ?? 0, notifications: n?.n ?? 0, handle: p?.enabled && !p.moderated ? p.handle : null, avatar: a ? '/api/avatars/' + a.key : null };
 }
 
 export function registerCommunityRoutes(router: Router<Ctx>) {

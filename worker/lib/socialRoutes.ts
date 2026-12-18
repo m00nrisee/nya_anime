@@ -7,14 +7,15 @@ import { notify } from './communityRoutes';
 import { body,bad,notFound,HttpError,json,now,type Router } from './http';
 import { parseProfileExtras } from './community';
 import { profileExtra } from './profileExtra';
-import type { DmPolicy } from '../../shared/community';
+import type { DmPolicy, ListsAudience } from '../../shared/community';
+import { readListPrefs } from '../../shared/community';
 import { achievementsFor } from './achievements';
 import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste,searchName,normalizeQuery,DISCOVER_PAGE } from './social';
 
-interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy}
+interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy;lists_audience:ListsAudience;list_prefs:string}
 const identity=(r:Pick<Row,'handle'|'display_name'>)=>({handle:r.handle,displayName:r.display_name});
-const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated,bio:r.bio??'',avatar:r.avatar??null,showLists:!!r.show_lists,dmPolicy:r.dm_policy??'mutual'});
-const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy';
+const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated,bio:r.bio??'',avatar:r.avatar??null,showLists:!!r.show_lists,dmPolicy:r.dm_policy??'mutual',listsAudience:r.lists_audience??(r.show_lists?'all':'none'),listPrefs:readListPrefs(r.list_prefs)});
+const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy,lists_audience,list_prefs';
 /** Псевдонимы, под которыми легко выдать себя за администрацию. */
 const RESERVED=/^(admin|administrator|moderator|mod|support|nya|nyani|nya-anime|nya_anime|official|system|root|help|staff|messages|notifications)$/;
 const COMPARE_PER_PAIR_DAY=3,COMPARE_PER_USER_DAY=30;
@@ -40,7 +41,7 @@ export function registerSocialRoutes(router:Router<Ctx>){
  router.put('/api/social/me',async(req,{env})=>{
   const u=await requireUser(req,env),raw=await body<unknown>(req),p=parseSocialSettings(raw),x=parseProfileExtras(raw);
   if(!p)throw bad('Псевдоним: 3–24 латинских символа, имя: до 40 символов. Проверь настройки.');
-  if(!x)throw bad('Проверь поле «О себе» (до 300 символов) и аватар');
+  if(!x)throw bad('Проверь поле «О себе» (до 300 символов) и настройки списков');
   if(RESERVED.test(p.handle)&&u.role!=='admin')throw bad('Этот псевдоним зарезервирован');
   await limitAction(env,'profile:save:'+u.id,30,3600,'Слишком много изменений профиля: попробуй позже');
   const old=await own(env,u.id);
@@ -48,7 +49,8 @@ export function registerSocialRoutes(router:Router<Ctx>){
   const conflict=await env.DB.prepare('SELECT 1 FROM social_profiles WHERE handle=? AND user_id<>?').bind(p.handle,u.id).first();
   if(conflict)throw new HttpError(409,'Этот псевдоним уже занят');
   // Новые поля необязательны: не переданное поле сохраняет прежнее значение (у нового профиля — значение по умолчанию)
-  const stmt=env.DB.prepare("INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at,search_name,bio,avatar,show_lists,dm_policy) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,COALESCE(?9,''),?10,COALESCE(?11,0),COALESCE(?12,'all')) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at,search_name=excluded.search_name,bio=COALESCE(?9,social_profiles.bio),avatar=CASE WHEN ?13=1 THEN ?10 ELSE social_profiles.avatar END,show_lists=COALESCE(?11,social_profiles.show_lists),dm_policy=COALESCE(?12,social_profiles.dm_policy) WHERE social_profiles.moderated=0").bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now(),searchName(p.handle,p.displayName),x.bio??null,x.avatar??null,x.showLists===undefined?null:+x.showLists,x.dmPolicy??null,x.avatar===undefined?0:1);
+  // Аватарка берётся из загруженной картинки (avatars), а не из запроса
+  const stmt=env.DB.prepare("INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at,search_name,bio,avatar,dm_policy,lists_audience,show_lists,list_prefs) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,COALESCE(?9,''),(SELECT '/api/avatars/'||key FROM avatars WHERE user_id=?1),COALESCE(?10,'all'),COALESCE(?11,'none'),CASE WHEN COALESCE(?11,'none')='none' THEN 0 ELSE 1 END,COALESCE(?12,'{}')) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at,search_name=excluded.search_name,bio=COALESCE(?9,social_profiles.bio),dm_policy=COALESCE(?10,social_profiles.dm_policy),lists_audience=COALESCE(?11,social_profiles.lists_audience),show_lists=CASE WHEN COALESCE(?11,social_profiles.lists_audience)='none' THEN 0 ELSE 1 END,list_prefs=COALESCE(?12,social_profiles.list_prefs) WHERE social_profiles.moderated=0").bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now(),searchName(p.handle,p.displayName),x.bio??null,x.dmPolicy??null,x.listsAudience??null,x.listPrefs?JSON.stringify(x.listPrefs):null);
   try{const result=await env.DB.batch(p.enabled?[stmt]:[stmt,env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(u.id)]);if(!result[0].meta.changes)throw new HttpError(403,'Профиль скрыт модератором');}
   catch(e){if(String(e).includes('UNIQUE'))throw new HttpError(409,'Этот псевдоним уже занят');throw e;}
   return json(await me(env,u.id));

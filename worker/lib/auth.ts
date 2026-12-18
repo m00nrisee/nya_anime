@@ -1,3 +1,4 @@
+import { DEFAULT_TZ, isTimeZone, tzOffset } from '../../shared/timezone';
 import type { Env } from '../env';
 import type { User } from '../../shared/types';
 import { HttpError, now } from './http';
@@ -48,6 +49,7 @@ export interface UserRow {
   notify_reports: number;
   ai_day: string | null;
   ai_used: number;
+  tz: string | null;
 }
 
 export const toUser = (r: UserRow): User => ({
@@ -58,9 +60,13 @@ export const toUser = (r: UserRow): User => ({
   telegram: { linked: !!r.tg_chat_id, username: r.tg_username },
   notifyEpisodes: !!r.notify_episodes,
   notifyReports: !!r.notify_reports,
+  tz: r.tz && isTimeZone(r.tz) ? r.tz : DEFAULT_TZ,
 });
 
-const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used';
+/** Смещение часового пояса пользователя от UTC в секундах на текущий момент. */
+export const userOffset = (u: { tz?: string | null } | null | undefined) => tzOffset(u?.tz ?? null);
+
+const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used, u.tz';
 
 export function readCookie(req: Request, name = COOKIE) {
   const c = req.headers.get('cookie') || '';

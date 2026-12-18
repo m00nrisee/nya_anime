@@ -121,7 +121,7 @@ export default function Title() {
         <section className="t-hero">
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
-            <div className="col" style={{ gap: 6 }}>
+            <div className="col t-headblock" style={{ gap: 6 }}>
               {r.data.archive ? <span className="chip accent" style={{ alignSelf: 'flex-start' }}>#{r.data.archive.rank} в Топ-100</span> : null}
               <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
               {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}

@@ -48,7 +48,7 @@ export default function Community() {
           {feed.error ? <ErrorBox text={feed.error} retry={feed.reload} /> : null}
           {feed.loading && !feed.data ? <Skeleton h={300} r={14} /> : null}
           {feed.data && !feed.data.items.length ? <div className="empty">Пока тихо. Открой любимый тайтл и начни обсуждение внизу страницы.</div> : null}
-          <div className="cmt-list">{feed.data?.items.map((c) => <FeedComment key={c.id} c={c} />)}</div>
+          <div className="c2-list feed">{feed.data?.items.map((c) => <FeedComment key={c.id} c={c} />)}</div>
           {feed.data?.nextCursor ? <button className="btn ghost" style={{ alignSelf: 'center', marginTop: 12 }} disabled={busy} onClick={more}>{busy ? 'Загружаю…' : 'Показать ещё'}</button> : null}
         </section>
         <aside className="card col" style={{ padding: 18, gap: 12, position: 'sticky', top: 16 }}>

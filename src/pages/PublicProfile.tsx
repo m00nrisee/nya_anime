@@ -11,8 +11,10 @@ import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MONTH_GEN, plural } from '../lib/format';
-import { AchievementGrid, BadgeShelf } from '../components/Achievements';
-import type { ProfileOverview } from '../../shared/community';
+import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievements';
+import type { ListPrefs, ProfileOverview } from '../../shared/community';
+import { DEFAULT_LIST_PREFS } from '../../shared/community';
+import { Select, useConfirm } from '../components/ds';
 import { PersonCard } from './People';
 import './social.css';
 
@@ -32,6 +34,7 @@ const joined = (t: number) => {
 function ProfileBody({ handle }: { handle: string }) {
   const { user } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const base = '/api/social/profiles/' + encodeURIComponent(handle);
   const r = useLoad(() => api.get<Profile>(base), [handle, user?.id]);
   const [busy, setBusy] = useState(false);
@@ -74,7 +77,7 @@ function ProfileBody({ handle }: { handle: string }) {
   const ov = x?.overview ?? null;
   const ach = p.stats?.achievements ?? null;
   const listTotal = lists ? Object.values(lists.counts).reduce((a, b) => a + (b || 0), 0) : 0;
-  const hasOverview = !!(ov || (lists && listTotal));
+  const hasOverview = !!(ov || (lists && listTotal) || x?.listsHidden);
   const current: Tab = tab ?? (hasOverview ? 'overview' : 'comments');
   const tabs: [Tab, string, number | null][] = [
     ...(hasOverview ? [['overview', 'Обзор', null] as [Tab, string, null]] : []),
@@ -105,6 +108,7 @@ function ProfileBody({ handle }: { handle: string }) {
               <div className="row" style={{ gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
                 <span className="muted">@{p.handle}</span>
                 {x?.joinedAt ? <span className="faint">{joined(x.joinedAt)}</span> : null}
+                {ach ? <span className="lvl-pill" title={`${ach.level.xp} опыта`}><I.trophy size={12} />ур. {ach.level.level} · {ach.level.title}</span> : null}
                 {p.viewer.mutual ? <span className="chip">Взаимная подписка</span> : null}
               </div>
             </div>
@@ -131,7 +135,7 @@ function ProfileBody({ handle }: { handle: string }) {
                   <button role="menuitem" onClick={share}>Скопировать ссылку</button>
                   {p.viewer.canCompare ? <button role="menuitem" onClick={compare}>Сравнить вкусы</button> : null}
                   {user && !p.viewer.own ? <button role="menuitem" onClick={() => setMenu('report')}>Пожаловаться</button> : null}
-                  {p.viewer.canBlock ? <button role="menuitem" onClick={() => { if (p.viewer.blocked || confirm('Заблокировать? Вы не сможете писать друг другу, подписка отменится, его комментарии скроются у тебя.')) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
+                  {p.viewer.canBlock ? <button role="menuitem" onClick={async () => { setMenu(null); if (p.viewer.blocked || (await confirm({ title: `Заблокировать ${p.displayName}?`, text: 'Вы не сможете писать друг другу, подписка отменится, его комментарии скроются у тебя.', ok: 'Заблокировать', danger: true }))) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
                 </div>
               ) : menu === 'report' ? (
                 <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
@@ -166,8 +170,9 @@ function ProfileBody({ handle }: { handle: string }) {
         </div>
       </nav>
 
+      {current === 'overview' && x?.listsHidden ? <div className="locked-note"><I.lock size={16} />Списки скрыты настройками приватности{!user ? ' — возможно, они видны после входа' : ''}</div> : null}
       {current === 'overview' ? <Overview ov={ov} lists={lists ?? null} ach={ach} onTab={(t) => go(t)()} /> : null}
-      {current === 'lists' && lists ? <Lists lists={lists} /> : null}
+      {current === 'lists' && lists ? <Lists lists={lists} prefs={x!.listPrefs ?? DEFAULT_LIST_PREFS} /> : null}
       {current === 'badges' && ach ? <AchievementGrid s={ach} /> : null}
       {current === 'comments' ? <ProfileComments base={base} /> : null}
       {current === 'tops' ? <div className="col" style={{ gap: 16 }}>{p.tops.map((top, i) => (
@@ -248,7 +253,8 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
         {ach ? (
           <section className="card pad col" style={{ gap: 12 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="h3">Достижения</h2><span className="faint" style={{ fontSize: 13 }}>{ach.unlocked} / {ach.items.length}</span></div>
-            {ach.unlocked ? <BadgeShelf s={ach} max={8} size={46} /> : <span className="muted" style={{ fontSize: 14 }}>Пока ни одного</span>}
+            <LevelCard s={ach} compact />
+            {ach.unlocked ? <BadgeShelf s={ach} max={8} size={42} /> : <span className="muted" style={{ fontSize: 14 }}>Пока ни одного</span>}
             <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => onTab('badges')}>Все достижения</button>
           </section>
         ) : null}
@@ -288,26 +294,61 @@ function Activity({ days, activeDays, streak, binge }: { days: Record<string, nu
   );
 }
 
-function Lists({ lists }: { lists: NonNullable<NonNullable<Profile['extra']>['lists']> }) {
+type VisitorSort = 'owner' | 'title' | 'progress' | 'year';
+const VISITOR_SORT: { value: VisitorSort; label: string }[] = [
+  { value: 'owner', label: 'Как у автора' }, { value: 'title', label: 'По названию' }, { value: 'progress', label: 'По прогрессу' }, { value: 'year', label: 'По году' },
+];
+
+function Lists({ lists, prefs }: { lists: NonNullable<NonNullable<Profile['extra']>['lists']>; prefs: ListPrefs }) {
   const have = STATUS_ORDER.filter((s) => lists.counts[s]);
   const [s, setS] = useState<Status>(have[0] ?? 'watching');
+  const [view, setView] = useState(prefs.view);
+  const [sort, setSort] = useState<VisitorSort>('owner');
   if (!have.length) return <div className="empty">Списки пока пустые</div>;
-  const items = lists[s] ?? [];
+  const raw = lists[s] ?? [];
+  const items = sort === 'owner' ? raw : [...raw].sort((a, b) =>
+    sort === 'title' ? a.title.localeCompare(b.title, 'ru') : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : (b.total ? b.episode / b.total : 0) - (a.total ? a.episode / a.total : 0));
   const n = lists.counts[s] ?? 0;
+  const progress = s === 'watching' || s === 'paused';
   return (
-    <>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-        {have.map((k) => <button key={k} className="pill-toggle" aria-pressed={k === s} onClick={() => setS(k)}>{STATUS_LABEL[k]} · {lists.counts[k]}</button>)}
+    <div className="col" style={{ gap: 14 }}>
+      <div className="list-bar">
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {have.map((k) => <button key={k} className="pill-toggle" aria-pressed={k === s} onClick={() => setS(k)}>{STATUS_LABEL[k]} <span style={{ opacity: 0.6 }}>{lists.counts[k]}</span></button>)}
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <Select<VisitorSort> label="Порядок" size="sm" value={sort} options={VISITOR_SORT} onChange={setSort} />
+          <div className="seg" role="radiogroup" aria-label="Вид">
+            <button role="radio" aria-checked={view === 'grid'} title="Постеры" aria-label="Постеры" onClick={() => setView('grid')}><I.grid size={13} /></button>
+            <button role="radio" aria-checked={view === 'list'} title="Строки" aria-label="Строки" onClick={() => setView('list')}><I.list size={13} /></button>
+          </div>
+        </div>
       </div>
-      <div className="grid5">
-        {items.map((a) => (
-          <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title}
-            meta={s === 'watching' || s === 'paused' ? `${a.episode}${a.total ? ' из ' + a.total : ''} ${plural(a.episode, 'серия', 'серии', 'серий')}` : undefined}
-            progress={(s === 'watching' || s === 'paused') && a.total ? a.episode / a.total : undefined} />
-        ))}
-      </div>
-      {n > items.length ? <span className="faint" style={{ fontSize: 13 }}>Показаны последние {items.length} из {n}</span> : null}
-    </>
+      {view === 'grid' ? (
+        <div className="grid5">
+          {items.map((a) => (
+            <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title}
+              meta={progress ? `${a.episode}${a.total ? ' из ' + a.total : ''} ${plural(a.episode, 'серия', 'серии', 'серий')}` : a.year ? String(a.year) : undefined}
+              progress={progress && a.total ? a.episode / a.total : undefined} />
+          ))}
+        </div>
+      ) : (
+        <div className="list-rows">
+          {items.map((a, i) => (
+            <Link key={a.id} to={'/anime/' + a.url} className="list-row">
+              <span className="faint list-n">{i + 1}</span>
+              <Poster src={a.poster} alt="" style={{ width: 40, borderRadius: 8, flexShrink: 0 }} />
+              <span className="grow col" style={{ gap: 4, minWidth: 0 }}>
+                <b style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</b>
+                {progress && a.total ? <span className="bar" style={{ maxWidth: 220 }}><i style={{ width: Math.round((a.episode / a.total) * 100) + '%' }} /></span> : null}
+              </span>
+              <span className="faint" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{progress ? `${a.episode}${a.total ? ' / ' + a.total : ''}` : a.year ?? ''}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {n > items.length ? <span className="faint" style={{ fontSize: 13 }}>Показаны {items.length} из {n}</span> : null}
+    </div>
   );
 }
 
@@ -327,7 +368,7 @@ function ProfileComments({ base }: { base: string }) {
   if (!r.data) return <Skeleton h={160} r={14} />;
   if (!r.data.items.length) return <div className="empty">Комментариев пока нет</div>;
   return (
-    <div className="cmt-list">
+    <div className="c2-list feed">
       {r.data.items.map((c) => <FeedComment key={c.id} c={c} />)}
       {r.data.nextCursor ? <button className="btn ghost" style={{ alignSelf: 'center', marginTop: 12 }} disabled={busy} onClick={more}>Показать ещё</button> : null}
     </div>

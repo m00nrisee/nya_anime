@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import type { WrappedResult, WrappedTitle } from '../../shared/personal';
 import { api } from '../lib/api';
 import { I, Poster, ErrorBox, Skeleton, useLoad, useToast } from '../components/ui';
-import { MONTH_GEN, plural } from '../lib/format';
+import { MONTH_GEN, plural, tash } from '../lib/format';
 import '../components/personal.css';
+import { Select } from '../components/ds';
 
 const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 const MONTH_FULL = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
@@ -16,13 +17,13 @@ const sers = (n: number) => `${num(n)} ${plural(n, 'серия', 'серии', '
 
 /** Итоги года: история из ярких слайдов, а не таблица статистики. */
 export default function Wrapped() {
-  const current = new Date(Date.now() + 18000 * 1000).getUTCFullYear();
+  const current = tash(Math.floor(Date.now() / 1000)).getUTCFullYear();
   const [year, setYear] = useState(current);
   const r = useLoad(() => api.get<WrappedResult>('/api/personal/wrapped?year=' + year), [year]);
   const data = r.data?.year === year ? r.data : null;
   return (
     <main className="wrap col" style={{ gap: 20, paddingBottom: 64 }}>
-      <PageHead title="История" side={<><TabLinks label="История" tabs={HISTORY_TABS} /><select className="field pill-select" aria-label="Год" value={year} onChange={(e) => setYear(Number(e.target.value))}>{Array.from({ length: current - 1999 }, (_, i) => <option key={current - i}>{current - i}</option>)}</select></>} />
+      <PageHead title="История" side={<><TabLinks label="История" tabs={HISTORY_TABS} /><Select<number> label="Год" size="sm" value={year} onChange={setYear} options={Array.from({ length: current - 1999 }, (_, i) => ({ value: current - i, label: String(current - i) }))} /></>} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!data && r.loading ? <Skeleton h={420} r={28} /> : null}
       {data && !data.episodes ? <div className="empty dashed">За {year} год ещё нет просмотров. Отмечай серии в трекере — и здесь соберётся твой год.</div> : null}

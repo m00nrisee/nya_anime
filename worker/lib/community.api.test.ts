@@ -53,7 +53,9 @@ describe('community helpers', () => {
     expect(safeAvatar('https://static.yani.tv/posters/big/1.webp?x=1')).toBe('https://static.yani.tv/posters/big/1.webp');
     expect(safeAvatar('https://evil.test/a.webp')).toBeNull();
     expect(parseProfileExtras({ dmPolicy: 'everyone' })).toBeNull();
-    expect(parseProfileExtras({ bio: '', showLists: true })).toEqual({ bio: '', showLists: true });
+    expect(parseProfileExtras({ bio: '', showLists: true })).toEqual({ bio: '', showLists: true, listsAudience: 'all' });
+    // Аватарка больше не задаётся адресом в настройках
+    expect(parseProfileExtras({ avatar: 'https://static.yani.tv/posters/big/1.webp' })).toEqual({});
   });
 });
 
@@ -204,7 +206,7 @@ describe('profile extras', () => {
     await profile(a, 'alice', { showLists: true });
     await call('/api/social/profiles/alice/follow', { method: 'POST', as: b, body: {} });
     p = await call('/api/social/profiles/alice');
-    expect(p.data.extra.lists.watching[0]).toEqual({ id: 5, url: 'anime-5', title: 'Тайтл', poster: null, episode: 3, total: null });
+    expect(p.data.extra.lists.watching[0]).toEqual({ id: 5, url: 'anime-5', title: 'Тайтл', poster: null, episode: 3, total: null, year: null });
     expect(JSON.stringify(p.data.extra.lists)).not.toContain('score');
     expect(p.data.extra.followers).toBe(1);
     expect(p.data.extra.bio).toBe('Люблю сёнэн');

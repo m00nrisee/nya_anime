@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { PageHead, PICKS_TABS, TabLinks } from '../components/layout';
 import { plural } from '../lib/format';
 import { COUNT_CHOICES, shortfallText, topBuildBody, type CountChoice } from '../lib/topCount';
+import { useConfirm } from '../components/ds';
 
 type Taste = { liked: { id: number; title: string; score: number | null }[]; dropped: number; dismissed: number; genres: string[] };
 const NEW = -1;
@@ -65,6 +66,7 @@ export default function Tops() {
 
 function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | null; mine?: Record<number, Status>; setMine?: (f: (m: Record<number, Status>) => Record<number, Status>) => void; onSaved: (t: Top) => void; onDeleted?: () => void }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [prompt, setPrompt] = useState(top?.prompt || '');
   const [name, setName] = useState(top?.name || '');
   const [busy, setBusy] = useState<'' | 'build' | 'copy' | 'drop'>('');
@@ -123,7 +125,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
     if (r) onSaved(r.top);
   };
   const del = async () => {
-    if (!top || !confirm(`Удалить топ «${top.name}»?`)) return;
+    if (!top || !(await confirm({ title: `Удалить топ «${top.name}»?`, ok: 'Удалить', danger: true }))) return;
     await api.del('/api/tops/' + top.id).catch(() => {});
     onDeleted?.();
   };

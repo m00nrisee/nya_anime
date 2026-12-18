@@ -6,6 +6,7 @@ import { ErrorBox, I, Poster, Skeleton, StatusChip, useLoad } from '../component
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
 import { GuidesList } from './Guides';
+import { Select } from '../components/ds';
 
 type F = { key: string; title: string; poster: string | null; from: number | null; to: number | null; genres: string[]; rating: number | null; count: number; kinds: string[] };
 type Part = { id: number; url: string; title: string; year: number | null; kind: string | null; poster: string | null; note: string | null; mine: { status: Status; episode: number } | null };
@@ -48,10 +49,7 @@ export default function Franchises() {
             <div className="seg" role="radiogroup" aria-label="Число частей">
               {SIZES.map(([v, l]) => <button key={v} role="radio" aria-checked={size === v} onClick={() => set('size', v)}>{l}</button>)}
             </div>
-            <select className="field pill-select" aria-label="Десятилетие" value={decade} onChange={(e) => set('decade', e.target.value)}>
-              <option value="">Любые годы</option>
-              {decades.map((d) => <option key={d} value={d}>{d}-е</option>)}
-            </select>
+            <Select label="Десятилетие" size="sm" value={String(decade)} onChange={(v) => set('decade', v)} options={[{ value: '', label: 'Любые годы' }, ...decades.map((d) => ({ value: String(d), label: `${d}-е` }))]} />
           </div>
           {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
           <div className="grid3">

@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { moveId } from '../lib/platform';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
+import { useConfirm } from '../components/ds';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Что-то пошло не так');
 
@@ -75,6 +76,7 @@ export default function Collections() {
 export function CollectionPage() {
   const { id } = useParams();
   const toast = useToast();
+  const confirm = useConfirm();
   const nav = useNavigate();
   const c = useLoad(() => api.get<{ collection: Collection }>('/api/collections/' + encodeURIComponent(id!)), [id]);
   const [editing, setEditing] = useState(false);
@@ -99,7 +101,7 @@ export function CollectionPage() {
         <div className="row" style={{ gap: 8 }}>
           <button className="btn ghost sm" onClick={() => setEditing(true)}><I.edit size={15} />Изменить</button>
           <button className="btn ghost sm" disabled={busy} onClick={async () => {
-            if (!confirm(`Удалить коллекцию «${col.name}»? Тайтлы останутся в трекере и каталоге.`)) return;
+            if (!(await confirm({ title: `Удалить коллекцию «${col.name}»?`, text: 'Тайтлы останутся в трекере и каталоге.', ok: 'Удалить', danger: true }))) return;
             try { await api.del('/api/collections/' + col.id); toast('Коллекция удалена'); nav('/collections'); } catch (e) { toast(message(e)); }
           }}><I.trash size={15} />Удалить</button>
         </div>

@@ -1,116 +1,185 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { DmPolicy } from '../../shared/community';
-import { BIO_MAX, DM_POLICY_LABEL } from '../../shared/community';
+import type { DmPolicy, ListPrefs, ListsAudience, ListSort } from '../../shared/community';
+import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
 import type { SocialMe, SocialSettings } from '../../shared/social';
-import type { Entry } from '../../shared/types';
-import { Avatar } from '../components/Avatar';
-import { PageHead } from '../components/layout';
-import { ErrorBox, Skeleton, Switch, useLoad, useToast } from '../components/ui';
+import type { Status } from '../../shared/types';
+import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
+import { AvatarField } from '../components/AvatarEditor';
+import { Checkbox, RadioCards, Select, Toggle, useConfirm } from '../components/ds';
+import { PageHead, SectionNav } from '../components/layout';
+import { TimezoneSelect } from '../components/TimezoneSelect';
+import { ErrorBox, I, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
-import { SocialStatsPanel } from './Community';
 import './social.css';
 
-const EMPTY: SocialSettings = { handle: '', displayName: '', enabled: true, showStats: true, compareTaste: false, moderated: false, bio: '', avatar: null, showLists: true, dmPolicy: 'all' };
+const EMPTY: SocialSettings = { handle: '', displayName: '', enabled: true, showStats: true, compareTaste: false, moderated: false, bio: '', avatar: null, showLists: true, dmPolicy: 'all', listsAudience: 'all', listPrefs: DEFAULT_LIST_PREFS };
+const AUDIENCE_SUB: Record<ListsAudience, string> = { all: 'Видно любому посетителю', auth: 'Только тем, кто вошёл в аккаунт', mutual: 'Вы подписаны друг на друга', none: 'Списки видишь только ты' };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Настройки публичного профиля: всё, что видят другие, — в одном месте. */
 export default function ProfileSettings() {
   const r = useLoad(() => api.get<SocialMe>('/api/social/me'), []);
-  const entries = useLoad(() => api.get<{ items: Entry[] }>('/api/entries'), []);
   const [f, setF] = useState<SocialSettings>(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [pick, setPick] = useState(false);
   const toast = useToast();
-  useEffect(() => { if (r.data) setF(r.data.profile ? { ...EMPTY, ...r.data.profile } : EMPTY); }, [r.data]);
-  const isNew = r.data && !r.data.profile;
+  const confirm = useConfirm();
+  const saved = useMemo(() => (r.data?.profile ? { ...EMPTY, ...r.data.profile } : EMPTY), [r.data]);
+  useEffect(() => setF(saved), [saved]);
+  const isNew = !!r.data && !r.data.profile;
+  const dirty = !!r.data && !isNew && !same({ ...f, avatar: null }, { ...saved, avatar: null });
   const set = <K extends keyof SocialSettings>(k: K, v: SocialSettings[K]) => setF((x) => ({ ...x, [k]: v }));
+  const prefs = f.listPrefs ?? DEFAULT_LIST_PREFS;
+  const setPrefs = (p: Partial<ListPrefs>) => set('listPrefs', { ...prefs, ...p });
   const save = async () => {
     setBusy(true);
     try {
-      const d = await api.put<SocialMe>('/api/social/me', { handle: f.handle, displayName: f.displayName, enabled: f.enabled, showStats: f.showStats, compareTaste: f.compareTaste, bio: f.bio ?? '', avatar: f.avatar ?? null, showLists: !!f.showLists, dmPolicy: f.dmPolicy ?? 'all' });
+      const d = await api.put<SocialMe>('/api/social/me', { handle: f.handle, displayName: f.displayName, enabled: f.enabled, showStats: f.showStats, compareTaste: f.compareTaste, bio: f.bio ?? '', dmPolicy: f.dmPolicy ?? 'all', listsAudience: f.listsAudience ?? 'all', listPrefs: prefs });
       r.setData(() => d);
       window.dispatchEvent(new Event('nya:counts'));
-      toast(isNew ? 'Профиль создан' : 'Сохранено');
-    } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+      toast({ text: isNew ? 'Профиль создан' : 'Изменения сохранены', kind: 'success' });
+    } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
   };
-  const unblock = async (key: string) => {
-    try { await api.del('/api/social/blocks/' + encodeURIComponent(key)); r.reload(); } catch (e: any) { toast(e.message); }
+  const unblock = async (key: string, name: string) => {
+    if (!(await confirm({ title: `Разблокировать ${name}?`, text: 'Вы снова сможете видеть комментарии друг друга и переписываться.', ok: 'Разблокировать' }))) return;
+    try { await api.del('/api/social/blocks/' + encodeURIComponent(key)); r.reload(); } catch (e: any) { toast({ text: e.message, kind: 'error' }); }
   };
-  const posters = [...new Map((entries.data?.items || []).filter((e) => e.poster).map((e) => [e.poster!, e])).values()].slice(0, 48);
+  const onAvatar = (url: string | null) => {
+    set('avatar', url);
+    r.setData((d) => (d && d.profile ? { ...d, profile: { ...d.profile, avatar: url } } : d));
+    window.dispatchEvent(new Event('nya:counts'));
+    toast({ text: url ? 'Аватарка обновлена' : 'Аватарка удалена', kind: 'success' });
+  };
   const locked = busy || f.moderated;
+  const off = locked || !f.enabled;
+  const nav = [
+    { id: 'p-main', label: 'Профиль' },
+    { id: 'p-time', label: 'Часовой пояс' },
+    { id: 'p-lists', label: 'Списки' },
+    { id: 'p-privacy', label: 'Приватность' },
+    ...(r.data?.blocked.length ? [{ id: 'p-blocked', label: 'Заблокированные', count: r.data.blocked.length }] : []),
+  ];
   return (
-    <main className="wrap">
-      <PageHead title={isNew ? 'Новый профиль' : 'Профиль'} side={r.data?.profile?.enabled && !r.data.profile.moderated ? <Link className="btn ghost sm" to={'/u/' + r.data.profile.handle}>Открыть мой профиль</Link> : null} />
+    <main className="wrap col" style={{ gap: 18, maxWidth: 900, paddingBottom: dirty ? 120 : 64 }}>
+      <PageHead title={isNew ? 'Новый профиль' : 'Настройки профиля'} side={r.data?.profile?.enabled && !r.data.profile.moderated ? <Link className="btn ghost sm" to={'/u/' + r.data.profile.handle}><I.eye size={15} />Как видят другие</Link> : null} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
-      {r.loading && !r.data ? <Skeleton h={400} r={14} /> : null}
+      {r.loading && !r.data ? <Skeleton h={400} r={16} /> : null}
       {r.data ? (
-        <div className="side-layout" style={{ gridTemplateColumns: 'minmax(0, 1fr) 340px' }}>
-          <form className="card col" style={{ padding: 22, gap: 18 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
-            {f.moderated ? <p className="err" style={{ margin: 0 }}>Профиль скрыт модератором.</p> : null}
-            <div className="row" style={{ gap: 16, alignItems: 'center' }}>
-              <Avatar a={{ displayName: f.displayName || f.handle || 'N', avatar: f.avatar ?? null }} size={72} />
-              <div className="col" style={{ gap: 6 }}>
-                <button type="button" className="btn ghost sm" disabled={locked} onClick={() => setPick(!pick)}>{pick ? 'Готово' : 'Выбрать аватар'}</button>
-                {f.avatar ? <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => set('avatar', null)}>Убрать</button> : null}
-              </div>
+        <>
+          <SectionNav items={nav} />
+          {f.moderated ? <div className="notice-err"><I.lock size={16} />Профиль скрыт модератором: изменить его нельзя.</div> : null}
+          <form id="p-main" className="anchor set-card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <SetHead icon={<I.user size={18} />} title="Профиль" sub="Как тебя видят в комментариях, сообщениях и на странице профиля" />
+            <AvatarField avatar={f.avatar ?? null} name={f.displayName || f.handle} disabled={locked} onChange={onAvatar} />
+            <div className="set-grid">
+              <label className="lbl">Псевдоним
+                <span className="field-prefix"><span aria-hidden="true">@</span><input className="field" value={f.handle} disabled={locked} placeholder="moonrise" required minLength={3} maxLength={24} pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,23}" onChange={(e) => set('handle', e.target.value)} /></span>
+                <span className="field-hint">Латиница, цифры, «-» и «_». Адрес профиля: /u/{f.handle || 'псевдоним'}</span>
+              </label>
+              <label className="lbl">Имя на сайте
+                <input className="field" value={f.displayName} disabled={locked} required maxLength={40} placeholder="Как к тебе обращаться" onChange={(e) => set('displayName', e.target.value)} />
+              </label>
             </div>
-            {pick ? (
-              <div className="ava-pick" role="listbox" aria-label="Аватар из постеров твоих тайтлов">
-                {!posters.length ? <span className="muted" style={{ fontSize: 13 }}>Добавь тайтлы в трекер — их постеры можно взять аватаром</span> : null}
-                {posters.map((e) => (
-                  <button type="button" key={e.animeId} role="option" aria-selected={f.avatar === e.poster} title={e.title} onClick={() => set('avatar', e.poster)}>
-                    <img src={e.poster!} alt={e.title} loading="lazy" />
-                  </button>
+            <label className="lbl"><span className="row" style={{ gap: 6 }}>О себе<span className="field-count">{(f.bio ?? '').length} / {BIO_MAX}</span></span>
+              <textarea className="field" rows={3} maxLength={BIO_MAX} disabled={locked} value={f.bio ?? ''} placeholder="Что любишь смотреть, любимые студии и жанры" onChange={(e) => set('bio', e.target.value)} />
+            </label>
+            {isNew ? <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={locked} aria-busy={busy}>Создать профиль</button> : null}
+          </form>
+
+          <section id="p-time" className="anchor set-card">
+            <SetHead icon={<I.globe size={18} />} title="Часовой пояс" sub="Сохраняется сразу" />
+            <TimezoneSelect />
+          </section>
+
+          <section id="p-lists" className="anchor set-card">
+            <SetHead icon={<I.list size={16} />} title="Списки в профиле" sub="Кто видит твои списки, какие из них и в каком виде"
+              action={<button type="button" className="btn ghost xs" disabled={off || (same(prefs, DEFAULT_LIST_PREFS) && f.listsAudience === 'all')} onClick={() => { set('listPrefs', DEFAULT_LIST_PREFS); set('listsAudience', 'all'); }}><I.refresh size={13} />Стандартные</button>} />
+            <div className="set-block">
+              <span className="set-label">Кто видит</span>
+              <RadioCards<ListsAudience> label="Кто видит списки" value={f.listsAudience ?? 'all'} disabled={off} onChange={(v) => set('listsAudience', v)}
+                options={(Object.keys(LISTS_AUDIENCE_LABEL) as ListsAudience[]).map((k) => ({ value: k, title: LISTS_AUDIENCE_LABEL[k], sub: AUDIENCE_SUB[k] }))} />
+            </div>
+            <div className="set-block">
+              <span className="set-label">Какие списки показывать</span>
+              <div className="set-checks">
+                {STATUS_ORDER.map((s: Status) => (
+                  <Checkbox key={s} label={STATUS_LABEL[s]} checked={!prefs.hidden.includes(s)} disabled={off || f.listsAudience === 'none'}
+                    onChange={(v) => setPrefs({ hidden: v ? prefs.hidden.filter((x) => x !== s) : [...prefs.hidden, s] })} />
                 ))}
               </div>
-            ) : null}
-            <div className="social-fields">
-              <label className="lbl">Псевдоним<input className="field" value={f.handle} disabled={locked} placeholder="moonrise" required minLength={3} maxLength={24} pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,23}" onChange={(e) => set('handle', e.target.value)} /></label>
-              <label className="lbl">Имя на сайте<input className="field" value={f.displayName} disabled={locked} required maxLength={40} onChange={(e) => set('displayName', e.target.value)} /></label>
+              <span className="field-hint">Скрытые списки видишь только ты. Оценки не показываются никогда.</span>
             </div>
-            <label className="lbl">О себе<textarea className="field" rows={3} maxLength={BIO_MAX} disabled={locked} value={f.bio ?? ''} placeholder="Что любишь смотреть" onChange={(e) => set('bio', e.target.value)} /></label>
-            <div className="col" style={{ gap: 4 }}>
-              <Toggle on={f.enabled} disabled={locked} onClick={() => set('enabled', !f.enabled)} label="Профиль открыт" sub="Нужен, чтобы писать комментарии и сообщения" />
-              <Toggle on={!!f.showLists} disabled={locked || !f.enabled} onClick={() => set('showLists', !f.showLists)} label="Показывать мои списки" sub="Смотрю, в планах, просмотрено. Оценки не показываются" />
-              <Toggle on={f.showStats} disabled={locked || !f.enabled} onClick={() => set('showStats', !f.showStats)} label="Показывать статистику" sub="Счётчики, жанры, активность по дням, достижения; при открытых списках — любимые тайтлы (без оценок)" />
-              <Toggle on={f.compareTaste} disabled={locked || !f.enabled} onClick={() => set('compareTaste', !f.compareTaste)} label="Сравнение вкусов" sub="Приблизительно, по разнице оценок" />
+            <div className="set-grid">
+              <div className="set-block">
+                <span className="set-label">Порядок</span>
+                <Select<ListSort> label="Порядок в списках" value={prefs.sort} disabled={off} block onChange={(v) => setPrefs({ sort: v })}
+                  options={(Object.keys(LIST_SORT_LABEL) as ListSort[]).map((k) => ({ value: k, label: LIST_SORT_LABEL[k] }))} />
+              </div>
+              <div className="set-block">
+                <span className="set-label">Вид</span>
+                <div className="seg" role="radiogroup" aria-label="Вид списков" style={{ alignSelf: 'flex-start' }}>
+                  {([['grid', 'Постеры'], ['list', 'Строки']] as const).map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={prefs.view === v} disabled={off} onClick={() => setPrefs({ view: v })}>{v === 'grid' ? <I.grid size={13} /> : <I.list size={13} />}{l}</button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <label className="lbl">Кто может писать мне в личку
-              <select className="field" disabled={locked} value={f.dmPolicy ?? 'all'} onChange={(e) => set('dmPolicy', e.target.value as DmPolicy)}>
-                {(Object.keys(DM_POLICY_LABEL) as DmPolicy[]).map((k) => <option key={k} value={k}>{DM_POLICY_LABEL[k]}</option>)}
-              </select>
-            </label>
-            <div className="row"><button className="btn primary" disabled={locked}>{busy ? 'Сохраняю…' : isNew ? 'Создать профиль' : 'Сохранить'}</button></div>
-            <span className="faint" style={{ fontSize: 12 }}>Логин, Telegram и сами оценки не публикуются.</span>
-          </form>
-          <aside className="col" style={{ gap: 16 }}>
-            <section className="card col" style={{ padding: 18, gap: 12 }}>
-              <h2 className="h3">Статистика</h2>
-              <SocialStatsPanel stats={r.data.stats} />
-            </section>
-            {r.data.blocked.length ? (
-              <section className="card col" style={{ padding: 18, gap: 10 }}>
-                <h2 className="h3">Заблокированные</h2>
+            <Toggle on={prefs.favorites} disabled={off || f.listsAudience === 'none'} onChange={(v) => setPrefs({ favorites: v })} label="Блок «Любимое»" sub="Досмотренные тайтлы с твоими самыми высокими оценками — без самих оценок. Нужна открытая статистика." />
+          </section>
+
+          <section id="p-privacy" className="anchor set-card">
+            <SetHead icon={<I.lock size={17} />} title="Приватность и общение" />
+            <div className="col">
+              <Toggle on={f.enabled} disabled={locked} onChange={(v) => set('enabled', v)} label="Профиль открыт" sub="Нужен, чтобы писать комментарии и сообщения. Закрытый профиль никто не видит." />
+              <Toggle on={f.showStats} disabled={off} onChange={(v) => set('showStats', v)} label="Показывать статистику" sub="Счётчики, жанры, активность по дням и достижения" />
+              <Toggle on={f.compareTaste} disabled={off} onChange={(v) => set('compareTaste', v)} label="Сравнение вкусов" sub="Другие увидят, насколько ваши оценки похожи — приблизительно, без самих оценок" />
+            </div>
+            <div className="set-block">
+              <span className="set-label">Кто может писать мне</span>
+              <Select<DmPolicy> label="Кто может писать в личные сообщения" value={f.dmPolicy ?? 'all'} disabled={off} block onChange={(v) => set('dmPolicy', v)}
+                options={(Object.keys(DM_POLICY_LABEL) as DmPolicy[]).map((k) => ({ value: k, label: DM_POLICY_LABEL[k] }))} />
+            </div>
+            <span className="field-hint"><I.lock size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />Логин, Telegram и сами оценки не публикуются никогда.</span>
+          </section>
+
+          {r.data.blocked.length ? (
+            <section id="p-blocked" className="anchor set-card">
+              <SetHead icon={<I.x size={17} />} title="Заблокированные" sub="Не видят твои комментарии и не могут писать тебе" />
+              <div className="col" style={{ gap: 2 }}>
                 {r.data.blocked.map((p) => (
-                  <div key={p.blockKey} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{p.displayName} <span className="faint">@{p.handle}</span></span>
-                    <button className="btn ghost xs" onClick={() => unblock(p.blockKey)}>Разблокировать</button>
+                  <div key={p.blockKey} className="set-row">
+                    <span style={{ fontSize: 14, overflowWrap: 'anywhere' }}><b>{p.displayName}</b> <span className="faint">@{p.handle}</span></span>
+                    <button type="button" className="btn ghost xs" onClick={() => unblock(p.blockKey, p.displayName)}>Разблокировать</button>
                   </div>
                 ))}
-              </section>
-            ) : null}
-          </aside>
-        </div>
+              </div>
+            </section>
+          ) : null}
+
+          {dirty ? (
+            <div className="savebar" role="region" aria-label="Несохранённые изменения">
+              <span className="row" style={{ gap: 8 }}><span className="savebar-dot" aria-hidden="true" />Есть несохранённые изменения</span>
+              <div className="row" style={{ gap: 8 }}>
+                <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setF(saved)}>Отменить</button>
+                <button type="button" className="btn primary sm" disabled={locked} aria-busy={busy} onClick={save}>Сохранить</button>
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
     </main>
   );
 }
 
-function Toggle({ on, onClick, label, sub, disabled }: { on: boolean; onClick: () => void; label: string; sub?: string; disabled?: boolean }) {
+function SetHead({ icon, title, sub, action }: { icon: React.ReactNode; title: string; sub?: string; action?: React.ReactNode }) {
   return (
-    <button type="button" className="toggle-row" aria-pressed={on} disabled={disabled} onClick={onClick}>
-      <Switch on={on} />
-      <span className="col" style={{ gap: 2 }}><span style={{ fontWeight: 600, fontSize: 14 }}>{label}</span>{sub ? <span className="faint" style={{ fontSize: 12 }}>{sub}</span> : null}</span>
-    </button>
+    <div className="set-head">
+      <span className="set-ico" aria-hidden="true">{icon}</span>
+      <div className="col grow" style={{ gap: 2 }}>
+        <h2 className="h3" style={{ fontSize: 17 }}>{title}</h2>
+        {sub ? <span className="faint" style={{ fontSize: 13 }}>{sub}</span> : null}
+      </div>
+      {action}
+    </div>
   );
 }

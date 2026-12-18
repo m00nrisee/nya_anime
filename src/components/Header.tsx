@@ -26,15 +26,23 @@ const tabActive = (t: Tab, path: string) =>
   path === t.to || (!t.exact && path.startsWith(t.to + '/')) || !!t.also?.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'));
 const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
 
+const SECTION_ICON: Record<string, (p: { size?: number }) => React.ReactNode> = {
+  find: (p) => <I.compass {...p} />, week: (p) => <I.calendar {...p} />, mine: (p) => <I.bookmark {...p} />, people: (p) => <I.users {...p} />,
+};
+
 export function Header() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const sections = SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !t.priv || user) })).filter((s) => s.tabs.length);
   const current = sections.find((s) => inSection(s, pathname));
   const counts = useCounts(!!user, pathname);
+  const [drawer, setDrawer] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => { setDrawer(false); setSearchOpen(false); }, [pathname]);
   return (
     <>
-      <header className="wrap header">
+      <header className={'wrap header' + (searchOpen ? ' searching' : '')}>
+        <button className="icon-btn ghost burger" aria-label="Открыть меню" aria-expanded={drawer} onClick={() => setDrawer(true)}><I.menu size={20} /></button>
         <Link to="/" className="logo" aria-label="Nya Anime, на главную">
           Nya<span>.</span>
         </Link>
@@ -46,21 +54,22 @@ export function Header() {
             </Link>
           ))}
         </nav>
-        <Search />
+        <Search open={searchOpen} setOpen={setSearchOpen} />
+        <button className="icon-btn ghost search-toggle" aria-label="Поиск аниме" onClick={() => setSearchOpen(true)}><I.search size={19} /></button>
         {user ? (
-          <div className="row" style={{ gap: 6 }}>
-            <Link to="/notifications" className="icon-btn hdr-ico" aria-label={'Уведомления' + (counts.notifications ? ', новых: ' + counts.notifications : '')}>
+          <div className="row hdr-user" style={{ gap: 6 }}>
+            <Link to="/notifications" className="icon-btn hdr-ico" title="Уведомления" aria-label={'Уведомления' + (counts.notifications ? ', новых: ' + counts.notifications : '')}>
               <I.bell size={18} />{counts.notifications ? <b className="dot-count">{counts.notifications > 99 ? '99+' : counts.notifications}</b> : null}
             </Link>
-            <Link to="/messages" className="icon-btn hdr-ico" aria-label={'Сообщения' + (counts.messages ? ', непрочитанных: ' + counts.messages : '')}>
+            <Link to="/messages" className="icon-btn hdr-ico hide-phone" title="Сообщения" aria-label={'Сообщения' + (counts.messages ? ', непрочитанных: ' + counts.messages : '')}>
               <I.chat size={18} />{counts.messages ? <b className="dot-count">{counts.messages > 99 ? '99+' : counts.messages}</b> : null}
             </Link>
-            <UserMenu handle={counts.handle} />
+            <UserMenu handle={counts.handle} avatar={counts.avatar ?? null} />
           </div>
         ) : (
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row hdr-user" style={{ gap: 8 }}>
             <Link to="/login" className="btn ghost sm">Войти</Link>
-            <Link to="/register" className="btn primary sm">Регистрация</Link>
+            <Link to="/register" className="btn primary sm hide-phone">Регистрация</Link>
           </div>
         )}
       </header>
@@ -71,11 +80,76 @@ export function Header() {
           ))}
         </nav>
       ) : null}
+      {drawer ? <Drawer sections={sections} current={current?.key} path={pathname} counts={counts} onClose={() => setDrawer(false)} /> : null}
+      <nav className="tabbar" aria-label="Разделы">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : undefined)}><I.home size={21} /><span>Главная</span></NavLink>
+        {sections.map((s) => (
+          <Link key={s.key} to={s.tabs[0].to} className={current?.key === s.key ? 'active' : undefined} aria-current={current?.key === s.key ? 'true' : undefined}>
+            {SECTION_ICON[s.key]?.({ size: 21 })}<span>{s.key === 'mine' ? 'Мой список' : s.label}</span>
+            {s.key === 'people' && counts.messages ? <b className="dot-count">{counts.messages > 99 ? '99+' : counts.messages}</b> : null}
+          </Link>
+        ))}
+      </nav>
     </>
   );
 }
 
-type Counts = { messages: number; notifications: number; handle: string | null };
+/** Боковое меню для планшета и телефона: все разделы с вкладками и ссылки аккаунта. */
+function Drawer({ sections, current, path, counts, onClose }: { sections: Section[]; current?: string; path: string; counts: Counts; onClose: () => void }) {
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    const o = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    box.current?.querySelector<HTMLElement>('a, button')?.focus();
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = o; };
+  }, [onClose]);
+  return (
+    <div className="drawer-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} className="drawer" role="dialog" aria-modal="true" aria-label="Меню">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <Link to="/" className="logo">Nya<span>.</span></Link>
+          <button className="icon-btn sm" aria-label="Закрыть меню" onClick={onClose}><I.x size={15} /></button>
+        </div>
+        {user ? (
+          <Link to={counts.handle ? '/u/' + counts.handle : '/profile'} className="drawer-me">
+            <HeaderAvatar avatar={counts.avatar ?? null} name={user.name || user.login} size={44} />
+            <span className="col" style={{ gap: 2, minWidth: 0 }}><b className="ellipsis">{user.name}</b><span className="faint" style={{ fontSize: 13 }}>{counts.handle ? '@' + counts.handle : 'Создать профиль'}</span></span>
+          </Link>
+        ) : (
+          <div className="row" style={{ gap: 8 }}><Link to="/login" className="btn ghost grow">Войти</Link><Link to="/register" className="btn primary grow">Регистрация</Link></div>
+        )}
+        <nav className="col" style={{ gap: 14 }} aria-label="Разделы">
+          <NavLink to="/" end className="drawer-link"><I.home size={18} />Главная</NavLink>
+          {sections.map((s) => (
+            <div key={s.key} className="col" style={{ gap: 2 }}>
+              <span className={'drawer-sec' + (current === s.key ? ' on' : '')}>{SECTION_ICON[s.key]?.({ size: 17 })}{s.label}</span>
+              {s.tabs.map((t) => <Link key={t.to} to={t.to} className={'drawer-tab' + (tabActive(t, path) ? ' active' : '')} aria-current={tabActive(t, path) ? 'page' : undefined}>{t.label}</Link>)}
+            </div>
+          ))}
+        </nav>
+        {user ? (
+          <div className="col drawer-foot">
+            <Link to="/notifications" className="drawer-link"><I.bell size={18} />Уведомления{counts.notifications ? <b className="drawer-badge">{counts.notifications}</b> : null}</Link>
+            <Link to="/profile" className="drawer-link"><I.user size={18} />Настройки профиля</Link>
+            <Link to="/settings" className="drawer-link"><I.gear size={18} />Настройки и Telegram</Link>
+            <button className="drawer-link" onClick={async () => { onClose(); await logout(); nav('/'); }}><I.logout size={18} />Выйти</button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function HeaderAvatar({ avatar, name, size = 36 }: { avatar: string | null; name: string; size?: number }) {
+  if (avatar) return <img className="hdr-ava" src={avatar} alt="" style={{ width: size, height: size }} />;
+  return <span className="hdr-ava letter" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">{Array.from(name || 'N')[0]?.toUpperCase()}</span>;
+}
+
+type Counts = { messages: number; notifications: number; handle: string | null; avatar?: string | null };
 /** Счётчики непрочитанного: при смене страницы и раз в минуту, пока вкладка открыта. */
 function useCounts(on: boolean, path: string): Counts {
   const [c, setC] = useState<Counts>({ messages: 0, notifications: 0, handle: null });
@@ -92,7 +166,7 @@ function useCounts(on: boolean, path: string): Counts {
   return c;
 }
 
-function Search() {
+function Search({ open: shown, setOpen: setShown }: { open: boolean; setOpen: (v: boolean) => void }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState<AnimeCard[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -141,11 +215,14 @@ function Search() {
     setOpen(false);
     setQ('');
     input.current?.blur();
+    setShown(false);
     nav('/anime/' + a.url);
   };
+  // На телефоне поиск раскрывается поверх шапки
+  useEffect(() => { if (shown) input.current?.focus(); }, [shown]);
 
   return (
-    <div className="search" ref={box}>
+    <div className={'search' + (shown ? ' shown' : '')} ref={box}>
       <label>
         <I.search size={16} style={{ color: 'var(--muted-2)', flexShrink: 0 }} />
         <input
@@ -163,10 +240,11 @@ function Search() {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(items.length - 1, s + 1)); }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
             if (e.key === 'Enter') go(items[sel]);
-            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Escape') { setOpen(false); setShown(false); }
           }}
         />
         {!q ? <kbd>/</kbd> : null}
+        <button type="button" className="icon-btn sm ghost search-close" aria-label="Закрыть поиск" onClick={() => { setShown(false); setOpen(false); setQ(''); }}><I.x size={14} /></button>
       </label>
       {open && items ? (
         <div className="search-pop" role="listbox" aria-label="Результаты поиска">
@@ -197,30 +275,37 @@ function Search() {
   );
 }
 
-function UserMenu({ handle }: { handle: string | null }) {
+function UserMenu({ handle, avatar }: { handle: string | null; avatar: string | null }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const nav = useNavigate();
   useEffect(() => {
+    if (!open) return;
     const c = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('mousedown', c);
-    return () => window.removeEventListener('mousedown', c);
-  }, []);
+    window.addEventListener('keydown', k);
+    return () => { window.removeEventListener('mousedown', c); window.removeEventListener('keydown', k); };
+  }, [open]);
   if (!user) return null;
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button className="avatar" aria-label="Меню аккаунта" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {Array.from(user.name || user.login)[0]?.toUpperCase()}
+      <button className="avatar" aria-label="Меню аккаунта" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <HeaderAvatar avatar={avatar} name={user.name || user.login} />
       </button>
       {open ? (
-        <div className="menu" onClick={() => setOpen(false)}>
-          <div className="who">{user.name}{user.role === 'admin' ? ' · админ' : ''}</div>
-          <Link to={handle ? '/u/' + handle : '/profile'}>{handle ? 'Мой профиль' : 'Создать профиль'}</Link>
-          <Link to="/profile">Настройки профиля</Link>
-          <Link to="/settings">Настройки и Telegram</Link>
-          <Link to="/import">Импорт списка</Link>
-          <button onClick={async () => { await logout(); nav('/'); }}>Выйти</button>
+        <div className="menu" role="menu" onClick={() => setOpen(false)}>
+          <div className="who row" style={{ gap: 10 }}>
+            <HeaderAvatar avatar={avatar} name={user.name || user.login} size={34} />
+            <span className="col" style={{ gap: 1, minWidth: 0 }}><b className="ellipsis" style={{ color: 'var(--text)' }}>{user.name}</b><span className="faint" style={{ fontSize: 12 }}>{handle ? '@' + handle : user.role === 'admin' ? 'администратор' : 'без профиля'}</span></span>
+          </div>
+          <Link role="menuitem" to={handle ? '/u/' + handle : '/profile'}><I.user size={16} />{handle ? 'Мой профиль' : 'Создать профиль'}</Link>
+          <Link role="menuitem" to="/profile"><I.edit size={16} />Настройки профиля</Link>
+          <Link role="menuitem" to="/settings"><I.gear size={16} />Настройки и Telegram</Link>
+          <Link role="menuitem" to="/import"><I.upload size={16} />Импорт списка</Link>
+          <hr />
+          <button role="menuitem" className="danger" onClick={async () => { await logout(); nav('/'); }}><I.logout size={16} />Выйти</button>
         </div>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 // Чистые функции сообщества: проверка текста, правила личных сообщений, вид автора.
-import type { Author, DmPolicy } from '../../shared/community';
+import type { Author, DmPolicy, ListPrefs, ListsAudience } from '../../shared/community';
+import { isAudience, validListPrefs } from '../../shared/community';
 
 const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
@@ -48,20 +49,26 @@ export function safeAvatar(v: unknown): string | null {
   }
 }
 
-/** Дополнительные настройки профиля. undefined — поле не передано, null — ошибка. */
-export function parseProfileExtras(v: unknown): { bio?: string; avatar?: string | null; showLists?: boolean; dmPolicy?: DmPolicy } | null {
+/** Дополнительные настройки профиля. undefined — поле не передано, null — ошибка.
+ * Аватарка через эти настройки больше не задаётся: только загрузка своей картинки (/api/me/avatar). */
+export function parseProfileExtras(v: unknown): { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs } | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
-  const out: { bio?: string; avatar?: string | null; showLists?: boolean; dmPolicy?: DmPolicy } = {};
+  const out: { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs } = {};
   if (r.bio !== undefined) {
     if (r.bio === '') out.bio = '';
     else { const b = cleanBody(r.bio, 300); if (b === null) return null; out.bio = b; }
   }
-  if (r.avatar !== undefined) {
-    if (r.avatar === null || r.avatar === '') out.avatar = null;
-    else { const a = safeAvatar(r.avatar); if (!a) return null; out.avatar = a; }
-  }
   if (r.showLists !== undefined) { if (typeof r.showLists !== 'boolean') return null; out.showLists = r.showLists; }
   if (r.dmPolicy !== undefined) { if (!isPolicy(r.dmPolicy)) return null; out.dmPolicy = r.dmPolicy; }
+  if (r.listsAudience !== undefined) { if (!isAudience(r.listsAudience)) return null; out.listsAudience = r.listsAudience; }
+  else if (out.showLists !== undefined) out.listsAudience = out.showLists ? 'all' : 'none';
+  if (r.listPrefs !== undefined) { const p = validListPrefs(r.listPrefs); if (!p) return null; out.listPrefs = p; }
   return out;
+}
+
+/** Может ли посетитель видеть списки владельца. */
+export function listsVisible(audience: ListsAudience, viewer: { own: boolean; authed: boolean; mutual: boolean }) {
+  if (viewer.own) return true;
+  return audience === 'all' || (audience === 'auth' && viewer.authed) || (audience === 'mutual' && viewer.mutual);
 }

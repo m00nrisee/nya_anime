@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayRuns, evaluate, ACHIEVEMENTS } from '../../shared/achievements';
+import { dayRuns, evaluate, levelOf, ACHIEVEMENTS } from '../../shared/achievements';
 import { entryMetrics } from './achievements';
 
 describe('achievements', () => {
@@ -25,7 +25,22 @@ describe('achievements', () => {
       { status: 'completed', episode: 1, score: null, episodes_total: 1, kind: 'п/ф', year: 1995, genres: 'oops' },
       { status: 'watching', episode: 3, score: 7, episodes_total: 12, kind: 'ТВ', year: 2020, genres: '["Драма"]' },
     ]);
-    expect(m).toEqual({ finisher: 2, episodes: 224, longrun: 1, movies: 1, classic: 1, critic: 2, genres: 2 });
+    expect(m).toMatchObject({ finisher: 2, episodes: 224, longrun: 1, movies: 1, classic: 1, critic: 2, genres: 2, formats: 2, decades: 2, ongoing: 0, planner: 0 });
+    const n = entryMetrics([
+      { status: 'watching', episode: 3, score: null, episodes_total: 12, episodes_aired: 5, kind: 'ТВ', year: 2026, genres: null },
+      { status: 'completed', episode: 12, score: null, episodes_total: 12, kind: 'ONA', year: 2026, genres: null },
+      { status: 'planned', episode: 0, score: null, episodes_total: 24, kind: 'ТВ', year: 2027, genres: null },
+    ], 2026);
+    expect(n).toMatchObject({ ongoing: 1, planner: 1, shorts: 1, season: 1, formats: 1 });
+  });
+  it('turns tiers and watching into profile level', () => {
+    expect(levelOf([])).toEqual({ level: 1, title: 'Новичок', xp: 0, from: 0, to: 30 });
+    // Два золота (95 + 95) и 500 серий (20) = 210 опыта → уровень 4 (180..300)
+    const l = levelOf([{ tier: 3 }, { tier: 3 }, { tier: 0 }], 500, 0);
+    expect(l).toMatchObject({ level: 4, xp: 210, from: 180, to: 300, title: 'Зритель' });
+    const s = evaluate({ finisher: 10, episodes: 100 });
+    expect(s.tiers).toEqual([1, 1, 0, 0]);
+    expect(s.level.xp).toBe(10 + 35 + 4 + 20);
   });
 });
 

@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
+import { hhmm } from '../lib/format';
 import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
 import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
+import { DateField, Select } from '../components/ds';
 
 export default function History() {
   const [params, setParams] = useSearchParams();
@@ -41,11 +43,9 @@ function PeriodPicker({ preset, setPreset, custom, setCustom }: { preset: Period
       </div>
       {preset === 'custom' ? (
         <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (!error) setCustom({ ...draft, bucket: 'day' }); }}>
-          <label className="sr-only" htmlFor="pl-from">С</label>
-          <input id="pl-from" className="field pl-date" type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+          <DateField label="Начало периода" value={draft.from} max={draft.to || undefined} onChange={(v) => setDraft({ ...draft, from: v })} />
           <span className="muted">—</span>
-          <label className="sr-only" htmlFor="pl-to">По</label>
-          <input id="pl-to" className="field pl-date" type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+          <DateField label="Конец периода" value={draft.to} min={draft.from || undefined} onChange={(v) => setDraft({ ...draft, to: v })} />
           <button className="btn ghost sm" disabled={!!error}>Показать</button>
           {error ? <span className="err" style={{ fontSize: 14 }}>{error}</span> : null}
         </form>
@@ -126,14 +126,8 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
     <section className="col" style={{ gap: 14 }}>
       <div className="row pl-head">
         <h2 className="h2">Лента просмотров</h2>
-        <label className="row" style={{ gap: 8 }}>
-          <span className="muted">Тайтл</span>
-          <select className="field pl-select" value={animeId ?? ''} onChange={(e) => setAnime(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Все тайтлы</option>
-            {animeId && !titles.some((t) => t.animeId === animeId) ? <option value={animeId}>Выбранный тайтл</option> : null}
-            {titles.map((t) => <option key={t.animeId} value={t.animeId}>{t.title}</option>)}
-          </select>
-        </label>
+        <Select<number> label="Тайтл" search value={animeId ?? 0} onChange={(v) => setAnime(v || null)} style={{ width: 300, maxWidth: '100%' }}
+          options={[{ value: 0, label: 'Все тайтлы' }, ...(animeId && !titles.some((t) => t.animeId === animeId) ? [{ value: animeId, label: 'Выбранный тайтл' }] : []), ...titles.map((t) => ({ value: t.animeId, label: t.title }))]} />
       </div>
       {state === 'error' ? <ErrorBox text="Не удалось загрузить историю" retry={() => load(null, true)} /> : null}
       {state === 'loading' ? <Skeleton h={200} r={20} /> : null}
@@ -152,7 +146,7 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
                   <span className="muted" style={{ fontSize: 14 }}>{it.episode}-я серия{it.minutes ? ` · ${it.minutes} мин` : ''}</span>
                 </div>
                 {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}
-                <span className="muted" style={{ fontSize: 14 }}>{new Date((it.at + 18000) * 1000).toISOString().slice(11, 16)}</span>
+                <span className="muted" style={{ fontSize: 14 }}>{hhmm(it.at)}</span>
               </div>
             ))}
           </div>

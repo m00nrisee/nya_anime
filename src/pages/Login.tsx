@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { User } from '../../shared/types';
 import { Ambient } from '../components/ui';
 import { api } from '../lib/api';
+import { browserZone } from '../lib/zone';
 import { useAuth } from '../lib/auth';
 
 export default function Login({ mode }: { mode: 'login' | 'register' }) {
@@ -22,7 +23,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     setErr('');
     setBusy(true);
     try {
-      const r = await api.post<{ user: User }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password } : { login, password });
+      const r = await api.post<{ user: User }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone() } : { login, password });
       setUser(r.user);
       nav(next, { replace: true });
     } catch (e: any) {

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type SVGProps } from 'react';
 import type { Status } from '../../shared/types';
 import { STATUS_LABEL } from '../../shared/types';
@@ -39,6 +40,29 @@ export const I = {
   more: (p: IP) => <Svg {...p} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></Svg>,
   shuffle: (p: IP) => <Svg {...p}><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c1.6 0 2.7-1 3.6-2.4M14 9.4C15 8 16 7 17 7h3M18 4l3 3-3 3M18 14l3 3-3 3" /></Svg>,
   paste: (p: IP) => <Svg {...p}><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6" /></Svg>,
+  calendar: (p: IP) => <Svg {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></Svg>,
+  info: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" strokeWidth={2.4} /></Svg>,
+  alert: (p: IP) => <Svg {...p}><path d="M12 3.5l9.5 16.5h-19z" /><path d="M12 10v4.5M12 17.4v.1" strokeWidth={2.4} /></Svg>,
+  checkCircle: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M8 12.3l2.8 2.8L16.2 9.5" /></Svg>,
+  upload: (p: IP) => <Svg {...p}><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15" /></Svg>,
+  image: (p: IP) => <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="9.5" r="1.8" /><path d="M21 15.5l-5-5L5 20" /></Svg>,
+  globe: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z" /></Svg>,
+  lock: (p: IP) => <Svg {...p}><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></Svg>,
+  eye: (p: IP) => <Svg {...p}><path d="M2 12c1.5-3.5 5.5-7 10-7s8.5 3.5 10 7c-1.5 3.5-5.5 7-10 7S3.5 15.5 2 12z" /><circle cx="12" cy="12" r="3" /></Svg>,
+  user: (p: IP) => <Svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></Svg>,
+  users: (p: IP) => <Svg {...p}><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M15.5 5.2a3.4 3.4 0 0 1 0 6.6M18 14.2A6 6 0 0 1 21.5 20" /></Svg>,
+  gear: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Svg>,
+  logout: (p: IP) => <Svg {...p}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" /></Svg>,
+  menu: (p: IP) => <Svg {...p} strokeWidth={2.2}><path d="M4 7h16M4 12h16M4 17h16" /></Svg>,
+  home: (p: IP) => <Svg {...p}><path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z" /></Svg>,
+  compass: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></Svg>,
+  bookmark: (p: IP) => <Svg {...p}><path d="M6 4h12v17l-6-4-6 4z" /></Svg>,
+  sort: (p: IP) => <Svg {...p}><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" /></Svg>,
+  camera: (p: IP) => <Svg {...p}><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.5" /></Svg>,
+  smile: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.1M15 9.5v.1" strokeWidth={2.4} /></Svg>,
+  pin: (p: IP) => <Svg {...p}><path d="M12 21s-6.5-6.2-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.3" /></Svg>,
+  sparkle: (p: IP) => <Svg {...p}><path d="M12 3l1.8 5.4L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.6z" /><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" /></Svg>,
+  trophy: (p: IP) => <Svg {...p}><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M9.5 17h5" /></Svg>,
 };
 
 // ---------- Постер с откатом на полноразмерный jpg ----------
@@ -88,47 +112,96 @@ export function Skeleton({ h = 20, w = '100%', r }: { h?: number | string; w?: n
 }
 
 // ---------- Уведомления внизу экрана ----------
-type ToastT = { text: string; action?: { label: string; run: () => void } };
+type ToastKind = 'info' | 'success' | 'error';
+type ToastT = { text: string; kind?: ToastKind; action?: { label: string; run: () => void } };
 const ToastCtx = createContext<(t: ToastT | string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+/** Похоже на ошибку — показываем красным, даже если вызвали без kind. */
+const looksLikeError = (t: string) => /^(не удалось|ошибка|нужно войти|слишком|что-то сломалось|нет такого|некорректн|проверь)/i.test(t.trim());
+
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [t, setT] = useState<ToastT | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const show = useCallback((x: ToastT | string) => {
-    setT(typeof x === 'string' ? { text: x } : x);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setT(null), 5000);
+  const [list, setList] = useState<(ToastT & { id: number; out?: boolean })[]>([]);
+  const seq = useRef(0);
+  const timers = useRef(new Map<number, number>());
+  const drop = useCallback((id: number) => {
+    setList((l) => l.map((t) => (t.id === id ? { ...t, out: true } : t)));
+    window.setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 200);
+    window.clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
   }, []);
+  const arm = useCallback((id: number, ms: number) => {
+    window.clearTimeout(timers.current.get(id));
+    timers.current.set(id, window.setTimeout(() => drop(id), ms));
+  }, [drop]);
+  const show = useCallback((x: ToastT | string) => {
+    const t: ToastT = typeof x === 'string' ? { text: x } : x;
+    const kind = t.kind ?? (looksLikeError(t.text) ? 'error' : 'info');
+    const id = ++seq.current;
+    setList((l) => [...l.filter((o) => o.text !== t.text).slice(-2), { ...t, kind, id }]);
+    arm(id, t.action ? 7000 : kind === 'error' ? 6000 : 4000);
+  }, [arm]);
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      {t ? (
-        <div className="toast" role="status">
-          <span>{t.text}</span>
-          {t.action ? (
-            <button className="link" onClick={() => { t.action!.run(); setT(null); }}>
-              {t.action.label}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="toasts" aria-live="polite" aria-relevant="additions">
+        {list.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}${t.out ? ' out' : ''}`} role={t.kind === 'error' ? 'alert' : 'status'}
+            onPointerEnter={() => window.clearTimeout(timers.current.get(t.id))} onPointerLeave={() => arm(t.id, 2500)}>
+            <span className="toast-ico" aria-hidden="true">{t.kind === 'error' ? <I.alert size={17} /> : t.kind === 'success' ? <I.checkCircle size={17} /> : <I.info size={17} />}</span>
+            <span className="toast-text">{t.text}</span>
+            {t.action ? <button className="toast-act" onClick={() => { t.action!.run(); drop(t.id); }}>{t.action.label}</button> : null}
+            <button className="toast-x" aria-label="Закрыть уведомление" onClick={() => drop(t.id)}><I.x size={13} /></button>
+          </div>
+        ))}
+      </div>
     </ToastCtx.Provider>
   );
 }
 
-export function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
+/** Модальное окно: фокус внутри окна, Esc и клик по фону закрывают, прокрутка страницы на это время заблокирована.
+ *  На телефоне окно выезжает снизу. */
+export function Modal({ children, onClose, label, title, size = 'md' }: { children: ReactNode; onClose: () => void; label: string; title?: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const before = document.activeElement as HTMLElement | null;
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      if (e.key !== 'Tab' || !box.current) return;
+      // Ловушка фокуса: Tab не уходит за пределы окна
+      const f = [...box.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]):not([hidden]), textarea:not([disabled]), select, [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  return (
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if (!box.current?.contains(document.activeElement)) {
+      // Сначала явный autofocus, потом поле ввода, потом главная кнопка — но не крестик закрытия
+      const auto = ['[autofocus]', 'input:not([type=hidden]):not([hidden])', 'textarea', 'button.primary', '.modal-actions button', '[role=application]']
+        .map((q) => box.current?.querySelector<HTMLElement>(q)).find(Boolean);
+      (auto ?? box.current)?.focus();
+    }
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = overflow; before?.focus?.(); };
+  }, []);
+  // Портал в body: окно не зависит от стилей и прокрутки родителей
+  return createPortal(
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={box} className={'modal ' + size} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
+        {title !== undefined ? (
+          <div className="modal-head">
+            <h2 className="h3">{title}</h2>
+            <button type="button" className="icon-btn sm" aria-label="Закрыть" onClick={onClose}><I.x size={15} /></button>
+          </div>
+        ) : null}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

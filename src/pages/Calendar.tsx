@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Entry, Report, ScheduleItem, Status } from '../../shared/types';
 import { Ambient, ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
+import { zoneOffset } from '../lib/zone';
 import { PageHead, PCard } from '../components/layout';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
@@ -40,7 +41,7 @@ export default function Calendar() {
 
   const list = pool.filter((x) => dayIndex(x.next) === today + day);
   const upcoming = items.filter((x) => isMine(x) && x.next > nowSec).slice(0, 2);
-  const dayDate = tash((today + day) * 86400 - 5 * 3600 + 3600);
+  const dayDate = tash((today + day) * 86400 - zoneOffset() + 3600);
 
   const track = async (x: Item) => {
     if (!user) return toast({ text: 'Войди, чтобы отслеживать', action: { label: 'Войти', run: () => (location.href = '/login?next=/calendar') } });
@@ -81,10 +82,10 @@ export default function Calendar() {
         />
         <div className="col" style={{ gap: 40 }}>
           <section className="col" style={{ gap: 18, minWidth: 0 }}>
-            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
+            <div role="tablist" aria-label="Дни недели" className="cal-days" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
               {days.map(({ i, d, n, my }) => {
                 const on = i === day;
-                const dt = tash(d * 86400 - 5 * 3600 + 3600);
+                const dt = tash(d * 86400 - zoneOffset() + 3600);
                 return (
                   <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 64, border: 0, borderRadius: 12, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 2, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
                     <span style={{ fontSize: 12, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === -1 ? 'Вчера' : i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>

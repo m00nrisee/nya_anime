@@ -1,6 +1,6 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { Achievement, AchievementId, AchievementSummary, Tier } from '../../shared/achievements';
-import { GROUP_LABEL, TIER_NAME } from '../../shared/achievements';
+import { ACHIEVEMENTS, GROUP_LABEL, TIER_NAME } from '../../shared/achievements';
 
 /** Рисунок внутри значка (сетка 24×24). */
 const GLYPH: Record<AchievementId, React.ReactNode> = {
@@ -19,6 +19,16 @@ const GLYPH: Record<AchievementId, React.ReactNode> = {
   liked: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   followers: <><circle cx="9" cy="9" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="16.5" cy="8" r="2.5" /><path d="M15 13.2A4.6 4.6 0 0 1 21 17.5" /></>,
   curator: <path d="M6 4h12v16l-6-4-6 4z" />,
+  shorts: <><circle cx="12" cy="13.5" r="7" /><path d="M12 13.5V10M10 3h4M18.5 6.5l1.2-1.2" /></>,
+  ongoing: <><circle cx="12" cy="12" r="2.4" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" /></>,
+  planner: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 14.5l2 2 4-4" /></>,
+  formats: <path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8zM3.5 12.5l8.5 4.5 8.5-4.5M3.5 16.5l8.5 4.5 8.5-4.5" />,
+  decades: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2M4 12h1.5M18.5 12H20M12 3.5V5" /></>,
+  season: <path d="M12 3l2 5.6 6 .4-4.6 3.8 1.5 5.8L12 15.4 7.1 18.6l1.5-5.8L4 9l6-.4z M12 3v0" />,
+  early: <><path d="M4 18h16M7 18a5 5 0 0 1 10 0" /><path d="M12 5v3M5.6 9.6l1.8 1.4M18.4 9.6l-1.8 1.4M3 14h2M19 14h2" /></>,
+  weekend: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /><path d="M13.5 13.5h3v3h-3z" /></>,
+  loyal: <path d="M7 12c0-2.2 1.6-4 3.6-4 3.2 0 4.6 8 7.8 8 2 0 3.6-1.8 3.6-4s-1.6-4-3.6-4c-3.2 0-4.6 8-7.8 8C8.6 16 7 14.2 7 12zM2 12c0 2.2 1.6 4 3.6 4" />,
+  mentor: <><path d="M3.5 5h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 3v-3H3.5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M18 9h2.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H20v3l-3-3h-5" /></>,
 };
 
 const TIER_COLORS: Record<Tier, [string, string, string]> = {
@@ -51,32 +61,79 @@ export function Badge({ a, size = 64 }: { a: Pick<Achievement, 'id' | 'tier' | '
   );
 }
 
-/** Полная сетка достижений по группам, с прогрессом до следующей ступени. */
+type Filter = 'all' | 'open' | 'progress' | 'locked';
+const FILTERS: [Filter, string][] = [['all', 'Все'], ['open', 'Открытые'], ['progress', 'Ближе всего'], ['locked', 'Закрытые']];
+const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#ff7d92'];
+
+/** Карточка уровня: кольцо прогресса, звание, опыт и счётчики ступеней. */
+export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boolean }) {
+  const { level, title, xp, from, to } = s.level;
+  const pct = Math.max(0, Math.min(1, (xp - from) / Math.max(1, to - from)));
+  const R = 34, C = 2 * Math.PI * R;
+  return (
+    <div className={'lvl-card' + (compact ? ' compact' : '')}>
+      <div className="lvl-ring" aria-label={`Уровень ${level}`}>
+        <svg viewBox="0 0 80 80" aria-hidden="true">
+          <defs><linearGradient id="lvlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff8a98" /><stop offset="1" stopColor="#9c73ff" /></linearGradient></defs>
+          <circle cx="40" cy="40" r={R} className="lvl-track" />
+          <circle cx="40" cy="40" r={R} className="lvl-bar" stroke="url(#lvlg)" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+        </svg>
+        <span><small>ур.</small>{level}</span>
+      </div>
+      <div className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+        <span className="lvl-title">{title}</span>
+        <span className="lvl-xp">{xp.toLocaleString('ru-RU')} / {to.toLocaleString('ru-RU')} опыта · до уровня {level + 1} — {(to - xp).toLocaleString('ru-RU')}</span>
+        {!compact ? (
+          <div className="lvl-tiers">
+            {([1, 2, 3, 4] as Tier[]).map((t) => <span key={t} title={TIER_NAME[t]}><i style={{ background: TIER_DOT[t] }} />{s.tiers[t - 1]}<em>{TIER_NAME[t].toLowerCase()}</em></span>)}
+            <span className="faint">{s.unlocked} из {s.items.length} открыто</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Полная сетка достижений по группам, с фильтром, прогрессом и шкалой ступеней. */
 export function AchievementGrid({ s }: { s: AchievementSummary }) {
-  const groups = (Object.keys(GROUP_LABEL) as (keyof typeof GROUP_LABEL)[]).map((g) => [g, s.items.filter((i) => i.group === g)] as const);
+  const [f, setF] = useState<Filter>('all');
+  const ratio = (a: Achievement) => (a.next ? (a.value - a.prev) / (a.next - a.prev) : 1);
+  const pass = (a: Achievement) => f === 'all' || (f === 'open' && a.tier > 0) || (f === 'locked' && a.tier === 0) || (f === 'progress' && a.next !== null && a.value > a.prev);
+  const groups = (Object.keys(GROUP_LABEL) as (keyof typeof GROUP_LABEL)[])
+    .map((g) => [g, s.items.filter((i) => i.group === g && pass(i)).sort((a, b) => (f === 'progress' ? ratio(b) - ratio(a) : 0))] as const)
+    .filter(([, items]) => items.length);
   return (
     <div className="col" style={{ gap: 22 }}>
+      <LevelCard s={s} />
+      <div className="seg" role="radiogroup" aria-label="Какие достижения показать" style={{ alignSelf: 'flex-start' }}>
+        {FILTERS.map(([k, l]) => <button key={k} role="radio" aria-checked={f === k} onClick={() => setF(k)}>{l}</button>)}
+      </div>
+      {!groups.length ? <div className="empty">Здесь пока пусто</div> : null}
       {groups.map(([g, items]) => (
         <section key={g} className="col" style={{ gap: 10 }}>
-          <h3 className="ach-group">{GROUP_LABEL[g]}</h3>
+          <h3 className="ach-group">{GROUP_LABEL[g]} <span>{items.filter((i) => i.tier > 0).length}/{items.length}</span></h3>
           <div className="ach-grid">
             {items.map((a) => {
-              const pct = a.next ? Math.min(100, Math.round(((a.value - a.prev) / (a.next - a.prev)) * 100)) : 100;
+              const pct = a.next ? Math.min(100, Math.round(ratio(a) * 100)) : 100;
+              const steps = ACHIEVEMENTS.find((d) => d.id === a.id)?.steps ?? [];
               return (
                 <div key={a.id} className={'ach-card t' + a.tier}>
-                  <Badge a={a} size={58} />
-                  <div className="col" style={{ gap: 4, minWidth: 0 }}>
-                    <div className="row" style={{ gap: 8 }}>
+                  <Badge a={a} size={60} />
+                  <div className="col" style={{ gap: 5, minWidth: 0, flex: 1 }}>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                       <b style={{ fontSize: 15 }}>{a.title}</b>
                       <span className={'ach-tier t' + a.tier}>{TIER_NAME[a.tier]}</span>
                     </div>
-                    <span className="muted" style={{ fontSize: 13 }}>{a.next ? a.goal : 'Максимальная ступень'}</span>
+                    <span className="muted" style={{ fontSize: 13, lineHeight: 1.4 }}>{a.next ? a.goal : 'Взята высшая ступень'}</span>
                     {a.next ? (
                       <div className="row" style={{ gap: 8 }}>
                         <span className="ach-bar"><i style={{ width: pct + '%' }} /></span>
                         <span className="faint" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{a.value.toLocaleString('ru-RU')} / {a.next.toLocaleString('ru-RU')}</span>
                       </div>
                     ) : null}
+                    <div className="ach-steps" aria-label="Ступени">
+                      {steps.map((n, i) => <span key={i} className={a.tier > i ? 'on' : ''} title={`${TIER_NAME[(i + 1) as Tier]}: ${n.toLocaleString('ru-RU')}`}><i style={{ background: a.tier > i ? TIER_DOT[i + 1] : undefined }} />{n.toLocaleString('ru-RU')}</span>)}
+                    </div>
                   </div>
                 </div>
               );

@@ -57,6 +57,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const previous = adjacentEpisode(count, selected, -1, marks, skipFillers);
   const currentKind = selected === null ? undefined : markerByEpisode.get(selected);
   const currentArc = selected === null ? undefined : markings?.arcs.find(a => selected >= a.from && selected <= a.to);
+  const [mode,setMode]=useState<'official'|'file'>('official');
   const [file, setFile] = useState<File | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState(false);
@@ -139,7 +140,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     if (step.episode === null) return;
     if (selected!==null && step.episode>selected && skipFillers && step.skipped)creditRange(selected+1,step.episode-1);
     choose(step.episode);
-    if (step.skipped || automatic) setNavigationNotice(`${automatic ? 'Автопереход: с' : 'С'}ерия ${step.episode}${step.skipped ? ` · пропущено ${step.skipped} по гайду` : ''}. Выбери тестовый файл для этой серии.`);
+    if (step.skipped || automatic) setNavigationNotice(`${automatic ? 'Автопереход: с' : 'С'}ерия ${step.episode}${step.skipped ? ` · пропущено ${step.skipped} по гайду` : ''}. ${mode==='file'?'Выбери тестовый файл для этой серии.':'Нажми Play в плеере.'}`);
   }
   function skipEpisode() {
     if(selected===null||!currentKind)return;
@@ -166,9 +167,11 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
           <button className="btn ghost sm watch-theater-toggle" aria-pressed={theater} onClick={() => changePrefs({theater:!theater})}>{theater ? 'Обычный режим' : 'Широкий экран'}</button>
           <span className="watch-preview-label">Локальный тест</span>
         </div>
-        {selected!==null&&!file?<KodikPreview key={anime.id+":"+selected} animeId={anime.id} episode={selected}/>:null}
         <div className={`watch-preview-grid${theater ? ' theater' : '' }`}>
           <section className="card watch-preview-main">
+            <div className="row" style={{gap:8,flexWrap:'wrap'}}><button className={`btn ${mode==='official'?'primary':'ghost'}`} onClick={()=>{closeFile();setMode('official');}} aria-pressed={mode==='official'}>Онлайн-плеер (тест)</button><button className={`btn ${mode==='file'?'primary':'ghost'}`} onClick={()=>setMode('file')} aria-pressed={mode==='file'}>Свой видеофайл</button></div>
+            {mode==='official'&&selected!==null?<KodikPreview key={anime.id} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} onComplete={(cp,advance)=>{recordCompletion(cp);if(advance)go(next,true);}}/>:null}
+            {mode==='file'?<>
             <div className="watch-preview-screen">
               {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onDurationChange={e => { if (key && key === activeFile.current && validVideoDuration(e.currentTarget.duration)) setVideoDuration(e.currentTarget.duration); }} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onVolumeChange={e => { if (key && key === activeFile.current) changePrefs({volume:e.currentTarget.volume,muted:e.currentTarget.muted}); }} onRateChange={e => { if (key && key === activeFile.current) changePrefs({rate:e.currentTarget.playbackRate}); }} onError={() => setMediaError(true)} /> :
                 <div className="watch-preview-empty">
@@ -194,6 +197,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <progress max={100} value={Math.min(100, creditedPlayback(checkpoint) / checkpoint.duration * 100)} aria-label="Учтённый прогресс, включая явно пропущенные OP и ED" />
               <div className="watch-preview-note">Засчитано {Math.min(100, Math.floor(creditedPlayback(checkpoint) / checkpoint.duration * 100))}% · реально воспроизведено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}%. OP/ED включены в итог. Обычная перемотка не засчитывается. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
             </div> : null}
+            </>:null}
             <div className="watch-preview-toolbar">
               <button className="btn ghost" disabled={previous.episode === null} aria-label={previous.episode === null ? 'Предыдущая серия недоступна' : `Предыдущая серия ${previous.episode}`} onClick={() => go(previous)}>← {previous.episode === null ? 'Предыдущая' : `${previous.episode} серия`}</button>
               <div className="col" style={{ gap: 4, textAlign: 'center' }}>

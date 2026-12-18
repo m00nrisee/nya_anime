@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {newKodikSession,reduceKodikSession,type KodikSession} from '../kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,type KodikSession} from '../kodikSession';
 import type {KodikEvent} from '../kodikMessages';
 const selection={episode:1,season:1,trackId:'7',singleEpisode:false};
 const identity:KodikEvent={type:'episode',episode:1,season:1,trackId:'7',label:'Studio'};
@@ -15,4 +15,41 @@ describe('iframe session observations',()=>{
  it('clears previous montage when duration materially changes',()=>expect(run([[time(1),1000],[time(2),2000],[{type:'duration',seconds:110},2100]],started()).checkpoint).toBeNull());
  it('does not mark completion on end after seek',()=>expect(run([[time(1),1000],[{type:'seek',seconds:100},1500],[{type:'ended'},1600]],started()).ended).toBe(false));
  it('accepts end only after observed coverage; no extra seconds credited',()=>{const events:Array<[KodikEvent,number]>=Array.from({length:101},(_,i)=>[time(i),i*1000]);events.push([{type:'ended'},101000]);const s=run(events,started());expect(s.ended).toBe(true);expect(s.checkpoint?.covered).toBe(100);});
+});
+
+describe('explicit skip and exact-source resume',()=>{
+ const op={kind:'op' as const,start:0,end:20};
+ const initial=()=>run([[time(1),1000],[time(2),2000]],started());
+ it('does not credit a click until actual seek and subsequent tick confirm',()=>{
+  const s=requestKodikSkip(initial(),op,2100);expect(s.pendingSkip).not.toBeNull();
+  expect(s.checkpoint?.approvedSkips).toBeUndefined();
+  const ack=run([[{type:'seek',seconds:20},2300]],s);expect(ack.checkpoint?.approvedSkips).toBeUndefined();
+  const done=run([[time(20),3000]],ack);expect(done.checkpoint?.approvedSkips).toEqual([[2,20]]);expect(done.checkpoint?.covered).toBe(1);
+ });
+ it('rejects stale clicks, skipped seek event, failed seek, and late acknowledgement',()=>{
+  const start=initial();
+  expect(requestKodikSkip(start,op,5000)).toBe(start);
+  const s=requestKodikSkip(start,op,2100);
+  expect(run([[time(20),3000]],s).checkpoint?.approvedSkips).toBeUndefined();
+  expect(run([[{type:'seek',seconds:80},2300],[time(80),3000]],s).checkpoint?.approvedSkips).toBeUndefined();
+  expect(run([[{type:'seek',seconds:20},8500],[time(20),9000]],s).checkpoint?.approvedSkips).toBeUndefined();
+ });
+ it('does not restore completed or different-duration coverage',()=>{
+  const old=initial().checkpoint!;
+  expect(restoreKodikCoverage(started(),old).checkpoint?.covered).toBe(1);
+  expect(restoreKodikCoverage(started(),{...old,duration:200}).checkpoint).toBeNull();
+  expect(restoreKodikCoverage(started(),{...old,complete:true}).checkpoint).toBeNull();
+ });
+ it('unlocks timed-out commands without credit',()=>{
+  const s=requestKodikSkip(initial(),op,2100);
+  expect(expireKodikSkip(s,7000)).toBe(s);
+  const expired=expireKodikSkip(s,7200);
+  expect(expired.pendingSkip).toBeNull();
+  expect(expired.checkpoint?.approvedSkips).toBeUndefined();
+  expect(run([[time(20),8000]],expired).checkpoint?.covered).toBe(1);
+ });
+ it('identity mismatch cancels pending skip',()=>{
+  const s=requestKodikSkip(initial(),op,2100);
+  expect(run([[{...identity,trackId:'8'} as KodikEvent,2200],[{type:'seek',seconds:20},2300],[time(20),3000]],s).checkpoint).toBeNull();
+ });
 });

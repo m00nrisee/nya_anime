@@ -694,3 +694,13 @@
 
 ### 2026-12-18 — ChatGPT — PLAYER-017 (LIVE PLAYBACK PASS / TRACKING SMOKE PENDING)
 - Owner screenshots confirm direct local Worker catalog loaded actual translation list (2x2, AniDUB, subtitles for episode 220) after redirect:manual fix, then official iframe played selected 2x2 episode, with time 2:48 / 22:39 reflected correctly in Nya UI and own Pause control. Worker logs show catalog 200 (803ms), source 200 (645ms), skip-times 200 (9ms). No Node bridge needed. No raw source URLs or secrets recorded. Coverage label 0% at screenshot; need sustained playback, seek/pause/resume checks before confirming coverage, and separate OP/ED/next-episode tests when available. No D1 writes/public activation; local test only. Claude owns all other frontend/backend.
+
+
+### 2026-12-18 — OWNER — CONTINUOUS EXECUTION (PERMANENT)
+- Не завершать рабочий сеанс после каждой промежуточной задачи, коммита или успешного CI, если остаются согласованные независимые задачи и участие владельца не требуется. Сразу переходить к следующему пункту. Статусы и краткие новости — без запроса подтверждения. Проверки, которые может выполнить помощник, выполнять самостоятельно. Ручные проверки на Mac собрать одним пакетом при реальном блокере или в конце согласованного объёма.
+- Остановка допустима только при необходимом действии владельца, отсутствии законных прав/доступа, риске потери данных, конфликте работ, исчерпании технических возможностей сеанса либо завершении согласованного объёма. Не обещать фоновое выполнение после окончания сеанса. Записывать точный следующий шаг для возобновления.
+- ChatGPT: только Kodik frontend/backend. Claude: прочий frontend/backend. Основную ветку не объединять без разрешения; production не менять без согласования.
+
+### 2026-12-18 — ChatGPT — PLAYER-018 (CI_PASS / LOCAL VALIDATION PENDING)
+- Owner reported live credited coverage now increments. Integration PR #7 d0f35fe4abc0b99959c217e24c0446ba5e27b5ef; backup/pre-kodik-progress-2026-12-18. Local admin opt-in KODIK_PROGRESS_PREVIEW=1, migration 0010, exact episode claims and atomic D1 history, no cumulative fake watched episodes; manual existing history preserved, out-of-order credits do not jump tracker. Known filler duration credited and separately flagged, rewatch replaces Kodik skip only. CI https://github.com/mmuhammadovv/nya_anime/actions/runs/50322514140 292/292, typecheck/build/release guard PASS. Live account writes yet untested. No production changes.
+- Next PLAYER-019 (IN_PROGRESS): exact-source persisted resume and track preference, isolated local account opt-in; no change to extension progress table. Continue without intermediate owner tests.

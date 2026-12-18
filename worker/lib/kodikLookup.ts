@@ -5,7 +5,7 @@ const MAX_BYTES=4*1024*1024;
 const unavailable=():PlaybackCatalog=>({state:'unavailable',reason:'provider_unavailable'});
 async function boundedJson(response:Response):Promise<unknown>{
  if(!response.body||Number(response.headers.get('content-length'))>MAX_BYTES)throw new Error('response size');
- const reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});
+ const reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});
  let bytes=0,text='';
  try{
   for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>MAX_BYTES)throw new Error('response size');text+=decoder.decode(value,{stream:true});}

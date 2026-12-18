@@ -28,6 +28,15 @@ describe('worker API smoke', () => {
     const res=await worker.fetch(new Request('https://example.test/api/playback/preview-source/111?episode=1&track=7'),{KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1'} as Env,exec);
     expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
   });
+  it('gates all player account routes before accessing data',async()=>{
+    const flags={KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1',LOCAL_BOOTSTRAP:'1',KODIK_PROGRESS_PREVIEW:'1'} as Env;
+    for(const [path,method] of [['preview-progress','POST'],['preview-resume','PUT'],['preview-resume','GET']]){
+      const suffix='/api/playback/'+path+'/111';
+      expect((await worker.fetch(new Request('https://example.test'+suffix,{method}),flags,exec)).status).toBe(403);
+      expect((await worker.fetch(new Request('http://localhost'+suffix,{method}),flags,exec)).status).toBe(401);
+      expect((await worker.fetch(new Request('http://localhost'+suffix,{method}),{...flags,KODIK_PROGRESS_PREVIEW:'0'},exec)).status).toBe(403);
+    }
+  });
   it('requires authentication for local catalog preview',async()=>{
     const res=await worker.fetch(new Request('http://localhost/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1'} as Env,exec);
     expect(res.status).toBe(401);

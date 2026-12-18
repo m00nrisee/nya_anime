@@ -21,6 +21,7 @@ import { getGuide, saveArcs } from './lib/guide';
 import { lookupAniSkip } from './lib/aniskip';
 import { validVideoDuration } from '../shared/skipTimes';
 import { readWatchMarkers } from '../shared/watchNavigation';
+import { parseKodikResume } from '../shared/kodikResume';
 import { planKodikProgress } from './lib/kodikProgressPlan';
 import { readKodikHistory,writeKodikCredit } from './lib/kodikProgressStore';
 import { playbackStatus } from './lib/playback';
@@ -312,6 +313,52 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
  const result=plan.rows.length?await writeKodikCredit(env,u.id,a,aired,plan.rows[0]):{changed:false};
  const actual=await readKodikHistory(env,u.id,a.id);
  return json({state:'saved',changed:result.changed,contiguous:actual.contiguous});
+});
+
+
+async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
+ if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))
+  throw new HttpError(403,'Сохранение позиции отключено');
+ const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
+ const a=await getAnime(id).catch(()=>null);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
+ const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
+ const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
+ const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
+ if(!kind||!posInt(aired)||aired>100000||!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw bad('Источник недоступен');
+ return {u,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
+}
+async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
+ if(!posInt(ep)||ep>c.ctx.aired||typeof track!=='string'||!/^\d{1,10}$/.test(track))throw bad('Некорректный выбор');
+ const source=await lookupKodikSource(c.ctx,c.token,ep,track,c.origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
+ if(source.state!=='available')throw new HttpError(409,'Источник не подтверждён');
+ return {ep,track,season:source.season,hash:await sha256(source.url)};
+}
+router.get('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
+ const c=await kodikResumeContext(req,env,url,id);
+ const track=url.searchParams.get('track');
+ if(!track){
+  const row=await env.DB.prepare('SELECT track_id,episode FROM kodik_resume WHERE user_id=? AND anime_id=? ORDER BY updated_at DESC LIMIT 1').bind(c.u.id,c.ctx.animeId).first<{track_id:string;episode:number}>();
+  return json({preferredTrack:row?.track_id??null,episode:row?.episode??null});
+ }
+ const s=await resolveResumeSource(env,c,Number(url.searchParams.get('episode')),track);
+ const row=await env.DB.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash).first<{checkpoint:string}>();
+ let checkpoint=null;try{if(row)checkpoint=parseKodikResume(JSON.parse(row.checkpoint));}catch{/* invalid old record */}
+ return json({checkpoint,sourceHash:s.hash});
+});
+router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
+ const c=await kodikResumeContext(req,env,url,id);
+ const b=await body<Record<string,unknown>>(req,32768);
+ const checkpoint=parseKodikResume(b.checkpoint);
+ if(!checkpoint)throw bad('Некорректная позиция');
+ const s=await resolveResumeSource(env,c,b.episode,b.trackId);
+ // Reject stale browser writes to a replaced montage by matching the exact
+ // source digest supplied with the currently open, authorized iframe.
+ if(b.season!==s.season||b.sourceHash!==s.hash)throw new HttpError(409,'Источник изменился');
+ await env.DB.prepare(`INSERT INTO kodik_resume(user_id,anime_id,episode,track_id,season,source_hash,checkpoint,updated_at)
+ VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,anime_id,episode,track_id,season) DO UPDATE SET source_hash=excluded.source_hash,checkpoint=excluded.checkpoint,updated_at=excluded.updated_at`).bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash,JSON.stringify(checkpoint),Date.now()).run();
+ return json({ok:true});
 });
 
 router.get('/api/genres', () => json({ genres: GENRES }));

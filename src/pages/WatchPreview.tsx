@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { AnimeFull, Entry } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import type { PlaybackStatus } from '../../shared/playback';
+import { loadPlayerPreferences, normalizePlayerPreferences, savePlayerPreferences, type PlayerPreferences } from '../../shared/playerPreferences';
 import { activeSkipSegment, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { playbackResumePoint, updatePlaybackCheckpoint, creditExplicitSkip, creditedPlayback, type PlaybackCheckpoint, type PlaybackSample, type PlayedRange } from '../../shared/playbackProgress';
@@ -34,8 +35,12 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const markings = markersRequest.data?.animeId === anime.id ? markersRequest.data : null;
   const marks = (markings?.markers ?? []).filter(m => m.ep <= count);
   const markerByEpisode = new Map(marks.map(m => [m.ep,m.kind]));
-  const [skipFillers, setSkipFillers] = useState(false);
-  const [autoAdvance, setAutoAdvance] = useState(false);
+  const [prefs,setPrefs] = useState(() => loadPlayerPreferences(browserStorage()));
+  const {skipFillers,autoAdvance,theater} = prefs;
+  function changePrefs(patch:Partial<PlayerPreferences>) {
+    setPrefs(old => normalizePlayerPreferences({...old,...patch}));
+  }
+  useEffect(() => { savePlayerPreferences(browserStorage(),prefs); },[prefs]);
   const [navigationNotice, setNavigationNotice] = useState('');
   const next = adjacentEpisode(count, selected, 1, marks, skipFillers);
   const previous = adjacentEpisode(count, selected, -1, marks, skipFillers);
@@ -96,6 +101,8 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   function restore(video: HTMLVideoElement) {
     if (!key || key !== activeFile.current) return;
     if (validVideoDuration(video.duration)) setVideoDuration(video.duration);
+    // Некоторые мобильные браузеры ограничивают программное управление громкостью.
+    try { video.volume = prefs.volume; video.muted = prefs.muted; video.playbackRate = prefs.rate; } catch { /* native defaults */ }
     const position = playbackResumePoint(saved.current.get(key) ?? null, video.duration);
     if (position > 0) video.currentTime = position;
     capture(video);
@@ -138,12 +145,13 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
             <h1 className="h2">{anime.title}</h1>
             <span className="muted">{[anime.kind, anime.year, selected ? `Серия ${selected}` : null].filter(Boolean).join(' · ')}</span>
           </div>
+          <button className="btn ghost sm watch-theater-toggle" aria-pressed={theater} onClick={() => changePrefs({theater:!theater})}>{theater ? 'Обычный режим' : 'Широкий экран'}</button>
           <span className="watch-preview-label">Локальный тест</span>
         </div>
-        <div className="watch-preview-grid">
+        <div className={`watch-preview-grid${theater ? ' theater' : '' }`}>
           <section className="card watch-preview-main">
             <div className="watch-preview-screen">
-              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onDurationChange={e => { if (key && key === activeFile.current && validVideoDuration(e.currentTarget.duration)) setVideoDuration(e.currentTarget.duration); }} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onError={() => setMediaError(true)} /> :
+              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onDurationChange={e => { if (key && key === activeFile.current && validVideoDuration(e.currentTarget.duration)) setVideoDuration(e.currentTarget.duration); }} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onVolumeChange={e => { if (key && key === activeFile.current) changePrefs({volume:e.currentTarget.volume,muted:e.currentTarget.muted}); }} onRateChange={e => { if (key && key === activeFile.current) changePrefs({rate:e.currentTarget.playbackRate}); }} onError={() => setMediaError(true)} /> :
                 <div className="watch-preview-empty">
                   <div className="watch-preview-play"><I.play /></div>
                   <h2 className="h3">Видеоплеер</h2>
@@ -176,8 +184,8 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <button className="btn ghost" disabled={next.episode === null} aria-label={next.episode === null ? 'Следующая серия недоступна' : `Следующая серия ${next.episode}`} onClick={() => go(next)}>{next.episode === null ? 'Следующая' : `${next.episode} серия`} →</button>
             </div>
             <div className="watch-preview-options">
-              <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => setSkipFillers(e.target.checked)} />Пропускать известные филлеры и пересказы</label>
-              <label><input type="checkbox" checked={autoAdvance} onChange={e => setAutoAdvance(e.target.checked)} />Автопереход после завершения</label>
+              <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => changePrefs({skipFillers:e.target.checked})} />Пропускать известные филлеры и пересказы</label>
+              <label><input type="checkbox" checked={autoAdvance} onChange={e => changePrefs({autoAdvance:e.target.checked})} />Автопереход после завершения</label>
             </div>
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. Их можно выбрать вручную.</p> : null}
@@ -223,4 +231,8 @@ function mediaSample(video: HTMLVideoElement, ended = false): PlaybackSample {
   const played: PlayedRange[] = [];
   for (let i=0;i<video.played.length;i++) played.push([video.played.start(i),video.played.end(i)]);
   return {position:video.currentTime,duration:video.duration,played,ended};
+}
+
+function browserStorage():Storage|undefined {
+  try { return window.localStorage; } catch { return undefined; }
 }

@@ -44,3 +44,11 @@ export function resolvePlaybackSelection(catalog: AvailableCatalog, episode: num
   const track = trackId === undefined ? ep.tracks[0] : ep.tracks.find(item => item.id === trackId);
   return track ? { episode, trackId: track.id } : null;
 }
+
+/** Предпочтение относится к ID тайтла и стабильному ID озвучки.
+ * Не выбираем другую озвучку за пользователя, если сохранённая недоступна.
+ */
+export interface TrackPreference { animeId: number; trackId: string }
+export function restoreTrackPreference(catalog: AvailableCatalog, episode: number, preference?: TrackPreference): PlaybackSelection | null {
+  return resolvePlaybackSelection(catalog,episode,preference?.animeId === catalog.animeId ? preference.trackId : undefined);
+}

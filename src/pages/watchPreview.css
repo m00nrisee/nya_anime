@@ -41,3 +41,8 @@
 
 .watch-skip-segment { position: absolute; right: 18px; bottom: 54px; z-index: 2; height: 40px; font-size: 14px; box-shadow: 0 4px 18px #0008; }
 @media (max-width: 520px) { .watch-skip-segment { right: 10px; bottom: 42px; height: 36px; font-size: 12px; padding: 0 12px; } }
+
+.watch-preview-grid.theater { grid-template-columns: minmax(0, 1fr); }
+.watch-preview-grid.theater .watch-preview-episodes { max-width: none; }
+.watch-theater-toggle[aria-pressed="true"] { background: var(--accent-bg); }
+@media (max-width: 520px) { .watch-theater-toggle { order: 1; } }

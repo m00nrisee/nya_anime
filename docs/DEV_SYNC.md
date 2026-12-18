@@ -713,3 +713,11 @@
 - Consolidated owner validation once CI passes: stop local Vite/Worker, fetch integration/kodik-platform-check, switch detached to latest verified commit, npm ci if needed, npm run db:migrate:local, npm run build; set KODIK_PROGRESS_PREVIEW=1 in local .dev.vars (existing secrets stay private); restart npm run dev:api and npm run dev in separate terminals. In local preview enable progress saving before opening player. Test authorized unwatched episode or an isolated test account/data (do not delete production or original data); verify position survives reopen, correct selected audio, 90% + end records once, seek alone not credited, known filler and OP/ED behavior, gap handling, mobile. Real provider-event ordering, authorization for public playback of each material, and account-write smoke remain release blockers. Production bundle guard still excludes preview intentionally; no public activation/deploy/merge.
 
 - PLAYER-021 final CI https://github.com/mmuhammadovv/nya_anime/actions/runs/50324230995: 297/297 tests across 40 files, TypeScript/build/release guard PASS. Local real-player acceptance still required before release. Integration snapshot 59db0f7f609d37023c8d5cccd53065c63aa29617; no main merge or deployment.
+
+---
+
+## 2026-12-18 · Claude Code · DESIGN-004: полная пересборка структуры страниц по образцу AniLiberty — IN_PROGRESS
+
+- Исполнитель: Claude Code. Ветка: feat/personal-platform (от 43c6303).
+- Задача владельца: убрать лишний текст, не обрезать названия в карточках, пересобрать размеры и расположение кнопок и блоков на каждой странице по образцу AniLiberty. Цвета и кнопки прежние.
+- Трек плеера (ChatGPT) не затрагивается.

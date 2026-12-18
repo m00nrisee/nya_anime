@@ -12,7 +12,8 @@ import { lookupAniSkip } from './lib/aniskip';
 import { validVideoDuration } from '../shared/skipTimes';
 import { readWatchMarkers } from '../shared/watchNavigation';
 import { playbackStatus } from './lib/playback';
-import { lookupKodikCatalog } from './lib/kodikLookup';
+import { lookupKodikCatalog,lookupKodikSource } from './lib/kodikLookup';
+import { authorizedTitle,parsePreviewOrigins } from './lib/kodikSource';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
 import { seedOwner } from './seed';
@@ -193,6 +194,24 @@ router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
   const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
   if(!kind)return json({state:'unavailable',reason:'title_not_available'});
   return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN));
+});
+
+// Local, explicit per-title authorization only. No public embed route.
+router.get('/api/playback/preview-source/:id', async(req,{env,url},{id})=>{
+ const disabled={state:'disabled',reason:'provider_not_configured'};
+ const unavailable={state:'unavailable',reason:'title_not_available'};
+ if(env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json(disabled);
+ const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ const episode=url.searchParams.get('episode')??'',track=url.searchParams.get('track')??'';
+ if(!/^\d{1,10}$/.test(id)||!/^\d{1,6}$/.test(episode)||!/^\d{1,10}$/.test(track)||Number(episode)<1||Number(track)<1)throw bad('Некорректный выбор');
+ const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
+ if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json(disabled);
+ const a=await getAnime(id).catch(()=>null);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
+ const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
+ const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
+ if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
+ return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins));
 });
 
 router.get('/api/genres', () => json({ genres: GENRES }));

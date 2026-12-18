@@ -8,6 +8,7 @@ import { creditCompleted, creditGuideRange, summarizeCredits, type EpisodeCredit
 import { activeSkipSegment, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { playbackResumePoint, updatePlaybackCheckpoint, creditExplicitSkip, creditedPlayback, type PlaybackCheckpoint, type PlaybackSample, type PlayedRange } from '../../shared/playbackProgress';
+import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, type WatchProgress } from '../lib/watchPreview';
@@ -165,6 +166,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
           <button className="btn ghost sm watch-theater-toggle" aria-pressed={theater} onClick={() => changePrefs({theater:!theater})}>{theater ? 'Обычный режим' : 'Широкий экран'}</button>
           <span className="watch-preview-label">Локальный тест</span>
         </div>
+        {selected!==null&&!file?<KodikPreview key={anime.id+":"+selected} animeId={anime.id} episode={selected}/>:null}
         <div className={`watch-preview-grid${theater ? ' theater' : '' }`}>
           <section className="card watch-preview-main">
             <div className="watch-preview-screen">
@@ -208,7 +210,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
             {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. История аккаунта не изменена.</div>:null}
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
-            <div className="watch-preview-note">Озвучки появятся после подключения официального источника. Локальный тест не изменяет историю просмотра.</div>
+            <div className="watch-preview-note">Локальный тест не изменяет историю просмотра.</div>
           </section>
           <aside className="card watch-preview-episodes">
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>

@@ -24,6 +24,10 @@ describe('worker API smoke', () => {
     const res=await worker.fetch(new Request('https://example.test/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1',KODIK_API_TOKEN:'test',KODIK_PREVIEW_COUNTRY:'UZ'} as Env,exec);
     expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
   });
+  it('keeps iframe source disabled on public host',async()=>{
+    const res=await worker.fetch(new Request('https://example.test/api/playback/preview-source/111?episode=1&track=7'),{KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1'} as Env,exec);
+    expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+  });
   it('requires authentication for local catalog preview',async()=>{
     const res=await worker.fetch(new Request('http://localhost/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1'} as Env,exec);
     expect(res.status).toBe(401);

@@ -21,6 +21,10 @@ export interface Env {
   KODIK_CATALOG_PREVIEW?: string;
   KODIK_PREVIEW_COUNTRY?: string;
   KODIK_API_TOKEN?: string;
+  /** Independent local playback gate, explicit rights-approved external IDs and provider HTTPS origins. */
+  KODIK_EMBED_PREVIEW?: string;
+  KODIK_AUTHORIZED_SHIKIMORI_IDS?: string;
+  KODIK_PREVIEW_ORIGINS?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

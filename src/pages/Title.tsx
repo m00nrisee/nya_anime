@@ -109,6 +109,7 @@ export default function Title() {
               <a className="btn primary lg" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
                 <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю на Yummy Anime` : 'Смотреть на Yummy Anime'}
               </a>
+              {import.meta.env.DEV ? <Link className="btn lg ghost" to={'/watch-preview/' + a.url}>Тест плеера</Link> : null}
               {!single ? <button className="btn lg" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
               <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
                 <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}

@@ -6,6 +6,7 @@ import { WatchReturn } from './components/WatchReturn';
 import { useAuth } from './lib/auth';
 import Home from './pages/Home';
 
+const WatchPreview = import.meta.env.DEV ? lazy(() => import('./pages/WatchPreview')) : null;
 const Title = lazy(() => import('./pages/Title'));
 const Catalog = lazy(() => import('./pages/Catalog'));
 const Calendar = lazy(() => import('./pages/Calendar'));
@@ -39,6 +40,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/anime/:id" element={<Title />} />
+          {WatchPreview ? <Route path="/watch-preview/:id" element={<WatchPreview />} /> : null}
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/top100" element={<Top100 />} />

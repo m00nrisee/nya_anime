@@ -8,6 +8,7 @@ import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRo
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
+import { playbackStatus } from './lib/playback';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
 import { seedOwner } from './seed';
@@ -172,6 +173,8 @@ router.post('/api/me/import', async (req, { env }) => {
 });
 
 // ---------- Тайтлы ----------
+
+router.get('/api/playback/status', () => json(playbackStatus()));
 
 router.get('/api/genres', () => json({ genres: GENRES }));
 

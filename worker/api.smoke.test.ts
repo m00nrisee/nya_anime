@@ -14,6 +14,12 @@ describe('worker API smoke', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
+  it('keeps playback disabled without exposing provider data', async () => {
+    const res = await request('/api/playback/status');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
   it('rejects unauthenticated admin requests', async () => {
     expect((await request('/api/admin/users')).status).toBe(401);
   });

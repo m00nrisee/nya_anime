@@ -1,0 +1,10 @@
+import {describe,it,expect} from 'vitest';
+import {publicHandle,publicText,parseSocialSettings,publicTopItems,socialStats,compareTaste,safeJsonArray} from './social';
+describe('public profile privacy',()=>{
+ it('normalizes public handles and rejects unsafe input',()=>{expect(publicHandle(' Moon_12 ')).toBe('moon_12');expect(publicHandle('x/y')).toBeNull();expect(publicHandle('ab')).toBeNull();expect(publicText('a\u202eb',40)).toBeNull();});
+ it('requires explicit booleans',()=>{expect(parseSocialSettings({handle:'moony',displayName:'Moon',enabled:false,showStats:false,compareTaste:false})).toEqual({handle:'moony',displayName:'Moon',enabled:false,showStats:false,compareTaste:false});expect(parseSocialSettings({handle:'moony',displayName:'Moon',enabled:'true'})).toBeNull();});
+ it('whitelists snapshots and strips private data and URL tracking',()=>{const item={id:1,title:'Anime',url:'anime',poster:'https://static.yani.tv/cover.jpg?token=secret',why:'secret',score:9,prompt:'secret',notes:'secret'};expect(publicTopItems([item,item,{...item,id:2,url:'../../secret'},{...item,id:3,poster:'https://evil.test/track'}])).toEqual([{id:1,title:'Anime',url:'anime',poster:'https://static.yani.tv/cover.jpg'},{id:3,title:'Anime',url:'anime',poster:null}]);});
+ it('handles invalid serialized input',()=>{expect(safeJsonArray('{bad')).toEqual([]);expect(safeJsonArray('{"id":1}')).toEqual([]);});
+ it('awards based on counts without fabricated data',()=>{expect(socialStats(null)).toEqual({completed:0,episodes:0,rated:0,achievements:[]});expect(socialStats({completed:10,episodes:100,rated:10}).achievements).toHaveLength(4);});
+ it('does not compare fewer than ten valid ratings or expose individual scores',()=>{expect(compareTaste(Array(9).fill({mine:9,theirs:8}))).toEqual({state:'insufficient'});expect(compareTaste(Array(10).fill({mine:9,theirs:8}))).toEqual({state:'available',band:'high',shared:'10–19'});expect(compareTaste(Array(10).fill({mine:9,theirs:2}))).toEqual({state:'available',band:'low',shared:'10–19'});});
+});

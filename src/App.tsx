@@ -12,6 +12,8 @@ const Calendar = lazy(() => import('./pages/Calendar'));
 const Tops = lazy(() => import('./pages/Tops'));
 const Tracker = lazy(() => import('./pages/Tracker'));
 const Top100 = lazy(() => import('./pages/Top100'));
+const Community = lazy(() => import('./pages/Community'));
+const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const Guides = lazy(() => import('./pages/Guides'));
 const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
@@ -44,6 +46,8 @@ export default function App() {
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/top100" element={<Top100 />} />
+          <Route path="/community" element={<Community />} />
+          <Route path="/u/:handle" element={<PublicProfile />} />
           <Route path="/guides" element={<Guides />} />
           <Route path="/tops" element={<Private><Tops /></Private>} />
           <Route path="/tracker" element={<Private><Tracker /></Private>} />

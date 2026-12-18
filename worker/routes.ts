@@ -1,3 +1,4 @@
+import { registerSocialRoutes } from './lib/socialRoutes';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
@@ -27,6 +28,7 @@ export interface Ctx {
 }
 
 export const router = new Router<Ctx>();
+registerSocialRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const isAdmin = (u: UserRow) => u.role === 'admin';

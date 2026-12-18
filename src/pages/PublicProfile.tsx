@@ -1,0 +1,27 @@
+import { useState } from 'react';
+import { Link,useParams } from 'react-router-dom';
+import type { PublicProfile as Profile,TasteComparison,ReportReason } from '../../shared/social';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { ErrorBox,Poster,Skeleton,useLoad,useToast } from '../components/ui';
+import { SocialStatsPanel } from './Community';
+import './social.css';
+const reasons:Record<ReportReason,string>={spam:'Спам',offensive:'Оскорбительный или неподходящий контент',impersonation:'Выдаёт себя за другого',other:'Другое'};
+export default function PublicProfile(){const {handle}=useParams();return <ProfileBody key={handle} handle={handle??''}/>;}
+function ProfileBody({handle}:{handle:string}){
+ const {user}=useAuth(),toast=useToast(),base='/api/social/profiles/'+encodeURIComponent(handle);
+ const r=useLoad(()=>api.get<Profile>(base),[handle,user?.id]);
+ const [busy,setBusy]=useState(false),[taste,setTaste]=useState<TasteComparison|null>(null),[report,setReport]=useState(false),[reason,setReason]=useState<ReportReason>('spam');
+ const act=async(action:string,remove=false)=>{setBusy(true);setTaste(null);try{await (remove?api.del(base+'/'+action):api.post(base+'/'+action));r.reload();}catch(e){toast(e instanceof Error?e.message:'Не удалось выполнить действие');}finally{setBusy(false);}};
+ const compare=async()=>{setBusy(true);try{setTaste(await api.get<TasteComparison>(base+'/compare'));}catch(e){toast(e instanceof Error?e.message:'Сравнение недоступно');}finally{setBusy(false);}};
+ const send=async()=>{setBusy(true);try{await api.post(base+'/report',{reason});setReport(false);toast('Жалоба отправлена');}catch(e){toast(e instanceof Error?e.message:'Не удалось отправить жалобу');}finally{setBusy(false);}};
+ const p=r.data;
+ const share=async()=>{try{await navigator.clipboard.writeText(location.origin+'/u/'+p?.handle);toast('Ссылка скопирована');}catch{toast('Скопируй адрес из строки браузера');}};
+ return <main className="wrap col social-page"><Link className="link" to="/community">← Сообщество</Link>{r.error?<ErrorBox text={r.error} retry={r.reload}/>:null}{r.loading&&!p?<Skeleton h={240} r={20}/>:null}{p&&!r.error?<><section className="card social-profile-head">
+ <span className="social-avatar large" aria-hidden="true">{Array.from(p.displayName)[0]?.toUpperCase()||'N'}</span><div className="grow col" style={{minWidth:0,gap:8}}><h1 className="h1" style={{overflowWrap:'anywhere'}}>{p.displayName}</h1><span className="muted">@{p.handle}</span>{p.viewer.mutual?<span className="chip" style={{alignSelf:'flex-start'}}>Взаимная подписка</span>:null}</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>
+ <button className="btn ghost sm" onClick={share}>Поделиться</button>{p.viewer.own?<Link to="/community" className="btn ghost sm">Настройки</Link>:user?<>{p.viewer.canInteract||p.viewer.following?<button disabled={busy||r.loading} className="btn primary sm" onClick={()=>act('follow',p.viewer.following)}>{p.viewer.following?'Отписаться':'Подписаться'}</button>:null}{p.viewer.canCompare?<button className="btn ghost sm" disabled={busy||r.loading} onClick={compare}>Сравнить вкусы</button>:null}</>:<Link className="btn ghost sm" to={'/login?next='+encodeURIComponent('/u/'+p.handle)}>Войти</Link>}</div></section>
+ {taste?<section className="card col social-card"><h2 className="h3">Совпадение вкусов</h2>{taste.state==='insufficient'?<p className="muted">Нужно минимум 10 одинаковых оценённых тайтлов.</p>:<><strong style={{fontSize:24}}>{taste.band==='high'?'Высокое':taste.band==='medium'?'Среднее':'Низкое'} совпадение</strong><span className="muted">Общие оценённые тайтлы: {taste.shared}. Приблизительно по разнице оценок, не психологическая совместимость.</span></>}</section>:null}
+ {p.stats?<section className="card col social-card"><h2 className="h3">Статистика</h2><SocialStatsPanel stats={p.stats}/></section>:null}
+ <section className="col" style={{gap:16}}><h2 className="h3">Публичные топы</h2>{!p.tops.length?<div className="empty dashed">Пока нет опубликованных топов.</div>:p.tops.map((top,i)=><div key={i} className="card col social-card"><h3 className="h3">{top.name}</h3><div className="social-tops">{top.items.map((a,n)=><Link key={a.id} to={'/anime/'+a.url} className="row lift" style={{gap:10,minWidth:0}}><span className="muted" style={{minWidth:20}}>{n+1}</span><Poster src={a.poster} alt="" style={{width:44,borderRadius:6,flexShrink:0}}/><strong className="clamp2">{a.title}</strong></Link>)}</div></div>)}</section>
+ {user&&!p.viewer.own?<section className="card col social-card"><div className="row" style={{gap:12,flexWrap:'wrap'}}>{p.viewer.canBlock?<button className="btn ghost sm" disabled={busy} onClick={()=>act('block',p.viewer.blocked)}>{p.viewer.blocked?'Снять блокировку':'Заблокировать взаимодействие'}</button>:null}<button className="btn ghost sm" disabled={busy} onClick={()=>setReport(!report)}>Пожаловаться</button></div><span className="muted" style={{fontSize:13}}>Блокировка запрещает подписку и сравнение вкусов между аккаунтами; публичный профиль остаётся доступным гостям.</span>{report?<form className="row" style={{gap:8}} onSubmit={e=>{e.preventDefault();void send();}}><select className="field grow" aria-label="Причина жалобы" value={reason} onChange={e=>setReason(e.target.value as ReportReason)}>{Object.entries(reasons).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><button className="btn primary sm" disabled={busy}>Отправить</button></form>:null}</section>:null}</>:null}</main>
+}

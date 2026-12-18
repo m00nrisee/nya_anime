@@ -13,6 +13,7 @@ const NAV: [string, string, boolean][] = [
   ['/tracker', 'Трекер', true],
   ['/calendar', 'Календарь', false],
   ['/guides', 'Гайды', false],
+  ['/community', 'Сообщество', false],
   ['/reports', 'Отчёты', true],
 ];
 

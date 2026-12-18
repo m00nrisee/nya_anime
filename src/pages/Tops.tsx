@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Entry, Status, Top, TopItem } from '../../shared/types';
 import { STATUS_LABEL } from '../../shared/types';
+import { PublishTop } from '../components/PublishTop';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
@@ -70,6 +71,7 @@ export default function Tops() {
       </aside>
 
       <section className="col" style={{ gap: 20, minWidth: 0 }}>
+        {!isNew && sel ? <PublishTop key={sel.id} topId={sel.id} /> : null}
         {isNew ? (
           <Editor key="new" top={null} onSaved={(t) => { replace(t); pick(t.id); }} />
         ) : sel ? (

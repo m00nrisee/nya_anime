@@ -1,0 +1,120 @@
+import type { Env } from '../env';
+import type { Ctx } from '../routes';
+import type { PublicProfile,SocialSettings,SocialMe,SocialReport } from '../../shared/social';
+import { currentUser,requireUser } from './auth';
+import { body,bad,notFound,HttpError,json,now,type Router } from './http';
+import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste } from './social';
+
+interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number}
+const identity=(r:Pick<Row,'handle'|'display_name'>)=>({handle:r.handle,displayName:r.display_name});
+const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated});
+const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated';
+const validId=(v:string)=>/^\d{1,12}$/.test(v)&&Number(v)>0?Number(v):null;
+async function own(env:Env,id:number){return env.DB.prepare('SELECT '+cols+' FROM social_profiles WHERE user_id=?').bind(id).first<Row>();}
+async function visible(env:Env,handle:string){const h=publicHandle(handle);if(!h)throw notFound('Профиль не найден');const r=await env.DB.prepare('SELECT '+cols+' FROM social_profiles WHERE handle=? AND enabled=1 AND moderated=0').bind(h).first<Row>();if(!r)throw notFound('Профиль не найден');return r;}
+async function stats(env:Env,id:number){
+ const r=await env.DB.prepare("SELECT SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed,SUM(MAX(episode,0)) AS episodes,SUM(CASE WHEN score BETWEEN 1 AND 10 THEN 1 ELSE 0 END) AS rated FROM entries WHERE user_id=?").bind(id).first<{completed:number|null;episodes:number|null;rated:number|null}>();
+ return socialStats(r);
+}
+async function interactions(env:Env,viewer:number,target:number){
+ const row=await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?1 AND target_id=?2) AS mine, EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?2 AND target_id=?1) AS theirs, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?1 AND target_id=?2) AS following, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?2 AND target_id=?1) AS mutual').bind(viewer,target).first<{mine:number;theirs:number;following:number;mutual:number}>();
+ return {mine:!!row?.mine,blocked:!!row?.mine||!!row?.theirs,following:!!row?.following,mutual:!!row?.following&&!!row?.mutual};
+}
+async function me(env:Env,id:number):Promise<SocialMe>{
+ const [p,s,top,follow,blocked]=await Promise.all([own(env,id),stats(env,id),env.DB.prepare('SELECT top_id FROM social_public_tops WHERE user_id=? ORDER BY published_at DESC').bind(id).all<{top_id:number}>(),
+ env.DB.prepare('SELECT p.handle,p.display_name,EXISTS(SELECT 1 FROM social_follows rf WHERE rf.follower_id=f.target_id AND rf.target_id=f.follower_id) AS mutual FROM social_follows f JOIN social_profiles p ON p.user_id=f.target_id WHERE f.follower_id=? AND p.enabled=1 AND p.moderated=0 ORDER BY p.handle LIMIT 200').bind(id).all<Row&{mutual:number}>(),
+ env.DB.prepare('SELECT handle_at_block AS handle,name_at_block AS display_name,block_key FROM social_blocks WHERE blocker_id=? ORDER BY handle_at_block LIMIT 200').bind(id).all<Row&{block_key:string}>()]);
+ return {profile:p?settings(p):null,stats:s,published:top.results.map(t=>t.top_id),following:follow.results.map(x=>({...identity(x),mutual:!!x.mutual})),blocked:blocked.results.map(x=>({...identity(x),blockKey:x.block_key}))};
+}
+export function registerSocialRoutes(router:Router<Ctx>){
+ router.get('/api/social/me',async(req,{env})=>{const u=await requireUser(req,env);return json(await me(env,u.id));});
+ router.put('/api/social/me',async(req,{env})=>{
+  const u=await requireUser(req,env),p=parseSocialSettings(await body<unknown>(req));
+  if(!p)throw bad('Псевдоним: 3–24 латинских символа, имя: до 40 символов. Проверь настройки.');
+  const old=await own(env,u.id);
+  if(old?.moderated)throw new HttpError(403,'Профиль скрыт модератором');
+  const conflict=await env.DB.prepare('SELECT 1 FROM social_profiles WHERE handle=? AND user_id<>?').bind(p.handle,u.id).first();
+  if(conflict)throw new HttpError(409,'Этот псевдоним уже занят');
+  const stmt=env.DB.prepare('INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at WHERE social_profiles.moderated=0').bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now());
+  try{const result=await env.DB.batch(p.enabled?[stmt]:[stmt,env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(u.id)]);if(!result[0].meta.changes)throw new HttpError(403,'Профиль скрыт модератором');}
+  catch(e){if(String(e).includes('UNIQUE'))throw new HttpError(409,'Этот псевдоним уже занят');throw e;}
+  return json(await me(env,u.id));
+ });
+ router.get('/api/social/discover',async(_req,{env,url})=>{
+  const q=(url.searchParams.get('q')??'').trim().toLowerCase().slice(0,40);
+  if(q.length===1)return json({items:[]});
+  const r=await env.DB.prepare('SELECT handle,display_name FROM social_profiles WHERE enabled=1 AND moderated=0 AND (?1=\'\' OR instr(lower(handle),?1)>0 OR instr(lower(display_name),?1)>0) ORDER BY handle LIMIT 24').bind(q).all<Row>();
+  return json({items:r.results.map(identity)});
+ });
+ router.get('/api/social/profiles/:handle',async(req,{env},{handle})=>{
+  const p=await visible(env,handle),u=await currentUser(req,env);
+  const self=u?await own(env,u.id):null,rel=u?await interactions(env,u.id,p.user_id):null;
+  const [s,t]=await Promise.all([p.show_stats?stats(env,p.user_id):Promise.resolve(null),env.DB.prepare('SELECT name,items FROM social_public_tops WHERE user_id=? ORDER BY published_at DESC LIMIT 20').bind(p.user_id).all<{name:string;items:string}>()]);
+  const latest=await visible(env,handle);if(latest.user_id!==p.user_id)throw notFound('Профиль не найден');
+  const ownProfile=u?.id===p.user_id,canInteract=!!u&&!ownProfile&&!!self?.enabled&&!self.moderated&&!rel?.blocked;
+  const result:PublicProfile={...identity(p),stats:latest.show_stats?s:null,tops:t.results.map(x=>({name:x.name,items:publicTopItems(safeJsonArray(x.items))})),viewer:{own:ownProfile,following:!!rel?.following,mutual:!!rel?.mutual,blocked:!!rel?.mine,canInteract,canCompare:canInteract&&!!latest.compare_taste&&!!self?.compare_taste,canBlock:!!u&&!ownProfile}};
+  return json(result);
+ });
+ router.post('/api/social/tops/:id',async(req,{env},{id})=>{
+  const u=await requireUser(req,env),topId=validId(id),b=await body<{name?:unknown}>(req),name=publicText(b.name,60);
+  if(!topId||!name)throw bad('Укажи публичное название до 60 символов');
+  const p=await own(env,u.id);if(!p?.enabled||p.moderated)throw new HttpError(403,'Сначала открой публичный профиль');
+  const top=await env.DB.prepare('SELECT items FROM tops WHERE id=? AND user_id=?').bind(topId,u.id).first<{items:string}>();
+  if(!top)throw notFound('Топ не найден');
+  const items=publicTopItems(safeJsonArray(top.items));if(!items.length)throw bad('В топе нет подходящих карточек');
+  const r=await env.DB.prepare("INSERT INTO social_public_tops(user_id,top_id,name,items,published_at) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?1 AND enabled=1 AND moderated=0) AND EXISTS(SELECT 1 FROM tops WHERE id=?2 AND user_id=?1) AND ((SELECT COUNT(*) FROM social_public_tops WHERE user_id=?1)<20 OR EXISTS(SELECT 1 FROM social_public_tops WHERE user_id=?1 AND top_id=?2)) ON CONFLICT(user_id,top_id) DO UPDATE SET name=excluded.name,items=excluded.items,published_at=excluded.published_at").bind(u.id,topId,name,JSON.stringify(items),now()).run();
+  if(!r.meta.changes)throw bad('Не удалось опубликовать: максимум 20 топов или профиль закрыт');
+  return json({ok:true});
+ });
+ router.del('/api/social/tops/:id',async(req,{env},{id})=>{const u=await requireUser(req,env),topId=validId(id);if(!topId)throw bad('Некорректный топ');await env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=? AND top_id=?').bind(u.id,topId).run();return json({ok:true});});
+ router.post('/api/social/profiles/:handle/follow',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),p=await visible(env,handle);if(u.id===p.user_id)throw bad('Это твой профиль');
+  const r=await env.DB.prepare('INSERT OR IGNORE INTO social_follows(follower_id,target_id,created_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?1 AND enabled=1 AND moderated=0) AND EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?2 AND enabled=1 AND moderated=0) AND NOT EXISTS(SELECT 1 FROM social_blocks WHERE (blocker_id=?1 AND target_id=?2) OR (blocker_id=?2 AND target_id=?1)) AND (SELECT COUNT(*) FROM social_follows WHERE follower_id=?1)<200').bind(u.id,p.user_id,now()).run();
+  if(!r.meta.changes){const rel=await interactions(env,u.id,p.user_id);if(!rel.following||rel.blocked)throw bad('Подписка недоступна или достигнут лимит');}
+  return json({ok:true});
+ });
+ router.del('/api/social/profiles/:handle/follow',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),h=publicHandle(handle);if(!h)throw bad('Некорректный профиль');await env.DB.prepare('DELETE FROM social_follows WHERE follower_id=? AND target_id IN (SELECT user_id FROM social_profiles WHERE handle=?)').bind(u.id,h).run();return json({ok:true});
+ });
+ router.post('/api/social/profiles/:handle/block',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),p=await visible(env,handle);if(u.id===p.user_id)throw bad('Это твой профиль');
+  const existing=await interactions(env,u.id,p.user_id);
+  if(!existing.mine){
+    const r=await env.DB.prepare('INSERT OR IGNORE INTO social_blocks(blocker_id,target_id,block_key,handle_at_block,name_at_block) SELECT ?1,?2,?3,?4,?5 WHERE (SELECT COUNT(*) FROM social_blocks WHERE blocker_id=?1)<200').bind(u.id,p.user_id,crypto.randomUUID(),p.handle,p.display_name).run();
+    if(!r.meta.changes&&!(await interactions(env,u.id,p.user_id)).mine)throw bad('Достигнут лимит блокировок');
+  }
+  await env.DB.prepare('DELETE FROM social_follows WHERE (follower_id=?1 AND target_id=?2) OR (follower_id=?2 AND target_id=?1)').bind(u.id,p.user_id).run();
+  return json({ok:true});
+ });
+ router.del('/api/social/profiles/:handle/block',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),h=publicHandle(handle);if(!h)throw bad('Некорректный профиль');await env.DB.prepare('DELETE FROM social_blocks WHERE blocker_id=? AND target_id IN (SELECT user_id FROM social_profiles WHERE handle=?)').bind(u.id,h).run();return json({ok:true});
+ });
+ router.del('/api/social/blocks/:key',async(req,{env},{key})=>{const u=await requireUser(req,env);if(!/^[a-f0-9-]{36}$/.test(key))throw bad('Некорректная блокировка');await env.DB.prepare('DELETE FROM social_blocks WHERE blocker_id=? AND block_key=?').bind(u.id,key).run();return json({ok:true});});
+ router.get('/api/social/profiles/:handle/compare',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),p=await visible(env,handle),self=await own(env,u.id);
+  if(u.id===p.user_id||!self?.enabled||self.moderated||!self.compare_taste||!p.compare_taste||(await interactions(env,u.id,p.user_id)).blocked)throw new HttpError(403,'Сравнение вкусов недоступно');
+  const rows=await env.DB.prepare('SELECT a.score AS mine,b.score AS theirs FROM entries a JOIN entries b ON b.anime_id=a.anime_id WHERE a.user_id=? AND b.user_id=? AND a.score BETWEEN 1 AND 10 AND b.score BETWEEN 1 AND 10 LIMIT 10000').bind(u.id,p.user_id).all<{mine:number;theirs:number}>();
+  return json(compareTaste(rows.results));
+ });
+ router.post('/api/social/profiles/:handle/report',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),p=await visible(env,handle),b=await body<{reason?:unknown}>(req);
+  if(u.id===p.user_id||!['spam','offensive','impersonation','other'].includes(String(b.reason)))throw bad('Некорректная жалоба');
+  const r=await env.DB.prepare("INSERT OR IGNORE INTO social_reports(reporter_id,target_id,reason,created_at) SELECT ?1,?2,?3,?4 WHERE (SELECT COUNT(*) FROM social_reports WHERE reporter_id=?1 AND created_at>?5)<10").bind(u.id,p.user_id,String(b.reason),now(),now()-86400).run();
+  if(!r.meta.changes)throw bad('Жалоба уже отправлена или достигнут дневной лимит');
+  return json({ok:true});
+ });
+ router.get('/api/admin/social-reports',async(req,{env})=>{
+  const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+  const r=await env.DB.prepare("SELECT r.id,p.handle,p.display_name AS displayName,r.reason,r.state,p.moderated FROM social_reports r JOIN social_profiles p ON p.user_id=r.target_id ORDER BY (r.state='open') DESC,r.created_at DESC LIMIT 100").all<SocialReport>();
+  return json({items:r.results.map(x=>({...x,moderated:!!x.moderated}))});
+ });
+ router.post('/api/admin/social-reports/:id',async(req,{env},{id})=>{
+  const u=await requireUser(req,env),reportId=validId(id),b=await body<{action?:unknown}>(req);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+  if(!reportId||!['hide','dismiss','restore'].includes(String(b.action)))throw bad('Некорректное действие');
+  const row=await env.DB.prepare('SELECT target_id,state FROM social_reports WHERE id=?').bind(reportId).first<{target_id:number;state:string}>();if(!row)throw notFound('Жалоба не найдена');
+  if(b.action==='hide')await env.DB.batch([env.DB.prepare('UPDATE social_profiles SET enabled=0,moderated=1 WHERE user_id=?').bind(row.target_id),env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(row.target_id),env.DB.prepare("UPDATE social_reports SET state='hidden' WHERE target_id=? AND state='open'").bind(row.target_id)]);
+  else if(b.action==='restore')await env.DB.prepare('UPDATE social_profiles SET moderated=0,enabled=0 WHERE user_id=? AND moderated=1').bind(row.target_id).run();
+  else await env.DB.prepare("UPDATE social_reports SET state='dismissed' WHERE id=? AND state='open'").bind(reportId).run();
+  return json({ok:true});
+ });
+}

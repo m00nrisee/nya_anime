@@ -26,6 +26,11 @@ describe('worker API smoke', () => {
     expect((await request('/api/personal/import-entry',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
     expect((await request('/api/personal/story-search',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
   });
+  it('protects social mutations and moderation',async()=>{
+    for(const [path,method] of [['/api/social/me','GET'],['/api/social/me','PUT'],['/api/social/tops/1','POST'],['/api/social/profiles/test/report','POST'],['/api/social/profiles/test/compare','GET'],['/api/admin/social-reports','GET']]){
+      expect((await request(path,{method,...(method==='GET'?{}:{headers:{'content-type':'application/json'},body:'{}'})})).status).toBe(401);
+    }
+  });
   it('rejects unauthenticated tracker requests', async () => {
     expect((await request('/api/entries')).status).toBe(401);
   });

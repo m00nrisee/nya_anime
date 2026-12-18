@@ -31,6 +31,11 @@ describe('worker API smoke', () => {
       expect((await request(path,{method,...(method==='GET'?{}:{headers:{'content-type':'application/json'},body:'{}'})})).status).toBe(401);
     }
   });
+  it('protects community writes, messages and notifications',async()=>{
+    for(const [path,method] of [['/api/anime/1/comments','POST'],['/api/comments/1','PUT'],['/api/comments/1','DELETE'],['/api/comments/1/like','POST'],['/api/comments/1/report','POST'],['/api/dm','GET'],['/api/dm/test','GET'],['/api/dm/test','POST'],['/api/dm/messages/1','DELETE'],['/api/notifications','GET'],['/api/community/counts','GET'],['/api/admin/community-reports','GET']]){
+      expect((await request(path,{method,...(method==='GET'||method==='DELETE'?{}:{headers:{'content-type':'application/json'},body:'{}'})})).status).toBe(401);
+    }
+  });
   it('rejects unauthenticated tracker requests', async () => {
     expect((await request('/api/entries')).status).toBe(401);
   });

@@ -31,6 +31,13 @@ export const I = {
   send: (p: IP) => <Svg {...p}><path d="M21 3L3 11l7 3 3 7z" /><path d="M21 3l-11 11" /></Svg>,
   external: (p: IP) => <Svg {...p}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Svg>,
   clock: (p: IP) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Svg>,
+  chat: (p: IP) => <Svg {...p}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" /></Svg>,
+  heart: (p: IP) => <Svg {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Svg>,
+  heartFill: (p: IP) => <Svg {...p} fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></Svg>,
+  reply: (p: IP) => <Svg {...p}><path d="M10 8L5 12.5 10 17" /><path d="M5 12.5h9a5 5 0 0 1 5 5V19" /></Svg>,
+  flag: (p: IP) => <Svg {...p}><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></Svg>,
+  more: (p: IP) => <Svg {...p} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></Svg>,
+  shuffle: (p: IP) => <Svg {...p}><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c1.6 0 2.7-1 3.6-2.4M14 9.4C15 8 16 7 17 7h3M18 4l3 3-3 3M18 14l3 3-3 3" /></Svg>,
   paste: (p: IP) => <Svg {...p}><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6" /></Svg>,
 };
 
@@ -56,11 +63,10 @@ export function Poster({ src, alt, className, style }: { src: string | null | un
   );
 }
 
-/** Подсветка страницы: зернистый градиент и размытый постер текущего тайтла. */
+/** Подсветка страницы размытым постером текущего тайтла. Зерно — только в слайдере главной. */
 export function Ambient({ src }: { src?: string | null }) {
   return (
     <>
-      <div className="ambient-grain" aria-hidden="true" />
       {src ? <img className="ambient" src={src} alt="" aria-hidden="true" /> : null}
       <div className="ambient-fade" />
     </>

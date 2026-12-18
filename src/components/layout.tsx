@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { I, Poster } from './ui';
 
 /** Заголовок страницы: название, число и действия справа. */
@@ -58,3 +58,18 @@ export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progres
 
 export const Rating = ({ v }: { v: number | null | undefined }) =>
   v ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{v.toFixed(1)}</> : null;
+
+/** Вкладки-ссылки внутри раздела: одна страница, несколько видов (например, «Подборки»: коллекции и топы). */
+export function TabLinks({ tabs, label }: { tabs: { to: string; label: string }[]; label: string }) {
+  const { pathname } = useLocation();
+  return (
+    <nav className="seg" aria-label={label}>
+      {tabs.map((t) => {
+        const on = pathname === t.to || pathname.startsWith(t.to + '/');
+        return <Link key={t.to} to={t.to} className="seg-link" aria-current={on ? 'page' : undefined}>{t.label}</Link>;
+      })}
+    </nav>
+  );
+}
+export const PICKS_TABS = [{ to: '/collections', label: 'Коллекции' }, { to: '/tops', label: 'Топы от ИИ' }];
+export const HISTORY_TABS = [{ to: '/history', label: 'Просмотры' }, { to: '/wrapped', label: 'Итоги года' }];

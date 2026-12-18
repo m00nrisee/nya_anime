@@ -46,7 +46,7 @@ export default function Reports() {
   return (
     <main className="wrap col" style={{ gap: 28, paddingBottom: 64 }}>
       <PageHead
-        title="Анонсы"
+        title="Сводка недели"
         count={rep ? fmtDate(rep.createdAt) : null}
         side={
           <>

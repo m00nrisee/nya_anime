@@ -1,0 +1,493 @@
+// Сообщество: комментарии к тайтлам, личные сообщения, уведомления, модерация.
+// Писать может только аккаунт с открытым профилем (псевдоним), не скрытым модератором.
+import type { Env } from '../env';
+import type { Ctx } from '../routes';
+import type { Author, Comment, CommentPage, CommentThread, CommenterState, CommunityReport, Counts, DmConversation, DmMessage, DmPolicy, DmThread, Notice } from '../../shared/community';
+import { COMMENT_MAX, MESSAGE_MAX } from '../../shared/community';
+import { currentUser, requireUser, type UserRow } from './auth';
+import { limitAction } from './auth-limit';
+import { bad, body, HttpError, intParam, json, notFound, now, type Router } from './http';
+import { publicHandle } from './social';
+import { getAnime } from './yani';
+import { cleanBody, excerpt, hasLink, LINK_AGE, pair, policyAllows, toAuthor } from './community';
+
+const PAGE = 20;
+const LATEST = 3;
+const AUTO_HIDE = 3; // столько разных жалоб скрывают комментарий до решения модератора
+const validId = (v: string) => (/^\d{1,12}$/.test(v) && Number(v) > 0 ? Number(v) : null);
+const isAdmin = (u: UserRow | null) => u?.role === 'admin';
+
+type ProfileRow = { user_id: number; handle: string; display_name: string; avatar: string | null; enabled: number; moderated: number; dm_policy: DmPolicy };
+const PROFILE = 'user_id, handle, display_name, avatar, enabled, moderated, dm_policy';
+const ownProfile = (env: Env, id: number) => env.DB.prepare(`SELECT ${PROFILE} FROM social_profiles WHERE user_id = ?`).bind(id).first<ProfileRow>();
+async function visibleProfile(env: Env, handle: string) {
+  const h = publicHandle(handle);
+  if (!h) throw notFound('Профиль не найден');
+  const p = await env.DB.prepare(`SELECT ${PROFILE} FROM social_profiles WHERE handle = ? AND enabled = 1 AND moderated = 0`).bind(h).first<ProfileRow>();
+  if (!p) throw notFound('Профиль не найден');
+  return p;
+}
+function commenterState(u: UserRow | null, p: ProfileRow | null): CommenterState {
+  if (!u) return { state: 'guest', author: null, admin: false };
+  const admin = isAdmin(u);
+  if (!p) return { state: 'no_profile', author: null, admin };
+  if (p.moderated) return { state: 'moderated', author: null, admin };
+  if (!p.enabled) return { state: 'disabled', author: null, admin };
+  return { state: 'ok', author: toAuthor(p), admin };
+}
+/** Писать комментарии и сообщения — только с открытым профилем. */
+async function requireAuthor(req: Request, env: Env) {
+  const u = await requireUser(req, env);
+  const p = await ownProfile(env, u.id);
+  const s = commenterState(u, p);
+  if (s.state === 'moderated') throw new HttpError(403, 'Профиль скрыт модератором');
+  if (s.state !== 'ok') throw new HttpError(403, 'Сначала создай открытый профиль с псевдонимом');
+  return { u, p: p! };
+}
+async function blockedEither(env: Env, a: number, b: number) {
+  return !!(await env.DB.prepare('SELECT 1 FROM social_blocks WHERE (blocker_id = ?1 AND target_id = ?2) OR (blocker_id = ?2 AND target_id = ?1)').bind(a, b).first());
+}
+async function accountAge(env: Env, id: number) {
+  const r = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(id).first<{ created_at: number }>();
+  return now() - (r?.created_at ?? now());
+}
+async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow', actorId: number, commentId: number | null) {
+  if (userId === actorId) return;
+  await env.DB.prepare('INSERT OR IGNORE INTO notifications (user_id, kind, actor_id, comment_id, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM social_blocks WHERE blocker_id = ?1 AND target_id = ?3)')
+    .bind(userId, kind, actorId, commentId, now()).run();
+}
+
+// ---------- Комментарии ----------
+
+/** Общая выборка: комментарий, автор, адресат ответа и отметка «нравится». ?1 — id зрителя (0 для гостя). */
+const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.anime_id, c.anime_url, c.anime_title,
+  p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
+  rp.handle AS r_handle, rp.display_name AS r_name, rp.avatar AS r_avatar, rp.enabled AS r_enabled, rp.moderated AS r_moderated,
+  EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked
+  FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id LEFT JOIN social_profiles rp ON rp.user_id = c.reply_to`;
+/** Видимость: не от скрытых модератором и не от заблокированных зрителем; скрытые — только автору и админу. ?1 — зритель, ?2 — админ. */
+const COMMENT_VISIBLE = `COALESCE(p.moderated, 0) = 0 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = c.user_id)
+  AND (c.state = 'visible' OR c.replies > 0 OR (c.state = 'hidden' AND (c.user_id = ?1 OR ?2 = 1)))`;
+type CommentRow = {
+  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null;
+  anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null;
+  r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number;
+};
+function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = false): Comment {
+  const showBody = r.state === 'visible' || (r.state === 'hidden' && (r.user_id === viewer || admin));
+  return {
+    id: r.id,
+    parentId: r.parent_id,
+    author: toAuthor(r),
+    replyTo: toAuthor({ handle: r.r_handle, display_name: r.r_name, avatar: r.r_avatar, enabled: r.r_enabled, moderated: r.r_moderated }),
+    body: showBody ? r.body : '',
+    spoiler: !!r.spoiler,
+    state: r.state,
+    likes: r.likes,
+    liked: !!r.liked,
+    replies: r.replies,
+    createdAt: r.created_at,
+    editedAt: r.edited_at,
+    mine: r.user_id === viewer,
+    ...(withAnime ? { anime: { id: r.anime_id, url: r.anime_url, title: r.anime_title } } : {}),
+  };
+}
+async function loadComment(env: Env, id: number, viewer = 0) {
+  return env.DB.prepare(`${COMMENT_SELECT} WHERE c.id = ?2`).bind(viewer, id).first<CommentRow>();
+}
+
+async function listComments(env: Env, animeId: number, viewer: UserRow | null, sort: 'new' | 'top', offset: number): Promise<CommentPage> {
+  const v = viewer?.id ?? 0, admin = isAdmin(viewer) ? 1 : 0;
+  const order = sort === 'top' ? 'c.likes DESC, c.id DESC' : 'c.id DESC';
+  const [roots, total, me] = await Promise.all([
+    env.DB.prepare(`${COMMENT_SELECT} WHERE c.anime_id = ?3 AND c.parent_id IS NULL AND ${COMMENT_VISIBLE} ORDER BY ${order} LIMIT ?4 OFFSET ?5`).bind(v, admin, animeId, PAGE + 1, offset).all<CommentRow>(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id WHERE c.anime_id = ? AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0").bind(animeId).first<{ n: number }>(),
+    viewer ? ownProfile(env, viewer.id) : Promise.resolve(null),
+  ]);
+  const page = roots.results.slice(0, PAGE);
+  const latest = new Map<number, Comment[]>();
+  if (page.length) {
+    const ids = page.map((r) => r.id);
+    const rows = await env.DB.prepare(`SELECT * FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.parent_id ORDER BY x.id DESC) AS rn FROM (${COMMENT_SELECT} WHERE c.parent_id IN (${ids.map((_, i) => '?' + (i + 3)).join(',')}) AND ${COMMENT_VISIBLE}) x) WHERE rn <= ${LATEST} ORDER BY id`)
+      .bind(v, admin, ...ids).all<CommentRow>();
+    for (const r of rows.results) {
+      const list = latest.get(r.parent_id!) ?? [];
+      list.push(toComment(r, v, !!admin));
+      latest.set(r.parent_id!, list);
+    }
+  }
+  return {
+    total: total?.n ?? 0,
+    items: page.map((r): CommentThread => ({ ...toComment(r, v, !!admin), latest: latest.get(r.id) ?? [] })),
+    nextCursor: roots.results.length > PAGE ? offset + PAGE : null,
+    me: commenterState(viewer, me),
+  };
+}
+
+// ---------- Личные сообщения ----------
+
+type ThreadRow = { id: number; user_lo: number; user_hi: number; last_id: number; last_at: number; lo_read: number; hi_read: number; lo_cleared: number; hi_cleared: number };
+const side = (t: ThreadRow, me: number) => (t.user_lo === me ? { read: t.lo_read, cleared: t.lo_cleared, readCol: 'lo_read', clearCol: 'lo_cleared' } : { read: t.hi_read, cleared: t.hi_cleared, readCol: 'hi_read', clearCol: 'hi_cleared' });
+async function threadOf(env: Env, a: number, b: number) {
+  const [lo, hi] = pair(a, b);
+  return env.DB.prepare('SELECT * FROM dm_threads WHERE user_lo = ? AND user_hi = ?').bind(lo, hi).first<ThreadRow>();
+}
+/** Можно ли писать собеседнику и почему нет. */
+async function sendCheck(env: Env, me: UserRow, myProfile: ProfileRow | null, peer: ProfileRow, thread: ThreadRow | null): Promise<string | null> {
+  if (peer.user_id === me.id) return 'Это твой профиль';
+  const s = commenterState(me, myProfile).state;
+  if (s === 'moderated') return 'Профиль скрыт модератором';
+  if (s !== 'ok') return 'Чтобы писать, открой свой профиль';
+  if (await blockedEither(env, me.id, peer.user_id)) return 'Переписка недоступна';
+  const rel = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM social_follows WHERE follower_id = ?1 AND target_id = ?2) AND EXISTS (SELECT 1 FROM social_follows WHERE follower_id = ?2 AND target_id = ?1) AS mutual').bind(me.id, peer.user_id).first<{ mutual: number }>();
+  const theyWrote = thread ? !!(await env.DB.prepare('SELECT 1 FROM dm_messages WHERE thread_id = ? AND sender_id = ? LIMIT 1').bind(thread.id, peer.user_id).first()) : false;
+  if (!policyAllows(peer.dm_policy, !!rel?.mutual, theyWrote)) return peer.dm_policy === 'none' ? 'Пользователь не принимает сообщения' : 'Пользователь принимает сообщения только от взаимных подписок';
+  return null;
+}
+
+async function counts(env: Env, u: UserRow): Promise<Counts> {
+  const [m, n, p] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id
+      WHERE (t.user_lo = ?1 OR t.user_hi = ?1) AND m.sender_id <> ?1 AND m.deleted = 0
+      AND m.id > CASE WHEN t.user_lo = ?1 THEN MAX(t.lo_read, t.lo_cleared) ELSE MAX(t.hi_read, t.hi_cleared) END
+      AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = m.sender_id)`).bind(u.id).first<{ n: number }>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND seen = 0').bind(u.id).first<{ n: number }>(),
+    ownProfile(env, u.id),
+  ]);
+  return { messages: m?.n ?? 0, notifications: n?.n ?? 0, handle: p?.enabled && !p.moderated ? p.handle : null };
+}
+
+export function registerCommunityRoutes(router: Router<Ctx>) {
+  router.get('/api/anime/:id/comments', async (req, { env, url }, { id }) => {
+    const animeId = validId(id);
+    if (!animeId) throw bad('Некорректный тайтл');
+    const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'new';
+    return json(await listComments(env, animeId, await currentUser(req, env), sort, intParam(url.searchParams.get('cursor'), 0, 0, 100000)));
+  });
+
+  router.get('/api/comments/:id/replies', async (req, { env }, { id }) => {
+    const cid = validId(id);
+    if (!cid) throw bad('Некорректный комментарий');
+    const u = await currentUser(req, env), v = u?.id ?? 0, admin = isAdmin(u) ? 1 : 0;
+    const rows = await env.DB.prepare(`${COMMENT_SELECT} WHERE c.parent_id = ?3 AND ${COMMENT_VISIBLE} ORDER BY c.id LIMIT 300`).bind(v, admin, cid).all<CommentRow>();
+    return json({ items: rows.results.map((r) => toComment(r, v, !!admin)) });
+  });
+
+  router.post('/api/anime/:id/comments', async (req, { env }, { id }) => {
+    const animeId = validId(id);
+    if (!animeId) throw bad('Некорректный тайтл');
+    const { u } = await requireAuthor(req, env);
+    const b = await body<{ body?: unknown; spoiler?: unknown; parentId?: unknown }>(req);
+    const text = cleanBody(b.body, COMMENT_MAX);
+    if (!text) throw bad(`Комментарий: от 1 до ${COMMENT_MAX} символов`);
+    if (hasLink(text) && (await accountAge(env, u.id)) < LINK_AGE) throw bad('Ссылки можно оставлять через три дня после регистрации');
+    let parent: { id: number; parent_id: number | null; user_id: number } | null = null;
+    if (b.parentId !== undefined && b.parentId !== null) {
+      const pid = typeof b.parentId === 'number' && Number.isSafeInteger(b.parentId) && b.parentId > 0 ? b.parentId : null;
+      if (!pid) throw bad('Некорректный ответ');
+      parent = await env.DB.prepare("SELECT id, parent_id, user_id FROM comments WHERE id = ? AND anime_id = ? AND state = 'visible'").bind(pid, animeId).first();
+      if (!parent) throw notFound('Комментарий, на который ты отвечаешь, удалён');
+      if (await blockedEither(env, u.id, parent.user_id)) throw new HttpError(403, 'Ответить этому пользователю нельзя');
+    }
+    await limitAction(env, 'comment:min:' + u.id, 4, 60, 'Не так быстро: подожди минуту');
+    await limitAction(env, 'comment:day:' + u.id, 150, 86400, 'Дневной лимит комментариев исчерпан');
+    const dup = await env.DB.prepare('SELECT 1 FROM comments WHERE user_id = ? AND anime_id = ? AND body = ? AND created_at > ?').bind(u.id, animeId, text, now() - 600).first();
+    if (dup) throw new HttpError(409, 'Такой комментарий уже отправлен');
+    const a = await getAnime(animeId).catch(() => null);
+    if (!a) throw notFound('Тайтл не найден');
+    const root = parent ? parent.parent_id ?? parent.id : null;
+    const replyTo = parent && parent.parent_id ? parent.user_id : null;
+    const r = await env.DB.prepare('INSERT INTO comments (anime_id, anime_url, anime_title, user_id, parent_id, reply_to, body, spoiler, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(animeId, a.url, a.title.slice(0, 200), u.id, root, replyTo, text, b.spoiler === true ? 1 : 0, now()).run();
+    const newId = Number(r.meta.last_row_id);
+    if (root) {
+      await env.DB.prepare('UPDATE comments SET replies = replies + 1 WHERE id = ?').bind(root).run();
+      await notify(env, parent!.user_id, 'reply', u.id, newId);
+    }
+    return json({ comment: toComment((await loadComment(env, newId, u.id))!, u.id, isAdmin(u)) });
+  });
+
+  router.put('/api/comments/:id', async (req, { env }, { id }) => {
+    const cid = validId(id);
+    if (!cid) throw bad('Некорректный комментарий');
+    const { u } = await requireAuthor(req, env);
+    const b = await body<{ body?: unknown; spoiler?: unknown }>(req);
+    const text = cleanBody(b.body, COMMENT_MAX);
+    if (!text) throw bad(`Комментарий: от 1 до ${COMMENT_MAX} символов`);
+    if (hasLink(text) && (await accountAge(env, u.id)) < LINK_AGE) throw bad('Ссылки можно оставлять через три дня после регистрации');
+    await limitAction(env, 'comment:edit:' + u.id, 20, 3600, 'Слишком много правок: попробуй позже');
+    const r = await env.DB.prepare("UPDATE comments SET body = ?, spoiler = ?, edited_at = ? WHERE id = ? AND user_id = ? AND state = 'visible'").bind(text, b.spoiler === true ? 1 : 0, now(), cid, u.id).run();
+    if (!r.meta.changes) throw notFound('Комментарий не найден');
+    return json({ comment: toComment((await loadComment(env, cid, u.id))!, u.id, isAdmin(u)) });
+  });
+
+  /** Удаление: автор — «удалён», админ — «скрыт модератором». Ответы остаются. */
+  router.del('/api/comments/:id', async (req, { env }, { id }) => {
+    const cid = validId(id);
+    if (!cid) throw bad('Некорректный комментарий');
+    const u = await requireUser(req, env);
+    const c = await env.DB.prepare('SELECT id, parent_id, user_id, state FROM comments WHERE id = ?').bind(cid).first<{ id: number; parent_id: number | null; user_id: number; state: string }>();
+    if (!c || (c.user_id !== u.id && !isAdmin(u))) throw notFound('Комментарий не найден');
+    if (c.state !== 'visible') return json({ ok: true });
+    const own = c.user_id === u.id;
+    const stmts = [env.DB.prepare(own ? "UPDATE comments SET state = 'deleted', body = '' WHERE id = ? AND state = 'visible'" : "UPDATE comments SET state = 'hidden' WHERE id = ? AND state = 'visible'").bind(cid)];
+    if (c.parent_id) stmts.push(env.DB.prepare('UPDATE comments SET replies = MAX(replies - 1, 0) WHERE id = ?').bind(c.parent_id));
+    if (!own) stmts.push(env.DB.prepare("UPDATE comment_reports SET state = 'hidden' WHERE comment_id = ? AND state = 'open'").bind(cid));
+    await env.DB.batch(stmts);
+    return json({ ok: true });
+  });
+
+  router.post('/api/comments/:id/like', async (req, { env }, { id }) => {
+    const cid = validId(id);
+    if (!cid) throw bad('Некорректный комментарий');
+    const u = await requireUser(req, env);
+    await limitAction(env, 'comment:like:' + u.id, 60, 60, 'Слишком часто');
+    const c = await env.DB.prepare("SELECT user_id FROM comments WHERE id = ? AND state = 'visible'").bind(cid).first<{ user_id: number }>();
+    if (!c) throw notFound('Комментарий не найден');
+    if (c.user_id === u.id) throw bad('Свой комментарий оценить нельзя');
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(cid, u.id, now()).run();
+    let liked = true;
+    if (ins.meta.changes) {
+      await env.DB.prepare('UPDATE comments SET likes = likes + 1 WHERE id = ?').bind(cid).run();
+      const mine = await ownProfile(env, u.id);
+      if (mine?.enabled && !mine.moderated) await notify(env, c.user_id, 'like', u.id, cid);
+    } else {
+      const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(cid, u.id).run();
+      if (del.meta.changes) await env.DB.prepare('UPDATE comments SET likes = MAX(likes - 1, 0) WHERE id = ?').bind(cid).run();
+      liked = false;
+    }
+    const n = await env.DB.prepare('SELECT likes FROM comments WHERE id = ?').bind(cid).first<{ likes: number }>();
+    return json({ liked, likes: n?.likes ?? 0 });
+  });
+
+  router.post('/api/comments/:id/report', async (req, { env }, { id }) => {
+    const cid = validId(id);
+    if (!cid) throw bad('Некорректный комментарий');
+    const u = await requireUser(req, env);
+    const b = await body<{ reason?: unknown }>(req);
+    if (!['spam', 'offensive', 'spoiler', 'other'].includes(String(b.reason))) throw bad('Выбери причину жалобы');
+    const c = await env.DB.prepare("SELECT user_id FROM comments WHERE id = ? AND state = 'visible'").bind(cid).first<{ user_id: number }>();
+    if (!c) throw notFound('Комментарий не найден');
+    if (c.user_id === u.id) throw bad('Это твой комментарий');
+    await limitAction(env, 'comment:report:' + u.id, 20, 86400, 'Дневной лимит жалоб исчерпан');
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)').bind(cid, u.id, String(b.reason), now()).run();
+    if (!r.meta.changes) throw bad('Жалоба уже отправлена');
+    // Несколько независимых жалоб — скрываем до решения модератора
+    await env.DB.prepare(`UPDATE comments SET state = 'hidden' WHERE id = ?1 AND state = 'visible' AND (SELECT COUNT(*) FROM comment_reports WHERE comment_id = ?1 AND state = 'open') >= ${AUTO_HIDE}`).bind(cid).run();
+    return json({ ok: true });
+  });
+
+  /** Лента обсуждений: свежие комментарии по всему сайту. */
+  router.get('/api/community/feed', async (req, { env, url }) => {
+    const u = await currentUser(req, env), v = u?.id ?? 0;
+    const before = intParam(url.searchParams.get('before'), 0, 0, 1e12);
+    const rows = await env.DB.prepare(`${COMMENT_SELECT} WHERE c.state = 'visible' AND (?3 = 0 OR c.id < ?3) AND ${COMMENT_VISIBLE} ORDER BY c.id DESC LIMIT 31`).bind(v, 0, before).all<CommentRow>();
+    const page = rows.results.slice(0, 30);
+    return json({ items: page.map((r) => toComment(r, v, false, true)), nextCursor: rows.results.length > 30 ? page[page.length - 1].id : null });
+  });
+
+  /** Обсуждаемое: тайтлы с наибольшим числом комментариев за неделю. */
+  router.get('/api/community/hot', async (_req, { env }) => {
+    const rows = await env.DB.prepare("SELECT anime_id AS id, anime_url AS url, anime_title AS title, COUNT(*) AS n FROM comments WHERE state = 'visible' AND created_at > ? GROUP BY anime_id ORDER BY n DESC LIMIT 10").bind(now() - 7 * 86400).all<{ id: number; url: string; title: string; n: number }>();
+    return json({ items: rows.results });
+  });
+
+  router.get('/api/social/profiles/:handle/comments', async (req, { env, url }, { handle }) => {
+    const p = await visibleProfile(env, handle);
+    const u = await currentUser(req, env), v = u?.id ?? 0;
+    const before = intParam(url.searchParams.get('before'), 0, 0, 1e12);
+    const rows = await env.DB.prepare(`${COMMENT_SELECT} WHERE c.user_id = ?3 AND c.state = 'visible' AND (?4 = 0 OR c.id < ?4) AND ${COMMENT_VISIBLE} ORDER BY c.id DESC LIMIT 21`).bind(v, 0, p.user_id, before).all<CommentRow>();
+    const page = rows.results.slice(0, 20);
+    return json({ items: page.map((r) => toComment(r, v, false, true)), nextCursor: rows.results.length > 20 ? page[page.length - 1].id : null });
+  });
+
+  const people = (list: 'followers' | 'following') => async (_req: Request, { env }: Ctx, { handle }: Record<string, string>) => {
+    const p = await visibleProfile(env, handle);
+    const sql = list === 'followers'
+      ? 'SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f JOIN social_profiles s ON s.user_id = f.follower_id WHERE f.target_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY f.created_at DESC LIMIT 200'
+      : 'SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f JOIN social_profiles s ON s.user_id = f.target_id WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY f.created_at DESC LIMIT 200';
+    const rows = await env.DB.prepare(sql).bind(p.user_id).all<any>();
+    return json({ items: rows.results.map(toAuthor).filter(Boolean) });
+  };
+  router.get('/api/social/profiles/:handle/followers', people('followers'));
+  router.get('/api/social/profiles/:handle/following', people('following'));
+
+  // ---------- Личные сообщения ----------
+
+  router.get('/api/community/counts', async (req, { env }) => json(await counts(env, await requireUser(req, env))));
+
+  router.get('/api/dm', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const rows = await env.DB.prepare(`SELECT t.*, p.handle, p.display_name, p.avatar, p.enabled, p.moderated, m.body AS m_body, m.sender_id AS m_sender, m.deleted AS m_deleted, m.created_at AS m_at,
+      (SELECT COUNT(*) FROM dm_messages x WHERE x.thread_id = t.id AND x.sender_id <> ?1 AND x.deleted = 0 AND x.id > CASE WHEN t.user_lo = ?1 THEN MAX(t.lo_read, t.lo_cleared) ELSE MAX(t.hi_read, t.hi_cleared) END) AS unread
+      FROM dm_threads t JOIN social_profiles p ON p.user_id = CASE WHEN t.user_lo = ?1 THEN t.user_hi ELSE t.user_lo END
+      LEFT JOIN dm_messages m ON m.id = t.last_id
+      WHERE (t.user_lo = ?1 OR t.user_hi = ?1) AND t.last_id > CASE WHEN t.user_lo = ?1 THEN t.lo_cleared ELSE t.hi_cleared END
+      AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = p.user_id)
+      ORDER BY t.last_at DESC LIMIT 100`).bind(u.id).all<any>();
+    const items: DmThread[] = rows.results.flatMap((r) => {
+      const peer = toAuthor(r);
+      if (!peer) return [];
+      return [{ peer, unread: r.unread, lastAt: r.last_at, last: r.m_at ? { body: r.m_deleted ? '' : excerpt(r.m_body, 80), mine: r.m_sender === u.id, at: r.m_at, deleted: !!r.m_deleted } : null }];
+    });
+    return json({ items });
+  });
+
+  router.get('/api/dm/:handle', async (req, { env, url }, { handle }) => {
+    const u = await requireUser(req, env);
+    const peer = await visibleProfile(env, handle);
+    if (peer.user_id === u.id) throw bad('Это твой профиль');
+    const [mine, t] = await Promise.all([ownProfile(env, u.id), threadOf(env, u.id, peer.user_id)]);
+    const before = intParam(url.searchParams.get('before'), 0, 0, 1e12);
+    let messages: DmMessage[] = [], nextCursor: number | null = null;
+    if (t) {
+      const s = side(t, u.id);
+      const rows = await env.DB.prepare('SELECT id, sender_id, body, deleted, created_at FROM dm_messages WHERE thread_id = ? AND id > ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT 51').bind(t.id, s.cleared, before, before).all<any>();
+      const page = rows.results.slice(0, 50);
+      nextCursor = rows.results.length > 50 ? page[page.length - 1].id : null;
+      messages = page.reverse().map((m) => ({ id: m.id, mine: m.sender_id === u.id, body: m.deleted ? '' : m.body, deleted: !!m.deleted, at: m.created_at }));
+      if (!before && t.last_id > s.read) await env.DB.prepare(`UPDATE dm_threads SET ${s.readCol} = ? WHERE id = ?`).bind(t.last_id, t.id).run();
+    }
+    const reason = await sendCheck(env, u, mine, peer, t);
+    const res: DmConversation = { peer: { ...toAuthor(peer)!, dmPolicy: peer.dm_policy }, canSend: !reason, reason, messages, nextCursor };
+    return json(res);
+  });
+
+  router.post('/api/dm/:handle', async (req, { env }, { handle }) => {
+    const { u, p: mine } = await requireAuthor(req, env);
+    const peer = await visibleProfile(env, handle);
+    const b = await body<{ body?: unknown }>(req);
+    const text = cleanBody(b.body, MESSAGE_MAX);
+    if (!text) throw bad(`Сообщение: от 1 до ${MESSAGE_MAX} символов`);
+    let t = await threadOf(env, u.id, peer.user_id);
+    const reason = await sendCheck(env, u, mine, peer, t);
+    if (reason) throw new HttpError(403, reason);
+    if (hasLink(text) && (await accountAge(env, u.id)) < LINK_AGE) throw bad('Ссылки можно отправлять через три дня после регистрации');
+    await limitAction(env, 'dm:min:' + u.id, 15, 60, 'Не так быстро: подожди минуту');
+    await limitAction(env, 'dm:day:' + u.id, 400, 86400, 'Дневной лимит сообщений исчерпан');
+    const [lo, hi] = pair(u.id, peer.user_id);
+    if (!t) {
+      await limitAction(env, 'dm:new:' + u.id, 20, 86400, 'Сегодня начато слишком много новых диалогов');
+      await env.DB.prepare('INSERT OR IGNORE INTO dm_threads (user_lo, user_hi, last_at) VALUES (?, ?, ?)').bind(lo, hi, now()).run();
+      t = (await threadOf(env, u.id, peer.user_id))!;
+    }
+    const at = now();
+    const r = await env.DB.prepare('INSERT INTO dm_messages (thread_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)').bind(t.id, u.id, text, at).run();
+    const mid = Number(r.meta.last_row_id);
+    const s = side(t, u.id);
+    await env.DB.prepare(`UPDATE dm_threads SET last_id = MAX(last_id, ?1), last_at = ?2, ${s.readCol} = MAX(${s.readCol}, ?1) WHERE id = ?3`).bind(mid, at, t.id).run();
+    const msg: DmMessage = { id: mid, mine: true, body: text, deleted: false, at };
+    return json({ message: msg });
+  });
+
+  /** Скрыть переписку у себя: собеседник её по-прежнему видит. */
+  router.del('/api/dm/:handle', async (req, { env }, { handle }) => {
+    const u = await requireUser(req, env);
+    const h = publicHandle(handle);
+    if (!h) throw bad('Некорректный профиль');
+    const p = await env.DB.prepare('SELECT user_id FROM social_profiles WHERE handle = ?').bind(h).first<{ user_id: number }>();
+    const t = p ? await threadOf(env, u.id, p.user_id) : null;
+    if (t) await env.DB.prepare(`UPDATE dm_threads SET ${side(t, u.id).clearCol} = last_id, ${side(t, u.id).readCol} = last_id WHERE id = ?`).bind(t.id).run();
+    return json({ ok: true });
+  });
+
+  /** Удалить своё сообщение у обоих. */
+  router.del('/api/dm/messages/:id', async (req, { env }, { id }) => {
+    const u = await requireUser(req, env);
+    const mid = validId(id);
+    if (!mid) throw bad('Некорректное сообщение');
+    const r = await env.DB.prepare("UPDATE dm_messages SET deleted = 1, body = '' WHERE id = ? AND sender_id = ? AND deleted = 0").bind(mid, u.id).run();
+    if (!r.meta.changes) throw notFound('Сообщение не найдено');
+    return json({ ok: true });
+  });
+
+  router.post('/api/dm/messages/:id/report', async (req, { env }, { id }) => {
+    const u = await requireUser(req, env);
+    const mid = validId(id);
+    if (!mid) throw bad('Некорректное сообщение');
+    const m = await env.DB.prepare('SELECT m.id, m.sender_id, m.body FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id WHERE m.id = ? AND m.deleted = 0 AND (t.user_lo = ?2 OR t.user_hi = ?2)').bind(mid, u.id).first<{ id: number; sender_id: number; body: string }>();
+    if (!m || m.sender_id === u.id) throw notFound('Сообщение не найдено');
+    await limitAction(env, 'dm:report:' + u.id, 20, 86400, 'Дневной лимит жалоб исчерпан');
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO dm_reports (message_id, reporter_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)').bind(m.id, u.id, m.sender_id, m.body, now()).run();
+    if (!r.meta.changes) throw bad('Жалоба уже отправлена');
+    return json({ ok: true });
+  });
+
+  // ---------- Уведомления ----------
+
+  router.get('/api/notifications', async (req, { env, url }) => {
+    const u = await requireUser(req, env);
+    const before = intParam(url.searchParams.get('before'), 0, 0, 1e12);
+    const rows = await env.DB.prepare(`SELECT n.id, n.kind, n.created_at, n.seen, p.handle, p.display_name, p.avatar, p.enabled, p.moderated, c.id AS c_id, c.body AS c_body, c.state AS c_state, c.anime_url, c.anime_title
+      FROM notifications n JOIN social_profiles p ON p.user_id = n.actor_id LEFT JOIN comments c ON c.id = n.comment_id
+      WHERE n.user_id = ?1 AND (?2 = 0 OR n.id < ?2) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = n.actor_id)
+      ORDER BY n.id DESC LIMIT 41`).bind(u.id, before).all<any>();
+    const page = rows.results.slice(0, 40);
+    const items: Notice[] = page.flatMap((r) => {
+      const actor = toAuthor(r);
+      if (!actor) return [];
+      if (r.kind !== 'follow' && (!r.c_id || r.c_state !== 'visible')) return [];
+      return [{ id: r.id, kind: r.kind, actor, at: r.created_at, seen: !!r.seen, comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null }];
+    });
+    return json({ items, nextCursor: rows.results.length > 40 ? page[page.length - 1].id : null });
+  });
+
+  router.post('/api/notifications/seen', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    await env.DB.prepare('UPDATE notifications SET seen = 1 WHERE user_id = ? AND seen = 0').bind(u.id).run();
+    return json({ ok: true });
+  });
+
+  // ---------- Модерация ----------
+
+  router.get('/api/admin/community-reports', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    if (!isAdmin(u)) throw new HttpError(403, 'Только для админа');
+    const [c, m] = await Promise.all([
+      env.DB.prepare(`SELECT c.id, MIN(r.reason) AS reason, CASE WHEN SUM(r.state = 'open') > 0 THEN 'open' ELSE MAX(r.state) END AS state, c.body, c.state AS c_state, c.anime_url, c.anime_title, COUNT(*) AS n, MAX(r.created_at) AS at,
+        p.handle, p.display_name, p.avatar, p.enabled, p.moderated
+        FROM comment_reports r JOIN comments c ON c.id = r.comment_id LEFT JOIN social_profiles p ON p.user_id = c.user_id
+        GROUP BY c.id ORDER BY SUM(r.state = 'open') > 0 DESC, at DESC LIMIT 100`).all<any>(),
+      env.DB.prepare(`SELECT r.id, r.state, r.body, r.created_at AS at, m.deleted, p.handle, p.display_name, p.avatar, p.enabled, p.moderated
+        FROM dm_reports r JOIN dm_messages m ON m.id = r.message_id LEFT JOIN social_profiles p ON p.user_id = r.sender_id
+        ORDER BY r.state = 'open' DESC, r.created_at DESC LIMIT 100`).all<any>(),
+    ]);
+    const items: CommunityReport[] = [
+      ...c.results.map((r) => ({ id: r.id, type: 'comment' as const, reason: r.reason, state: r.state, body: r.body, author: toAuthor({ ...r, enabled: 1, moderated: 0 }), anime: { url: r.anime_url, title: r.anime_title }, reports: r.n, createdAt: r.at, targetState: r.c_state })),
+      ...m.results.map((r) => ({ id: r.id, type: 'message' as const, reason: 'message', state: r.state, body: r.body, author: toAuthor({ ...r, enabled: 1, moderated: 0 }), anime: null, reports: 1, createdAt: r.at, targetState: r.deleted ? 'deleted' : 'visible' })),
+    ].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || b.createdAt - a.createdAt);
+    return json({ items });
+  });
+
+  router.post('/api/admin/community-reports/:type/:id', async (req, { env }, { type, id }) => {
+    const u = await requireUser(req, env);
+    if (!isAdmin(u)) throw new HttpError(403, 'Только для админа');
+    const rid = validId(id), b = await body<{ action?: unknown }>(req);
+    if (!rid || !['hide', 'dismiss', 'restore'].includes(String(b.action))) throw bad('Некорректное действие');
+    if (type === 'comment') {
+      if (b.action === 'hide') {
+        const c = await env.DB.prepare('SELECT parent_id, state FROM comments WHERE id = ?').bind(rid).first<{ parent_id: number | null; state: string }>();
+        if (!c) throw notFound('Комментарий не найден');
+        const st = [env.DB.prepare("UPDATE comments SET state = 'hidden' WHERE id = ? AND state <> 'deleted'").bind(rid), env.DB.prepare("UPDATE comment_reports SET state = 'hidden' WHERE comment_id = ? AND state = 'open'").bind(rid)];
+        if (c.parent_id && c.state === 'visible') st.push(env.DB.prepare('UPDATE comments SET replies = MAX(replies - 1, 0) WHERE id = ?').bind(c.parent_id));
+        await env.DB.batch(st);
+      } else {
+        const c = await env.DB.prepare('SELECT parent_id, state FROM comments WHERE id = ?').bind(rid).first<{ parent_id: number | null; state: string }>();
+        if (!c) throw notFound('Комментарий не найден');
+        const st = [env.DB.prepare("UPDATE comments SET state = 'visible' WHERE id = ? AND state = 'hidden'").bind(rid), env.DB.prepare("UPDATE comment_reports SET state = 'dismissed' WHERE comment_id = ? AND state IN ('open','hidden')").bind(rid)];
+        if (c.parent_id && c.state === 'hidden') st.push(env.DB.prepare('UPDATE comments SET replies = replies + 1 WHERE id = ?').bind(c.parent_id));
+        await env.DB.batch(st);
+      }
+    } else if (type === 'message') {
+      if (b.action === 'hide') {
+        const r = await env.DB.prepare('SELECT message_id FROM dm_reports WHERE id = ?').bind(rid).first<{ message_id: number }>();
+        if (!r) throw notFound('Жалоба не найдена');
+        await env.DB.batch([env.DB.prepare("UPDATE dm_messages SET deleted = 1, body = '' WHERE id = ?").bind(r.message_id), env.DB.prepare("UPDATE dm_reports SET state = 'actioned' WHERE message_id = ?").bind(r.message_id)]);
+      } else await env.DB.prepare("UPDATE dm_reports SET state = 'dismissed' WHERE id = ? AND state = 'open'").bind(rid).run();
+    } else throw notFound();
+    return json({ ok: true });
+  });
+}
+
+export { notify };
+export type { Author };

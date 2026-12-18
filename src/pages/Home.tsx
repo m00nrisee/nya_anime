@@ -31,7 +31,7 @@ function MyHome() {
   const nowSec = sched.data?.now ?? Math.floor(Date.now() / 1000);
   const smap: SchedMap = useMemo(() => {
     const m: SchedMap = {};
-    for (const s of sched.data?.items || []) if (!m[s.id]) m[s.id] = { next: s.next, episode: s.episode };
+    for (const s of sched.data?.items || []) if (!s.aired && !m[s.id]) m[s.id] = { next: s.next, episode: s.episode };
     return m;
   }, [sched.data]);
 

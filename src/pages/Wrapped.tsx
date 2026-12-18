@@ -1,3 +1,4 @@
+import { HISTORY_TABS, PageHead, TabLinks } from '../components/layout';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { WrappedResult } from '../../shared/personal';
@@ -15,9 +16,8 @@ export default function Wrapped() {
   const start=Date.UTC(year,0,1), end=Date.UTC(year+1,0,1);
   const padding=(new Date(start).getUTCDay()+6)%7;
   const days=Array.from({length:(end-start)/86400000},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10));
-  return <main className="wrap col" style={{gap:20,paddingTop:28,paddingBottom:64}}>
-    <Link className="link" to="/tracker">← Трекер</Link>
-    <div className="row personal-heading"><div><h1 className="h1">Nya Wrapped</h1></div><label className="row" style={{gap:8}}>Год <select className="field" value={year} onChange={e=>setYear(Number(e.target.value))} style={{width:110}}>{Array.from({length:current-1999},(_,i)=><option key={current-i}>{current-i}</option>)}</select></label></div>
+  return <main className="wrap col" style={{gap:20,paddingBottom:64}}>
+    <PageHead title="История" side={<><TabLinks label="История" tabs={HISTORY_TABS} /><select className="field pill-select" aria-label="Год" value={year} onChange={e=>setYear(Number(e.target.value))}>{Array.from({length:current-1999},(_,i)=><option key={current-i}>{current-i}</option>)}</select></>} />
     {r.error?<ErrorBox text={r.error} retry={r.reload}/>:null}
     {!data&&r.loading?<Skeleton h={340} r={22}/>:null}
     {data?<><div className="wrapped-grid">{[['Тайтлов в истории',data.titles],['Засчитано серий',data.episodes],['Часов по длительности',Math.round(data.minutes/60*10)/10],['Завершено тайтлов',data.completed],['Дней активности',data.activeDays],['Средняя оценка',data.averageScore??'—'],['Пропущено филлеров',data.skippedFillers??'—']].map(([label,value])=><div key={label} className="card wrapped-stat"><span className="muted">{label}</span><strong>{value}</strong></div>)}</div>

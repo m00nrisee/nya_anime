@@ -14,7 +14,13 @@ const Tracker = lazy(() => import('./pages/Tracker'));
 const Top100 = lazy(() => import('./pages/Top100'));
 const Community = lazy(() => import('./pages/Community'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
-const Guides = lazy(() => import('./pages/Guides'));
+const People = lazy(() => import('./pages/People'));
+const ProfileSettings = lazy(() => import('./pages/ProfileSettings'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Genres = lazy(() => import('./pages/Genres'));
+const Franchises = lazy(() => import('./pages/Franchises'));
+const FranchisePage = lazy(() => import('./pages/Franchises').then((m) => ({ default: m.FranchisePage })));
 const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
@@ -47,11 +53,21 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/anime/:id" element={<Title />} />
           <Route path="/catalog" element={<Catalog />} />
+          <Route path="/catalog/ongoing" element={<Catalog key="ongoing" preset="ongoing" />} />
+          <Route path="/catalog/announces" element={<Catalog key="announces" preset="announcement" />} />
+          <Route path="/genres" element={<Genres />} />
+          <Route path="/franchises" element={<Franchises />} />
+          <Route path="/franchises/:key" element={<FranchisePage />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/top100" element={<Top100 />} />
           <Route path="/community" element={<Community />} />
           <Route path="/u/:handle" element={<PublicProfile />} />
-          <Route path="/guides" element={<Guides />} />
+          <Route path="/people" element={<People />} />
+          <Route path="/profile" element={<Private><ProfileSettings /></Private>} />
+          <Route path="/messages" element={<Private><Messages /></Private>} />
+          <Route path="/messages/:handle" element={<Private><Messages /></Private>} />
+          <Route path="/notifications" element={<Private><Notifications /></Private>} />
+          <Route path="/guides" element={<Navigate to="/franchises?tab=guides" replace />} />
           <Route path="/tops" element={<Private><Tops /></Private>} />
           <Route path="/tracker" element={<Private><Tracker /></Private>} />
           <Route path="/import" element={<Private><ImportList /></Private>} />

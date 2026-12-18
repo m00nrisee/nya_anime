@@ -51,6 +51,10 @@ export interface AnimeFull extends AnimeCard {
   malId: number | null;
   shikimoriId: number | null;
   viewingOrder: ViewingItem[];
+  season?: string | null;       // «Осень 2023»
+  source?: string | null;       // первоисточник: манга, ранобэ…
+  directors?: string[];
+  views?: number | null;        // просмотры на Yummy
 }
 
 export interface Entry {
@@ -147,6 +151,7 @@ export interface ScheduleItem {
   next: number;            // unix seconds
   episode: number;         // номер следующей серии
   total: number;           // 0 = неизвестно
+  aired?: boolean;         // уже вышедшая предыдущая серия
 }
 
 export interface ReportItem {

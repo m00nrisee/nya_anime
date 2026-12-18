@@ -1,4 +1,5 @@
 import { SocialModeration } from '../components/SocialModeration';
+import { CommunityModeration } from '../components/CommunityModeration';
 import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
@@ -24,7 +25,7 @@ export default function Settings() {
       <SpoilerSettings />
       <Card title="Публичный профиль"><Link className="btn ghost" to="/community">Настройки сообщества</Link></Card>
       <Data />
-      {user.role === 'admin' ? <><Admin /><SocialModeration /></> : null}
+      {user.role === 'admin' ? <><Admin /><CommunityModeration /><SocialModeration /></> : null}
       </div>
     </main>
   );

@@ -5,23 +5,33 @@ import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { I } from './ui';
 
-/** Крупные разделы, как у AniLiberty; внутри раздела — вкладки. Адреса страниц прежние. */
-type Tab = { to: string; label: string; priv?: boolean };
+/** Четыре раздела; внутри — вкладки. tab.also — адреса, при которых вкладка тоже активна. */
+type Tab = { to: string; label: string; priv?: boolean; exact?: boolean; also?: string[] };
 type Section = { key: string; label: string; tabs: Tab[]; also?: string[] };
 export const SECTIONS: Section[] = [
-  { key: 'find', label: 'Каталог', tabs: [{ to: '/catalog', label: 'Каталог' }, { to: '/top100', label: 'Топ-100' }, { to: '/tops', label: 'Мои топы', priv: true }, { to: '/guides', label: 'Гайды' }] },
-  { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Отчёты', priv: true }] },
-  { key: 'mine', label: 'Мой список', tabs: [{ to: '/tracker', label: 'Трекер', priv: true }, { to: '/history', label: 'История', priv: true }, { to: '/collections', label: 'Коллекции', priv: true }, { to: '/wrapped', label: 'Итоги года', priv: true }], also: ['/import'] },
-  { key: 'people', label: 'Сообщество', tabs: [{ to: '/community', label: 'Сообщество' }], also: ['/u/'] },
+  { key: 'find', label: 'Каталог', tabs: [
+    { to: '/catalog', label: 'Все', exact: true }, { to: '/catalog/ongoing', label: 'Онгоинги' }, { to: '/catalog/announces', label: 'Анонсы' },
+    { to: '/top100', label: 'Топ-100' }, { to: '/genres', label: 'Жанры' }, { to: '/franchises', label: 'Франшизы', also: ['/guides'] },
+  ] },
+  { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
+  { key: 'mine', label: 'Мой список', tabs: [
+    { to: '/tracker', label: 'Трекер', priv: true }, { to: '/collections', label: 'Подборки', priv: true, also: ['/tops'] },
+    { to: '/history', label: 'История', priv: true, also: ['/wrapped'] },
+  ], also: ['/import'] },
+  { key: 'people', label: 'Сообщество', tabs: [
+    { to: '/community', label: 'Обсуждения' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
+  ], also: ['/notifications'] },
 ];
-const inSection = (s: Section, path: string) =>
-  s.tabs.some((t) => path === t.to || path.startsWith(t.to + '/')) || !!s.also?.some((p) => path.startsWith(p));
+const tabActive = (t: Tab, path: string) =>
+  path === t.to || (!t.exact && path.startsWith(t.to + '/')) || !!t.also?.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'));
+const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
 
 export function Header() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const sections = SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !t.priv || user) })).filter((s) => s.tabs.length);
   const current = sections.find((s) => inSection(s, pathname));
+  const counts = useCounts(!!user, pathname);
   return (
     <>
       <header className="wrap header">
@@ -37,22 +47,49 @@ export function Header() {
           ))}
         </nav>
         <Search />
-        {user ? <UserMenu /> : (
+        {user ? (
+          <div className="row" style={{ gap: 6 }}>
+            <Link to="/notifications" className="icon-btn hdr-ico" aria-label={'Уведомления' + (counts.notifications ? ', новых: ' + counts.notifications : '')}>
+              <I.bell size={18} />{counts.notifications ? <b className="dot-count">{counts.notifications > 99 ? '99+' : counts.notifications}</b> : null}
+            </Link>
+            <Link to="/messages" className="icon-btn hdr-ico" aria-label={'Сообщения' + (counts.messages ? ', непрочитанных: ' + counts.messages : '')}>
+              <I.chat size={18} />{counts.messages ? <b className="dot-count">{counts.messages > 99 ? '99+' : counts.messages}</b> : null}
+            </Link>
+            <UserMenu handle={counts.handle} />
+          </div>
+        ) : (
           <div className="row" style={{ gap: 8 }}>
             <Link to="/login" className="btn ghost sm">Войти</Link>
-            <Link to="/register" className="btn primary sm" style={{ boxShadow: 'none' }}>Регистрация</Link>
+            <Link to="/register" className="btn primary sm">Регистрация</Link>
           </div>
         )}
       </header>
       {current && current.tabs.length > 1 ? (
         <nav className="wrap subnav" aria-label={current.label}>
           {current.tabs.map((t) => (
-            <NavLink key={t.to} to={t.to}>{t.label}</NavLink>
+            <Link key={t.to} to={t.to} className={tabActive(t, pathname) ? 'active' : undefined} aria-current={tabActive(t, pathname) ? 'page' : undefined}>{t.label}</Link>
           ))}
         </nav>
       ) : null}
     </>
   );
+}
+
+type Counts = { messages: number; notifications: number; handle: string | null };
+/** Счётчики непрочитанного: при смене страницы и раз в минуту, пока вкладка открыта. */
+function useCounts(on: boolean, path: string): Counts {
+  const [c, setC] = useState<Counts>({ messages: 0, notifications: 0, handle: null });
+  useEffect(() => {
+    if (!on) { setC({ messages: 0, notifications: 0, handle: null }); return; }
+    let alive = true;
+    const load = () => { if (document.visibilityState === 'visible') api.get<Counts>('/api/community/counts').then((r) => alive && setC(r)).catch(() => {}); };
+    load();
+    const t = window.setInterval(load, 60000);
+    const ev = () => load();
+    window.addEventListener('nya:counts', ev);
+    return () => { alive = false; window.clearInterval(t); window.removeEventListener('nya:counts', ev); };
+  }, [on, path]);
+  return c;
 }
 
 function Search() {
@@ -160,7 +197,7 @@ function Search() {
   );
 }
 
-function UserMenu() {
+function UserMenu({ handle }: { handle: string | null }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -174,13 +211,15 @@ function UserMenu() {
   return (
     <div style={{ position: 'relative' }} ref={ref}>
       <button className="avatar" aria-label="Меню аккаунта" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {(user.name || user.login).slice(0, 1).toUpperCase()}
+        {Array.from(user.name || user.login)[0]?.toUpperCase()}
       </button>
       {open ? (
         <div className="menu" onClick={() => setOpen(false)}>
           <div className="who">{user.name}{user.role === 'admin' ? ' · админ' : ''}</div>
-          <Link to="/history">История и статистика</Link>
+          <Link to={handle ? '/u/' + handle : '/profile'}>{handle ? 'Мой профиль' : 'Создать профиль'}</Link>
+          <Link to="/profile">Настройки профиля</Link>
           <Link to="/settings">Настройки и Telegram</Link>
+          <Link to="/import">Импорт списка</Link>
           <button onClick={async () => { await logout(); nav('/'); }}>Выйти</button>
         </div>
       ) : null}

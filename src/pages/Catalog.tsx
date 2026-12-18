@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AnimeCard } from '../../shared/types';
 import StorySearch from '../components/StorySearch';
 import '../components/personal.css';
@@ -23,8 +23,11 @@ const STATUS = [['released', 'Вышел'], ['ongoing', 'Онгоинг'], ['ann
 const SORTS = [['top', 'По популярности'], ['rating', 'По оценке'], ['views', 'По просмотрам'], ['year', 'Сначала новые'], ['title', 'По названию']] as const;
 const RATINGS = ['', '7', '7.5', '8', '8.5', '9'];
 
-export default function Catalog() {
+/** preset — подраздел каталога с зафиксированным статусом: онгоинги или анонсы. */
+export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement' }) {
   const { user } = useAuth();
+  const nav = useNavigate();
+  const [rolling, setRolling] = useState(false);
   const [sp, setSp] = useSearchParams();
   const [genres, setGenres] = useState<{ id: number; title: string }[]>([]);
   const [items, setItems] = useState<Item[]>([]);
@@ -41,7 +44,7 @@ export default function Catalog() {
   const f = {
     genres: sp.getAll('genres'),
     types: sp.getAll('types'),
-    status: sp.getAll('status'),
+    status: preset ? [preset] : sp.getAll('status'),
     len: sp.get('len') || '',
     sort: sp.get('sort') || 'top',
     min: sp.get('min_rating') || '',
@@ -50,7 +53,7 @@ export default function Catalog() {
     hooks: sp.get('hooks') === '1',
     hide: sp.get('hide_watched') === '1',
   };
-  const key = sp.toString();
+  const key = (preset || '') + '|' + sp.toString();
 
   const query = (offset: number) => {
     const [ef, et] = f.len ? f.len.split('-') : ['', ''];
@@ -88,6 +91,24 @@ export default function Catalog() {
     }
   };
 
+  /** Случайный тайтл среди подходящих под фильтры: случайная страница из первых трёхсот, затем случайный элемент. */
+  const random = async () => {
+    setRolling(true);
+    try {
+      let pool: Item[] = [];
+      for (const off of [Math.floor(Math.random() * 8) * PAGE, 0]) {
+        pool = (await api.get<{ items: Item[] }>('/api/anime/catalog' + query(off))).items.filter((a) => a.mine?.status !== 'completed');
+        if (pool.length) break;
+      }
+      if (pool.length) nav('/anime/' + pool[Math.floor(Math.random() * pool.length)].url);
+      else setError('Под эти фильтры ничего не нашлось');
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setRolling(false);
+    }
+  };
+
   const set = (k: string, v: string | string[] | boolean) => {
     const n = new URLSearchParams(sp);
     n.delete(k);
@@ -103,7 +124,7 @@ export default function Catalog() {
     if (f.hooks) out.push({ label: 'Цепляет с 1-й серии', off: () => set('hooks', false) });
     for (const g of f.genres) out.push({ label: genres.find((x) => String(x.id) === g)?.title || g, off: () => toggle('genres', g) });
     for (const t of f.types) out.push({ label: TYPES.find((x) => x[0] === t)?.[1] || t, off: () => toggle('types', t) });
-    for (const s of f.status) out.push({ label: STATUS.find((x) => x[0] === s)?.[1] || s, off: () => toggle('status', s) });
+    if (!preset) for (const s of f.status) out.push({ label: STATUS.find((x) => x[0] === s)?.[1] || s, off: () => toggle('status', s) });
     if (f.len) out.push({ label: 'Серий: ' + LENS.find((x) => x[0] === f.len)?.[1], off: () => set('len', '') });
     if (f.min) out.push({ label: 'Оценка от ' + f.min, off: () => set('min_rating', '') });
     if (f.from || f.to) out.push({ label: `Годы ${f.from || '…'}–${f.to || '…'}`, off: () => { const n = new URLSearchParams(sp); n.delete('from_year'); n.delete('to_year'); setSp(n, { replace: true }); } });
@@ -115,9 +136,11 @@ export default function Catalog() {
   return (
     <main className="wrap" style={{ paddingBottom: 64 }}>
       <PageHead
-        title="Каталог"
+        title={preset === 'ongoing' ? 'Онгоинги' : preset === 'announcement' ? 'Анонсы' : 'Каталог'}
         side={
           <>
+            {preset === 'announcement' && user ? <Link className="btn ghost sm" to="/reports">Сводка недели</Link> : null}
+            <button className="btn ghost sm" disabled={rolling} onClick={random} title="Случайный тайтл с учётом фильтров"><I.shuffle size={15} />Случайное</button>
             <select className="field" aria-label="Сортировка" value={f.sort} onChange={(e) => set('sort', e.target.value === 'top' ? '' : e.target.value)} style={{ width: 'auto', height: 36, borderRadius: 999, padding: '0 14px', background: 'var(--pill)', border: 0, fontWeight: 600, fontSize: 13 }}>
               {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
@@ -179,11 +202,11 @@ export default function Catalog() {
             {TYPES.map(([v, l]) => <button key={v} className="pill-toggle" aria-pressed={f.types.includes(v)} onClick={() => toggle('types', v)}>{l}</button>)}
           </div>
         </Group>
-        <Group title="Статус">
+        {preset ? null : <Group title="Статус">
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {STATUS.map(([v, l]) => <button key={v} className="pill-toggle" aria-pressed={f.status.includes(v)} onClick={() => toggle('status', v)}>{l}</button>)}
           </div>
-        </Group>
+        </Group>}
         <Group title="Оценка на Yummy">
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {RATINGS.map((v) => <button key={v} className="pill-toggle" aria-pressed={f.min === v} onClick={() => set('min_rating', v)}>{v ? 'от ' + v : 'Любая'}</button>)}

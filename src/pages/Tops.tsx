@@ -5,7 +5,7 @@ import { STATUS_LABEL } from '../../shared/types';
 import { PublishTop } from '../components/PublishTop';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
-import { PageHead } from '../components/layout';
+import { PageHead, PICKS_TABS, TabLinks } from '../components/layout';
 import { plural } from '../lib/format';
 import { COUNT_CHOICES, shortfallText, topBuildBody, type CountChoice } from '../lib/topCount';
 
@@ -31,7 +31,7 @@ export default function Tops() {
 
   return (
     <main className="wrap" style={{ paddingBottom: 64 }}>
-      <PageHead title="Мои топы" count={tops.data ? list.length : null} side={<button className="btn primary sm" onClick={() => pick(NEW)}><I.plus size={14} />Новый топ</button>} />
+      <PageHead title="Подборки" count={tops.data ? list.length : null} side={<><TabLinks label="Подборки" tabs={PICKS_TABS} /><button className="btn primary sm" onClick={() => pick(NEW)}><I.plus size={14} />Новый топ</button></>} />
       {tops.error ? <ErrorBox text={tops.error} retry={tops.reload} /> : null}
       <div role="tablist" aria-label="Сохранённые топы" className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
         {tops.loading && !tops.data ? [0, 1, 2].map((i) => <Skeleton key={i} w={160} h={44} r={999} />) : null}

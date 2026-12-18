@@ -28,7 +28,9 @@ export default function Calendar() {
   const isMine = (x: Item) => !!x.mine && x.mine.status !== 'dropped';
   const pool = onlyMine ? items.filter(isMine) : items;
 
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+  // i = -1 — вчера: серии, которые уже вышли
+  const days = useMemo(() => Array.from({ length: 8 }, (_, k) => {
+    const i = k - 1;
     const d = today + i;
     const all = pool.filter((x) => dayIndex(x.next) === d);
     const my = items.filter((x) => dayIndex(x.next) === d && isMine(x)).length;
@@ -79,13 +81,13 @@ export default function Calendar() {
         />
         <div className="col" style={{ gap: 40 }}>
           <section className="col" style={{ gap: 18, minWidth: 0 }}>
-            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
+            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
               {days.map(({ i, d, n, my }) => {
                 const on = i === day;
                 const dt = tash(d * 86400 - 5 * 3600 + 3600);
                 return (
                   <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 64, border: 0, borderRadius: 12, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 2, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === -1 ? 'Вчера' : i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
                     <span style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{dt.getUTCDate()}</span>
                     <span style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', color: my ? (on ? 'var(--accent)' : 'var(--accent-soft)') : on ? '#5b5468' : 'var(--muted-2)' }}>
                       {my ? (onlyMine ? `${my} твоих` : `${n} · ${my} мои`) : n}

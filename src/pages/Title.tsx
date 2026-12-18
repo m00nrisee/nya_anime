@@ -11,7 +11,9 @@ import { fullPoster } from '../lib/entry';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
-import { eps, plural } from '../lib/format';
+import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
+import { PCard, SecHead, Rating } from '../components/layout';
+import { Comments } from '../components/Comments';
 import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
@@ -96,7 +98,6 @@ export default function Title() {
     } catch (e: any) { toast(e.message); }
   };
   const nextEp = Math.min(ep + 1, total || ep + 1);
-  const meta = [a.kind, a.year, total ? eps(total) : null, a.status, a.studios[0], a.minAge].filter(Boolean) as (string | number)[];
 
   return (
     <div className="page">
@@ -105,19 +106,13 @@ export default function Title() {
         <section className="row" style={{ gap: 32, alignItems: 'flex-start' }}>
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 240, borderRadius: 14, boxShadow: '0 20px 50px #00000080', flexShrink: 0 }} />
           <div className="grow col" style={{ gap: 14, minWidth: 0 }}>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {meta.map((m, i) => <span key={i} className="chip">{m}</span>)}
-              {r.data.archive ? <span className="chip accent">#{r.data.archive.rank} в Топ-100</span> : null}
-            </div>
+            {r.data.archive ? <span className="chip accent" style={{ alignSelf: 'flex-start' }}>#{r.data.archive.rank} в Топ-100</span> : null}
             <h1 style={{ fontSize: a.title.length > 40 ? 28 : 36, fontWeight: 800, letterSpacing: '-0.025em', lineHeight: 1.1, overflowWrap: 'anywhere' }}>{a.title}</h1>
             {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div style={{ fontSize: 14, color: 'var(--muted)', marginTop: -8 }}>{a.otherTitles[0]}</div> : null}
             <div className="row" style={{ gap: 22, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               {([['MyAnimeList', a.ratings.mal], ['Shikimori', a.ratings.shikimori], ['Yummy Anime', a.ratings.yummy]] as const).filter(([, v]) => v).map(([k, v]) => (
                 <div key={k}><div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
               ))}
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', fontSize: 13, fontWeight: 600, color: 'var(--accent-pale)' }}>
-                {a.genres.map((g, i) => <span key={g}>{i ? '· ' : ''}{g}</span>)}
-              </div>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
               <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
@@ -160,11 +155,14 @@ export default function Title() {
               ) : null}
             </div>
             {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 13 }}>Почему бросил: {entry.dropReason}</div> : null}
+            <Facts a={a} total={total} />
           </div>
         </section>
 
         <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
         <AnimeEncyclopedia key={a.id} anime={a} />
+        <Similar key={'s' + a.id} id={a.id} />
+        <Comments key={'c' + a.id} animeId={a.id} />
       </main>
       {scoreOpen ? <ScoreModal value={entry?.score ?? null} onClose={() => setScoreOpen(false)} onPick={(s) => { setScoreOpen(false); save({ score: s, ...(entry ? {} : { status: 'completed' as Status }) }, s ? `Оценка ${s} сохранена` : 'Оценка убрана'); }} /> : null}
       {dropOpen ? <DropModal value={entry?.dropReason ?? ''} onClose={() => setDropOpen(false)} onSave={(reason) => { setDropOpen(false); save({ status: 'dropped', dropReason: reason || null }, 'Отмечено как брошенное. Похожее будет реже в топах.'); }} /> : null}
@@ -433,6 +431,48 @@ function About({ a }: { a: AnimeFull }) {
       <h2 className="h2">О тайтле</h2>
       <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{full || !long ? text : text.slice(0, 300).replace(/\s\S*$/, '') + '…'}</p>
       {long ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Полное описание'}</button> : null}
+    </section>
+  );
+}
+
+/** Таблица фактов о тайтле вместо россыпи чипов. */
+function Facts({ a, total }: { a: AnimeFull; total: number }) {
+  const e = a.episodes;
+  const next = e?.next && e.next * 1000 > Date.now() ? e.next : null;
+  const rows: [string, React.ReactNode][] = [
+    ['Тип', a.kind],
+    ['Статус', a.status],
+    ['Серии', e && a.statusAlias === 'ongoing' ? `вышло ${e.aired} из ${e.count || '?'}` : total ? eps(total) : null],
+    ['Следующая', next ? <>{(e!.aired || 0) + 1}-я через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b> · {fmtDate(next)}, {hhmm(next)}</> : null],
+    ['Сезон', a.season || (a.year ? String(a.year) : null)],
+    ['Жанры', a.genres.length ? a.genres.join(', ') : null],
+    ['Студия', a.studios.length ? a.studios.join(', ') : null],
+    ['Режиссёр', a.directors?.length ? a.directors.join(', ') : null],
+    ['Первоисточник', a.source],
+    ['Серия', a.durationMin ? `${a.durationMin} мин` : null],
+    ['Возраст', a.minAge],
+    ['Трейлер', <a className="link" href={'https://www.youtube.com/results?search_query=' + encodeURIComponent(a.title + ' трейлер')} target="_blank" rel="noreferrer">Найти на YouTube</a>],
+  ];
+  return (
+    <dl className="facts">
+      {rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+function Similar({ id }: { id: number }) {
+  const r = useLoad(() => api.get<{ items: AnimeFull[] }>(`/api/anime/${id}/similar`), [id]);
+  if (!r.data?.items.length) return null;
+  return (
+    <section className="sec">
+      <SecHead title="Похожие" />
+      <div className="grid6">
+        {r.data.items.slice(0, 6).map((x) => (
+          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} />
+        ))}
+      </div>
     </section>
   );
 }

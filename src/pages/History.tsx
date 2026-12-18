@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
-import { PageHead } from '../components/layout';
+import { HISTORY_TABS, PageHead, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
 import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
@@ -16,7 +16,7 @@ export default function History() {
   const stats = useLoad(() => api.get<PeriodStats>('/api/stats/period' + qs(range)), [range.from, range.to, range.bucket]);
   return (
     <main className="wrap col pl-page">
-      <PageHead title="История" />
+      <PageHead title="История" side={<TabLinks label="История" tabs={HISTORY_TABS} />} />
       <PeriodPicker preset={preset} setPreset={setPreset} custom={custom} setCustom={setCustom} />
       {stats.error ? <ErrorBox text={stats.error} retry={stats.reload} /> : null}
       {stats.loading && !stats.data ? <Skeleton h={320} r={22} /> : null}

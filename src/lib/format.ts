@@ -31,3 +31,15 @@ export const fmtDate = (unix: number) => {
   const d = tash(unix);
   return `${d.getUTCDate()} ${MONTH_GEN[d.getUTCMonth()]}`;
 };
+
+/** «5 мин назад», «вчера», «12 марта» — для комментариев и сообщений. */
+export function ago(unix: number, nowSec = Math.floor(Date.now() / 1000)) {
+  const d = nowSec - unix;
+  if (d < 60) return 'только что';
+  if (d < 3600) return `${Math.floor(d / 60)} мин назад`;
+  if (d < 86400) return `${Math.floor(d / 3600)} ч назад`;
+  if (dayIndex(nowSec) - dayIndex(unix) === 1) return 'вчера, ' + hhmm(unix);
+  const t = tash(unix);
+  const y = tash(nowSec).getUTCFullYear() === t.getUTCFullYear() ? '' : ' ' + t.getUTCFullYear();
+  return `${t.getUTCDate()} ${MONTH_GEN[t.getUTCMonth()]}${y}`;
+}

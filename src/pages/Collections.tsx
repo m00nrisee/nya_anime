@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Collection, CollectionSummary } from '../../shared/platform';
 import { COLLECTION_ITEM_LIMIT, COLLECTION_LIMIT } from '../../shared/platform';
-import { PageHead } from '../components/layout';
+import { PageHead, PICKS_TABS, TabLinks } from '../components/layout';
 import { api } from '../lib/api';
 import { moveId } from '../lib/platform';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
@@ -46,7 +46,7 @@ export default function Collections() {
   const items = list.data?.items ?? [];
   return (
     <main className="wrap col pl-page">
-      <PageHead title="Коллекции" count={list.data ? items.length : null} side={<button className="btn primary sm" disabled={items.length >= COLLECTION_LIMIT} onClick={() => setCreating(true)}><I.plus size={14} />Новая</button>} />
+      <PageHead title="Подборки" count={list.data ? items.length : null} side={<><TabLinks label="Подборки" tabs={PICKS_TABS} /><button className="btn primary sm" disabled={items.length >= COLLECTION_LIMIT} onClick={() => setCreating(true)}><I.plus size={14} />Новая</button></>} />
       {list.error ? <ErrorBox text={list.error} retry={list.reload} /> : null}
       {list.loading && !list.data ? <Skeleton h={220} r={22} /> : null}
       {list.data && !items.length ? (

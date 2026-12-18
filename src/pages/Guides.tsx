@@ -1,20 +1,19 @@
 import { Link } from 'react-router-dom';
 import { ErrorBox, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
-import { PageHead } from '../components/layout';
 import { plural } from '../lib/format';
 import { listIncomplete, listVisible, partialText, type GuideFlags } from '../lib/guideStatus';
 
 type G = GuideFlags & { animeId: number; title: string | null; poster: string | null; url: string | null; total: number | null; arcs: number; fillers: number; order?: number; source: string; updatedAt: number };
 
-export default function Guides() {
+/** Список гайдов по сериям: вкладка страницы «Франшизы». */
+export function GuidesList() {
   const r = useLoad(() => api.get<{ items: G[] }>('/api/guides'), []);
   // Неполные гайды (incomplete/aiPending с сервера) больше не пропадают из списка, а идут после готовых с пометкой (BUG-003)
   const visible = (r.data?.items || []).filter(listVisible);
   const items = [...visible.filter((g) => !listIncomplete(g)), ...visible.filter(listIncomplete)];
   return (
-    <main className="wrap" style={{ paddingBottom: 64 }}>
-      <PageHead title="Гайды" count={r.data ? items.length : null} />
+    <>
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       <div className="grid3">
         {r.loading && !r.data ? [0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={150} r={14} />) : null}
@@ -35,6 +34,6 @@ export default function Guides() {
         ))}
       </div>
       {r.data && !items.length ? <div className="empty">Гайдов пока нет. Открой длинный тайтл — гайд соберётся сам.</div> : null}
-    </main>
+    </>
   );
 }

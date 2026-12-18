@@ -1,12 +1,13 @@
 import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
+import { registerCommunityRoutes } from './lib/communityRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
-import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
+import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
@@ -24,6 +25,7 @@ import { seedOwner } from './seed';
 import { sendReport } from './lib/notify';
 import top100 from './data/top100.json';
 import guidesArchive from './data/guides.json';
+import franchises from './data/franchises.json';
 
 export interface Ctx {
   env: Env;
@@ -34,6 +36,7 @@ export interface Ctx {
 export const router = new Router<Ctx>();
 registerSocialRoutes(router);
 registerPlatformRoutes(router);
+registerCommunityRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -231,6 +234,44 @@ router.post('/api/me/import', async (req, { env }) => {
 
 router.get('/api/genres', () => json({ genres: GENRES }));
 
+/** Плитки жанров: по три постера самых популярных тайтлов жанра (запросы к Yummy кэшируются). */
+router.get('/api/genres/overview', async () => {
+  const lists = await Promise.all(GENRES.map(async (g) => {
+    const p = new URLSearchParams({ sort: 'top', limit: '15', offset: '0' });
+    p.append('genres', String(g.id));
+    return catalog(p).catch(() => []);
+  }));
+  // Популярные тайтлы входят во многие жанры: не повторяем постер, уже взятый для другой плитки
+  const used = new Set<string>();
+  const items = GENRES.map((g, i) => {
+    const posters: string[] = [];
+    for (const a of lists[i]) if (a.poster && !used.has(a.poster) && posters.length < 3) { posters.push(a.poster); used.add(a.poster); }
+    return { ...g, posters };
+  });
+  return json({ items }, { headers: { 'cache-control': 'public, max-age=3600' } });
+});
+
+type Franchise = { key: string; title: string; poster: string | null; from: number | null; to: number | null; genres: string[]; rating: number | null; parts: { id: number; url: string; title: string; year: number | null; kind: string | null; poster: string | null; note: string | null }[] };
+const FRANCHISES = franchises as Franchise[];
+
+/** Франшизы: порядок просмотра частей (собран скриптом scripts/build-franchises.mjs). */
+router.get('/api/franchises', () => json({
+  items: FRANCHISES.map(({ parts, ...f }) => ({ ...f, count: parts.length, kinds: [...new Set(parts.map((p) => p.kind).filter(Boolean))] })),
+}, { headers: { 'cache-control': 'public, max-age=3600' } }));
+
+router.get('/api/franchises/:key', async (req, { env }, { key }) => {
+  const f = FRANCHISES.find((x) => x.key === key);
+  if (!f) throw notFound('Франшиза не найдена');
+  const u = await currentUser(req, env);
+  const mine: Record<number, { status: Status; episode: number }> = {};
+  if (u) {
+    const ids = f.parts.map((p) => p.id);
+    const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${ids.map(() => '?').join(',')})`).bind(u.id, ...ids).all<any>()).results;
+    for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+  }
+  return json({ franchise: { ...f, parts: f.parts.map((p) => ({ ...p, mine: mine[p.id] ?? null })) } });
+});
+
 router.get('/api/anime/search', async (req, { url }) => {
   const q = (url.searchParams.get('q') || '').trim();
   if (q.length < 2) return json({ items: [] });
@@ -293,6 +334,12 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
   return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+});
+
+/** Похожие тайтлы по рекомендациям Yummy. */
+router.get('/api/anime/:id/similar', async (_req, _ctx, { id }) => {
+  if (!/^\d{1,10}$/.test(id)) throw bad('Некорректный тайтл');
+  return json({ items: (await recommendations(Number(id))).slice(0, 12) }, { headers: { 'cache-control': 'public, max-age=3600' } });
 });
 
 router.get('/api/anime/:id/encyclopedia',async(req,{env},{id})=>{
@@ -621,7 +668,7 @@ router.get('/api/today', async (req, { env, url }) => {
 router.get('/api/schedule', async (req, { env }) => {
   const u = await currentUser(req, env);
   const t = now();
-  const all = (await schedule()).filter((s) => s.next > t - 3 * 3600 && s.next < t + 8 * 86400);
+  const all = (await schedule(true)).filter((s) => s.next > t - 2 * 86400 && s.next < t + 8 * 86400);
   let mine: Record<number, { status: Status; episode: number }> = {};
   let hidden: any[] = [];
   if (u) {

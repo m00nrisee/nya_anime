@@ -16,6 +16,7 @@ export default function Top100() {
   const [hooks, setHooks] = useState(false);
   const [hide, setHide] = useState(false);
   const [genre, setGenre] = useState('');
+  const [kind, setKind] = useState<'' | 'series' | 'movie'>('');
   const items = r.data?.items || [];
   const genres = useMemo(() => {
     const m = new Map<string, number>();
@@ -23,7 +24,7 @@ export default function Top100() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([g]) => g);
   }, [items]);
   const watched = (t: Item) => t.mine?.status === 'completed' || (!user && t.watched);
-  const list = items.filter((t) => (!hooks || t.hooks === 'Да') && (!hide || !watched(t)) && (!genre || t.genres.includes(genre)));
+  const list = items.filter((t) => (!hooks || t.hooks === 'Да') && (!hide || !watched(t)) && (!genre || t.genres.includes(genre)) && (!kind || (kind === 'movie') === (t.type === 'п/ф')));
 
   const plan = async (t: Item) => {
     if (!user) return toast({ text: 'Войди, чтобы добавлять в планы', action: { label: 'Войти', run: () => (location.href = '/login?next=/top100') } });
@@ -36,7 +37,11 @@ export default function Top100() {
 
   return (
     <main className="wrap" style={{ paddingBottom: 64 }}>
-      <PageHead title="Топ-100" count={r.data ? list.length : null} />
+      <PageHead title="Топ-100" count={r.data ? list.length : null} side={
+        <div className="seg" role="tablist" aria-label="Тип">
+          {([['', 'Все'], ['series', 'Сериалы'], ['movie', 'Фильмы']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={kind === v} onClick={() => setKind(v)}>{l}</button>)}
+        </div>
+      } />
       <div className="col" style={{ gap: 16 }}>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className="switch-btn" aria-pressed={hooks} onClick={() => setHooks(!hooks)}><Switch on={hooks} />Цепляет сразу</button>

@@ -615,3 +615,9 @@
 - Production D1: применены 0007_social, 0008_social_search, 0009_platform (все аддитивные). После: данные на месте, работает прежний код 8c16c533 (совместим со схемой).
 - Деплой кода 86a3ee0 из облачной сессии не прошёл: загрузка статических файлов Workers Assets требует свой одноразовый ключ в заголовке Authorization, а сетевой прокси сессии подменяет его токеном → 401. Новая версия не опубликована, production не затронут.
 - Следующий шаг (владелец, Mac): checkout feat/personal-platform (86a3ee0), npm ci, npm test, npm run deploy; затем smoke. Откат кода: npx wrangler rollback 8c16c533-c52b-455f-90e8-0851104d4039.
+
+### 2026-12-18 — Claude Code — DESIGN-002 «Редизайн всего веб-интерфейса» (IN_PROGRESS)
+- Запрос владельца: прежний дизайн не понравился целиком; пересобрать по загруженным скиллам (.claude/skills/impeccable, .claude/skills/design-taste-frontend).
+- Ветка feat/personal-platform (draft PR #6); резервная копия до редизайна: backup/pre-redesign-2026-12-18 (86a3ee0).
+- Затрагивается только src/ (стили и разметка), index.html и public/fonts; API, worker/, миграции и трек плеера не меняются.
+- ChatGPT: при работе над интерфейсом плеера опирайся на новые токены в src/styles.css и DESIGN.md (появится по итогам), не на старые цвета.

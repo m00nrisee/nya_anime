@@ -22,3 +22,9 @@
 .watch-preview-toolbar button:disabled, .watch-preview-pagination button:disabled { opacity: .4; cursor: default; }
 @media (max-width: 850px) { .watch-preview-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .watch-preview-heading { flex-wrap: wrap; } .watch-preview-screen { aspect-ratio: auto; min-height: 260px; } .watch-preview-screen video { aspect-ratio: 16 / 9; } .watch-preview-toolbar .btn { font-size: 12px; padding: 0 8px; height: 36px; } }
+
+.watch-checkpoint { display: flex; flex-direction: column; gap: 8px; background: #ffffff09; border-radius: 12px; padding: 12px; font-size: 14px; }
+.watch-checkpoint progress { width: 100%; height: 7px; border: 0; border-radius: 5px; overflow: hidden; appearance: none; background: #ffffff14; color: var(--accent); }
+.watch-checkpoint progress::-webkit-progress-bar { background: #ffffff14; }
+.watch-checkpoint progress::-webkit-progress-value { background: var(--accent); }
+.watch-checkpoint progress::-moz-progress-bar { background: var(--accent); }

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { AnimeFull, Entry } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import type { PlaybackStatus } from '../../shared/playback';
+import { playbackResumePoint, updatePlaybackCheckpoint, type PlaybackCheckpoint, type PlayedRange } from '../../shared/playbackProgress';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, type WatchProgress } from '../lib/watchPreview';
@@ -30,6 +31,11 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const [file, setFile] = useState<File | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState(false);
+  const player = useRef<HTMLVideoElement | null>(null);
+  const saved = useRef(new Map<string, PlaybackCheckpoint>());
+  const activeFile = useRef<string | null>(null);
+  const [checkpoint, setCheckpoint] = useState<PlaybackCheckpoint | null>(null);
+  const key = file ? testFileKey(selected, file) : null;
   const page = episodeWindow(count, pageAnchor);
   const episodes = page.start ? Array.from({ length: page.end - page.start + 1 }, (_, i) => page.start + i) : [];
   useEffect(() => {
@@ -38,11 +44,37 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     setLocalUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  function choose(ep: number) {
-    if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
+  function closeFile() {
+    if (player.current) capture(player.current);
+    activeFile.current = null;
     setFile(null);
     setLocalUrl(null);
     setMediaError(false);
+    setCheckpoint(null);
+  }
+  function openFile(f: File) {
+    const id = testFileKey(selected, f);
+    activeFile.current = id;
+    setMediaError(false);
+    setFile(f);
+    setCheckpoint(saved.current.get(id) ?? null);
+  }
+  function capture(video: HTMLVideoElement, ended = false) {
+    if (!key || key !== activeFile.current) return;
+    const played: PlayedRange[] = [];
+    for (let i = 0; i < video.played.length; i++) played.push([video.played.start(i), video.played.end(i)]);
+    const next = updatePlaybackCheckpoint(saved.current.get(key) ?? null, { position: video.currentTime, duration: video.duration, played, ended });
+    if (next) { saved.current.set(key, next); setCheckpoint(next); }
+  }
+  function restore(video: HTMLVideoElement) {
+    if (!key || key !== activeFile.current) return;
+    const position = playbackResumePoint(saved.current.get(key) ?? null, video.duration);
+    if (position > 0) video.currentTime = position;
+    capture(video);
+  }
+  function choose(ep: number) {
+    if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
+    closeFile();
     setSelected(ep);
     setPageAnchor(ep);
   }
@@ -62,20 +94,28 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
         <div className="watch-preview-grid">
           <section className="card watch-preview-main">
             <div className="watch-preview-screen">
-              {localUrl && file ? <video key={localUrl} src={localUrl} controls playsInline preload="metadata" onError={() => setMediaError(true)} /> :
+              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => capture(e.currentTarget, true)} onError={() => setMediaError(true)} /> :
                 <div className="watch-preview-empty">
                   <div className="watch-preview-play"><I.play /></div>
                   <h2 className="h3">Видеоплеер</h2>
                   <p className="muted">{statusError ? 'Не удалось проверить состояние сервера.' : status?.state === 'disabled' ? 'Источник видео пока не подключён.' : 'Для предпросмотра выбери свой видеофайл.'}</p>
                   <label className="btn primary watch-preview-file">
                     Выбрать видеофайл
-                    <input type="file" accept="video/*,.mp4,.webm,.ogg,.mov" onChange={e => { const f = e.target.files?.[0]; if (f) { setMediaError(false); setFile(f); } }} />
+                    <input type="file" accept="video/*,.mp4,.webm,.ogg,.mov" onChange={e => { const f = e.target.files?.[0]; if (f) openFile(f); }} />
                   </label>
                   <p className="watch-preview-note">Файл открывается только в браузере. Он не загружается на сервер.</p>
                 </div>}
             </div>
             {mediaError ? <span className="err" role="alert">Браузер не смог воспроизвести файл. Попробуй MP4 или WebM.</span> : null}
-            {file ? <div className="watch-preview-filebar"><span className="muted clamp2">{file.name}</span><button className="btn ghost sm" onClick={() => { setFile(null); setLocalUrl(null); setMediaError(false); }}>Закрыть файл</button></div> : null}
+            {file ? <div className="watch-preview-filebar"><span className="muted clamp2">{file.name}</span><button className="btn ghost sm" onClick={closeFile}>Закрыть файл</button></div> : null}
+            {file && checkpoint ? <div className="watch-checkpoint">
+              <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontWeight: 600 }}>{checkpoint.complete ? 'Локальный тест: видео просмотрено' : 'Локальный прогресс'}</span>
+                <span className="muted">{formatPosition(checkpoint.position)} / {formatPosition(checkpoint.duration)}</span>
+              </div>
+              <progress max={100} value={Math.min(100, checkpoint.covered / checkpoint.duration * 100)} aria-label="Доля реально проигранного видео" />
+              <div className="watch-preview-note">Просмотрено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}% видео. Перемотка не засчитывается. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
+            </div> : null}
             <div className="watch-preview-toolbar">
               <button className="btn ghost" disabled={selected === null || selected <= 1} onClick={() => selected !== null && choose(selected - 1)}>← Предыдущая</button>
               <span className="muted">{selected === null ? 'Серии ещё не вышли' : `Серия ${selected} из ${count}`}</span>
@@ -103,4 +143,12 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
       </main>
     </div>
   );
+}
+
+/** Сопоставление только внутри текущей страницы, не сохраняем метаданные файла на сервере или в localStorage. */
+function testFileKey(episode: number | null, file: File): string {
+  return JSON.stringify([episode, file.name, file.size, file.lastModified, file.type]);
+}
+function formatPosition(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }

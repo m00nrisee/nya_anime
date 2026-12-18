@@ -21,6 +21,10 @@ describe('worker API smoke', () => {
     expect((await request('/api/personal/recommendations')).status).toBe(401);
     expect((await request('/api/personal/wrapped')).status).toBe(401);
   });
+  it('protects enrichment and file import',async()=>{
+    expect((await request('/api/anime/111/encyclopedia')).status).toBe(401);
+    expect((await request('/api/personal/import-entry',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
+  });
   it('rejects unauthenticated tracker requests', async () => {
     expect((await request('/api/entries')).status).toBe(401);
   });

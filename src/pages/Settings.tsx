@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
 import { I, Switch, useLoad, useToast } from '../components/ui';
@@ -176,6 +177,7 @@ function Data() {
     <Card title="Мои данные" sub="Трекер, история серий, топы, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
       <div className="row" style={{ gap: 10 }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
+        <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>
         <button className="btn ghost sm" disabled={importing} onClick={() => file.current?.click()}>Загрузить из файла</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {const f=e.target.files?.[0];e.target.value="";if(f)void imp(f);}} />
       </div>

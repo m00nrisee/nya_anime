@@ -8,6 +8,8 @@ import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRo
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
 import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
+import { validateImportRequest, importMismatch } from '../shared/externalImport';
+import { loadEncyclopedia } from './lib/wikidata';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
@@ -252,6 +254,14 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
   return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
 });
 
+router.get('/api/anime/:id/encyclopedia',async(req,{env},{id})=>{
+  await requireUser(req,env);
+  if(!/^\d{1,10}$/.test(id))throw bad('Некорректный тайтл');
+  const a=await getAnime(id).catch(()=>null);
+  if(!a)throw notFound('Тайтл не найден');
+  return json(a.malId?await loadEncyclopedia(a.malId):{state:'no_data',workId:null,facts:[]});
+});
+
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
   const u = await currentUser(req, env);
   const a = await getAnime(id).catch(() => null);
@@ -476,6 +486,20 @@ router.get('/api/personal/recommendations', async (req,{env}) => {
   if(results.every(r=>r.status==='rejected')) throw new HttpError(503,'Каталог временно недоступен');
   const cards=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
   return json({items:rankPersonal(cards,excluded,taste.genreWeight),personalized:genres.length>0});
+});
+
+/** Imports only an explicitly selected, exact external ID; never overwrites a tracker entry or fabricates dated view history. */
+router.post('/api/personal/import-entry', async(req,{env})=>{
+  const u=await requireUser(req,env);
+  const item=validateImportRequest(await body<unknown>(req));
+  if(!item)throw bad('Некорректная запись импорта');
+  const a=await getAnime(item.animeId).catch(()=>null);
+  if(!a)throw notFound('Тайтл не найден');
+  const mismatch=importMismatch(item,a);if(mismatch)throw bad(mismatch);
+  const result=await env.DB.prepare(`INSERT INTO entries (user_id,anime_id,status,episode,score,drop_reason,notify,title,url,poster,episodes_total,episodes_aired,duration_min,genres,kind,year,started_at,completed_at,updated_at)
+    VALUES (?,?,?,?,?,NULL,0,?,?,?,?,?,?,?,?,?,NULL,NULL,?) ON CONFLICT(user_id,anime_id) DO NOTHING`)
+    .bind(u.id,a.id,item.status,item.episode,item.score,a.title,a.url,a.poster,a.episodes?.count||null,a.episodes?.aired??null,a.durationMin,JSON.stringify(a.genres),a.kind,a.year,now()).run();
+  return json({state:result.meta.changes?'imported':'exists'});
 });
 
 router.get('/api/personal/wrapped', async (req,{env,url}) => {

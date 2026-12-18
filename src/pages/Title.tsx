@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
+import { AnimeEncyclopedia } from '../components/AnimeEncyclopedia';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -149,6 +150,7 @@ export default function Title() {
         </section>
 
         <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} />
+        <AnimeEncyclopedia key={a.id} anime={a} />
       </main>
       {scoreOpen ? <ScoreModal value={entry?.score ?? null} onClose={() => setScoreOpen(false)} onPick={(s) => { setScoreOpen(false); save({ score: s, ...(entry ? {} : { status: 'completed' as Status }) }, s ? `Оценка ${s} сохранена` : 'Оценка убрана'); }} /> : null}
       {dropOpen ? <DropModal value={entry?.dropReason ?? ''} onClose={() => setDropOpen(false)} onSave={(reason) => { setDropOpen(false); save({ status: 'dropped', dropReason: reason || null }, 'Отмечено как брошенное. Похожее будет реже в топах.'); }} /> : null}

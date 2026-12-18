@@ -13,6 +13,7 @@ const Tops = lazy(() => import('./pages/Tops'));
 const Tracker = lazy(() => import('./pages/Tracker'));
 const Top100 = lazy(() => import('./pages/Top100'));
 const Guides = lazy(() => import('./pages/Guides'));
+const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Login = lazy(() => import('./pages/Login'));
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/guides" element={<Guides />} />
           <Route path="/tops" element={<Private><Tops /></Private>} />
           <Route path="/tracker" element={<Private><Tracker /></Private>} />
+          <Route path="/import" element={<Private><ImportList /></Private>} />
           <Route path="/wrapped" element={<Private><Wrapped /></Private>} />
           <Route path="/reports" element={<Private><Reports /></Private>} />
           <Route path="/settings" element={<Private><Settings /></Private>} />

@@ -6,6 +6,7 @@ import { createSession, currentUser, destroySession, hashPassword, randomToken, 
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
+import { validateBackupHistory } from './lib/backupHistory';
 import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
@@ -133,13 +134,14 @@ router.del('/api/me/ext-token', async (req, { env }) => {
 
 router.get('/api/me/export', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const [entries, tops, dismissed, decisions] = await Promise.all([
+  const [entries, tops, dismissed, decisions, history] = await Promise.all([
     env.DB.prepare('SELECT * FROM entries WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT name, prompt, rules, items, source, created_at, updated_at FROM tops WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT anime_id, kind, title, poster, created_at FROM dismissed WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT anime_id, decision, created_at FROM decisions WHERE user_id = ?').bind(u.id).all(),
+    env.DB.prepare('SELECT anime_id, episode, minutes, at FROM watch_log WHERE user_id = ? ORDER BY at').bind(u.id).all(),
   ]);
-  const data = { format: 'nya-anime-export', version: 1, exportedAt: new Date().toISOString(), login: u.login, entries: entries.results, tops: tops.results, dismissed: dismissed.results, decisions: decisions.results };
+  const data = { format: 'nya-anime-export', version: 1, exportedAt: new Date().toISOString(), login: u.login, entries: entries.results, tops: tops.results, dismissed: dismissed.results, decisions: decisions.results, watchLog: history.results };
   return new Response(JSON.stringify(data, null, 1), {
     headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="nya-anime-${u.login}.json"` },
   });
@@ -149,6 +151,9 @@ router.post('/api/me/import', async (req, { env }) => {
   const u = await requireUser(req, env);
   const d = await body<any>(req);
   if (d?.format !== 'nya-anime-export') throw bad('Это не файл экспорта Nya Anime');
+  const history = validateBackupHistory(d.watchLog,now());
+  if(history===null)throw bad('Некорректная история просмотра в резервной копии');
+  for(const key of ['entries','tops','dismissed','decisions'])if(d[key]!==undefined&&!Array.isArray(d[key]))throw bad('Некорректный формат резервной копии');
   const st: D1PreparedStatement[] = [];
   for (const e of (d.entries || []).slice(0, 5000)) {
     if (!STATUSES.has(e.status) || !e.anime_id || !e.title || !e.url) continue;
@@ -168,8 +173,15 @@ router.post('/api/me/import', async (req, { env }) => {
   for (const x of (d.decisions || []).slice(0, 5000)) {
     st.push(env.DB.prepare('INSERT OR REPLACE INTO decisions (user_id, anime_id, decision, created_at) VALUES (?, ?, ?, ?)').bind(u.id, x.anime_id, x.decision, x.created_at ?? now()));
   }
-  for (let i = 0; i < st.length; i += 100) await env.DB.batch(st.slice(i, i + 100));
-  return json({ ok: true, imported: st.length });
+  for (const h of history) st.push(env.DB.prepare(
+    'INSERT INTO watch_log (user_id,anime_id,episode,minutes,at) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM watch_log WHERE user_id=?1 AND anime_id=?2 AND episode=?3 AND at=?5)'
+  ).bind(u.id,h.anime_id,h.episode,h.minutes,h.at));
+  let imported=0;
+  for (let i = 0; i < st.length; i += 100) {
+    const results=await env.DB.batch(st.slice(i,i+100));
+    imported+=results.reduce((n,x)=>n+(x.meta.changes??0),0);
+  }
+  return json({ ok: true, imported });
 });
 
 // ---------- Тайтлы ----------

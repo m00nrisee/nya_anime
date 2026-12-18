@@ -154,20 +154,32 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
 function Data() {
   const toast = useToast();
   const file = useRef<HTMLInputElement>(null);
+  const [preview,setPreview]=useState<{name:string;data:Record<string,unknown>;counts:number[]}|null>(null);
+  const [importing,setImporting]=useState(false);
   const imp = async (f: File) => {
+    setPreview(null);
     try {
-      const d = JSON.parse(await f.text());
-      const r = await api.post<{ imported: number }>('/api/me/import', d);
-      toast(`Загружено записей: ${r.imported}`);
-    } catch (e: any) { toast(e.message || 'Файл не читается'); }
+      if(f.size>8*1024*1024)throw new Error('Файл больше 8 МБ');
+      const d=JSON.parse(await f.text());
+      if(!d||d.format!=='nya-anime-export'||!['entries','tops','dismissed','decisions','watchLog'].every(k=>d[k]===undefined||Array.isArray(d[k])))throw new Error('Это не резервная копия Nya Anime');
+      setPreview({name:f.name,data:d,counts:['entries','tops','watchLog'].map(k=>d[k]?.length??0)});
+    }catch(e:any){toast(e.message||'Файл не читается');}
+  };
+  const restore=async()=>{
+    if(!preview||importing)return;
+    setImporting(true);
+    try { const r=await api.post<{imported:number}>('/api/me/import',preview.data);toast(`Загружено записей: ${r.imported}`);setPreview(null); }
+    catch(e:any){toast(e.message||'Не удалось загрузить файл');}
+    finally{setImporting(false);}
   };
   return (
-    <Card title="Мои данные" sub="Трекер, топы, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
+    <Card title="Мои данные" sub="Трекер, история серий, топы, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
       <div className="row" style={{ gap: 10 }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
-        <button className="btn ghost sm" onClick={() => file.current?.click()}>Загрузить из файла</button>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && imp(e.target.files[0])} />
+        <button className="btn ghost sm" disabled={importing} onClick={() => file.current?.click()}>Загрузить из файла</button>
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {const f=e.target.files?.[0];e.target.value="";if(f)void imp(f);}} />
       </div>
+      {preview?<div className="col" style={{gap:10,padding:14,borderRadius:12,background:'#ffffff08'}}><strong>Предпросмотр: {preview.name}</strong><span className="muted">Трекер: {preview.counts[0]} · топы: {preview.counts[1]} · история серий: {preview.counts[2]}</span><span className="muted">Совпадающие тайтлы будут заменены данными файла. Перед восстановлением скачай текущую копию. История с одинаковой отметкой времени повторно не добавляется.</span><div className="row" style={{gap:8}}><button className="btn primary sm" disabled={importing} onClick={restore}>{importing?'Восстанавливаю…':'Восстановить'}</button><button className="btn ghost sm" disabled={importing} onClick={()=>setPreview(null)}>Отмена</button></div></div>:null}
     </Card>
   );
 }

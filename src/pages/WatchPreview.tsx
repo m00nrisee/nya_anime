@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { AnimeFull, Entry } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import type { PlaybackStatus } from '../../shared/playback';
+import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { playbackResumePoint, updatePlaybackCheckpoint, type PlaybackCheckpoint, type PlayedRange } from '../../shared/playbackProgress';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
@@ -28,6 +29,17 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const watched = Math.min(count, Math.max(0, entry?.episode ?? 0));
   const [selected, setSelected] = useState(() => chooseEpisode(count, watched, data.progress ?? [], requested));
   const [pageAnchor, setPageAnchor] = useState<number | null>(selected);
+  const markersRequest = useLoad(() => api.get<WatchMarkers>(`/api/anime/${anime.id}/watch-markers`), [anime.id]);
+  const markings = markersRequest.data?.animeId === anime.id ? markersRequest.data : null;
+  const marks = (markings?.markers ?? []).filter(m => m.ep <= count);
+  const markerByEpisode = new Map(marks.map(m => [m.ep,m.kind]));
+  const [skipFillers, setSkipFillers] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState(false);
+  const [navigationNotice, setNavigationNotice] = useState('');
+  const next = adjacentEpisode(count, selected, 1, marks, skipFillers);
+  const previous = adjacentEpisode(count, selected, -1, marks, skipFillers);
+  const currentKind = selected === null ? undefined : markerByEpisode.get(selected);
+  const currentArc = selected === null ? undefined : markings?.arcs.find(a => selected >= a.from && selected <= a.to);
   const [file, setFile] = useState<File | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState(false);
@@ -60,11 +72,12 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     setCheckpoint(saved.current.get(id) ?? null);
   }
   function capture(video: HTMLVideoElement, ended = false) {
-    if (!key || key !== activeFile.current) return;
+    if (!key || key !== activeFile.current) return null;
     const played: PlayedRange[] = [];
     for (let i = 0; i < video.played.length; i++) played.push([video.played.start(i), video.played.end(i)]);
     const next = updatePlaybackCheckpoint(saved.current.get(key) ?? null, { position: video.currentTime, duration: video.duration, played, ended });
     if (next) { saved.current.set(key, next); setCheckpoint(next); }
+    return next;
   }
   function restore(video: HTMLVideoElement) {
     if (!key || key !== activeFile.current) return;
@@ -75,8 +88,19 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   function choose(ep: number) {
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
     closeFile();
+    setNavigationNotice('');
     setSelected(ep);
     setPageAnchor(ep);
+  }
+  function go(step: EpisodeStep, automatic = false) {
+    if (step.episode === null) return;
+    choose(step.episode);
+    if (step.skipped || automatic) setNavigationNotice(`${automatic ? 'Автопереход: с' : 'С'}ерия ${step.episode}${step.skipped ? ` · пропущено ${step.skipped} по гайду` : ''}. Выбери тестовый файл для этой серии.`);
+  }
+  function finish(video: HTMLVideoElement) {
+    const completed = capture(video, true);
+    const target = autoAdvanceTarget(next, { enabled: autoAdvance, ended: video.ended, complete: completed?.complete === true });
+    if (target !== null) go(next, true);
   }
   return (
     <div className="page">
@@ -94,7 +118,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
         <div className="watch-preview-grid">
           <section className="card watch-preview-main">
             <div className="watch-preview-screen">
-              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => capture(e.currentTarget, true)} onError={() => setMediaError(true)} /> :
+              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onError={() => setMediaError(true)} /> :
                 <div className="watch-preview-empty">
                   <div className="watch-preview-play"><I.play /></div>
                   <h2 className="h3">Видеоплеер</h2>
@@ -117,10 +141,19 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <div className="watch-preview-note">Просмотрено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}% видео. Перемотка не засчитывается. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
             </div> : null}
             <div className="watch-preview-toolbar">
-              <button className="btn ghost" disabled={selected === null || selected <= 1} onClick={() => selected !== null && choose(selected - 1)}>← Предыдущая</button>
-              <span className="muted">{selected === null ? 'Серии ещё не вышли' : `Серия ${selected} из ${count}`}</span>
-              <button className="btn ghost" disabled={selected === null || selected >= count} onClick={() => selected !== null && choose(selected + 1)}>Следующая →</button>
+              <button className="btn ghost" disabled={previous.episode === null} aria-label={previous.episode === null ? 'Предыдущая серия недоступна' : `Предыдущая серия ${previous.episode}`} onClick={() => go(previous)}>← {previous.episode === null ? 'Предыдущая' : `${previous.episode} серия`}</button>
+              <div className="col" style={{ gap: 4, textAlign: 'center' }}>
+                <span className="muted">{selected === null ? 'Серии ещё не вышли' : `Серия ${selected} из ${count}`}</span>
+                {currentKind ? <span className="watch-filler-label">{markerLabel(currentKind)} · можно пропустить</span> : currentArc ? <span className="watch-preview-note">Арка {currentArc.index} · {currentArc.from}–{currentArc.to}</span> : null}
+              </div>
+              <button className="btn ghost" disabled={next.episode === null} aria-label={next.episode === null ? 'Следующая серия недоступна' : `Следующая серия ${next.episode}`} onClick={() => go(next)}>{next.episode === null ? 'Следующая' : `${next.episode} серия`} →</button>
             </div>
+            <div className="watch-preview-options">
+              <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => setSkipFillers(e.target.checked)} />Пропускать известные филлеры и пересказы</label>
+              <label><input type="checkbox" checked={autoAdvance} onChange={e => setAutoAdvance(e.target.checked)} />Автопереход после завершения</label>
+            </div>
+            {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
+            {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. Их можно выбрать вручную.</p> : null}
             <div className="watch-preview-note">Озвучки появятся после подключения официального источника. Локальный тест не изменяет историю просмотра.</div>
           </section>
           <aside className="card watch-preview-episodes">
@@ -129,13 +162,17 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <span className="muted" style={{ fontSize: 13 }}>{watched} / {count}</span>
             </div>
             {count ? <>
-              <div className="watch-preview-episode-grid">{episodes.map(ep => <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${ep <= watched ? ' finished' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${ep <= watched ? ', просмотрено' : ''}`} onClick={() => choose(ep)}>{ep}</button>)}</div>
+              <div className="watch-preview-episode-grid">{episodes.map(ep => {
+                const kind = markerByEpisode.get(ep);
+                return <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${ep <= watched ? ' finished' : ''}${kind ? ' skip-episode' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${ep <= watched ? ', просмотрено' : ''}${kind ? ', ' + markerLabel(kind) + ', можно пропустить' : ''}`} title={kind ? markerLabel(kind) + ' · можно пропустить' : `Серия ${ep}`} onClick={() => choose(ep)}>{ep}{kind ? <span aria-hidden="true" className="watch-episode-dot" /> : null}</button>;
+              })}</div>
               {count > 60 ? <div className="watch-preview-pagination">
                 <button className="btn ghost sm" disabled={page.start <= 1} onClick={() => setPageAnchor(Math.max(1, page.start - 60))}>←</button>
                 <span className="muted">{page.start}–{page.end}</span>
                 <button className="btn ghost sm" disabled={page.end >= count} onClick={() => setPageAnchor(page.end + 1)}>→</button>
               </div> : null}
-              <div className="watch-preview-note">Активная серия выделена цветом сайта, просмотренные — зелёным.</div>
+              <div className="watch-preview-note">Активная серия выделена цветом сайта, просмотренные — зелёным. Жёлтая точка — известный филлер или пересказ.</div>
+              {markersRequest.loading ? <span className="watch-preview-note">Загружаю сохранённые метки гайда…</span> : markersRequest.error ? <div className="watch-preview-note">Метки гайда недоступны. <button className="link" onClick={markersRequest.reload}>Повторить</button></div> : markings?.status === 'partial' ? <span className="watch-preview-note">Гайд неполный: пропускаются только известные метки.</span> : !marks.length ? <span className="watch-preview-note">Нет сохранённых меток для вышедших серий.</span> : null}
             </> : <p className="muted">Нет вышедших серий.</p>}
             <a className="btn ghost" href={yummyLink(anime.url)} target="_blank" rel="noreferrer">Открыть карточку на Yummy Anime</a>
           </aside>
@@ -152,3 +189,5 @@ function testFileKey(episode: number | null, file: File): string {
 function formatPosition(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
+
+function markerLabel(kind: SkipKind): string { return kind === 'filler' ? 'Филлер' : 'Пересказ'; }

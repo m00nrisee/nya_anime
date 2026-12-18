@@ -8,6 +8,7 @@ import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRo
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
+import { readWatchMarkers } from '../shared/watchNavigation';
 import { playbackStatus } from './lib/playback';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
@@ -240,6 +241,19 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
   return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+});
+
+// Читаем только сохранённые данные: без генерации гайда, AI, сетевых запросов и изменения D1.
+router.get('/api/anime/:id/watch-markers', async (_req, { env }, { id }) => {
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) throw bad('Некорректный ID тайтла');
+  const animeId = Number(id);
+  const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(animeId).first<{ data: string }>();
+  let guide: unknown;
+  if (row) {
+    try { guide = JSON.parse(row.data); } catch { /* повреждённый кэш не даёт ложных меток */ }
+  }
+  if (guide === undefined) guide = (guidesArchive as Record<string, unknown>)[String(animeId)];
+  return json(readWatchMarkers(animeId, guide));
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {

@@ -20,6 +20,21 @@ describe('worker API smoke', () => {
     expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
+  it('rejects invalid watch marker IDs without DB lookup', async () => {
+    expect((await request('/api/anime/not-a-number/watch-markers')).status).toBe(400);
+  });
+  it('loads saved watch markers with a read-only DB query', async () => {
+    const fakeEnv = { DB: { prepare: (sql: string) => {
+      expect(sql).toBe('SELECT data FROM guides WHERE anime_id = ?');
+      return { bind: (id: number) => {
+        expect(id).toBe(111);
+        return { first: async () => ({data: JSON.stringify({animeId:111,total:220,fillers:[{ep:101,kind:'filler'}]})}) };
+      } };
+    } } } as unknown as Env;
+    const res = await worker.fetch(new Request('https://example.test/api/anime/111/watch-markers'), fakeEnv, exec);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({animeId:111,status:'available',markers:[{ep:101,kind:'filler'}],arcs:[]});
+  });
   it('rejects unauthenticated admin requests', async () => {
     expect((await request('/api/admin/users')).status).toBe(401);
   });

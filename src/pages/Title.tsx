@@ -101,31 +101,31 @@ export default function Title() {
   return (
     <div className="page">
       <Ambient src={a.posterFull || fullPoster(a.poster)} />
-      <main className="wrap col" style={{ gap: 36, paddingTop: 36 }}>
-        <section className="row" style={{ gap: 40, alignItems: 'flex-start' }}>
-          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 270, borderRadius: 18, boxShadow: '0 28px 60px #00000080', flexShrink: 0 }} />
-          <div className="grow col" style={{ gap: 18, paddingTop: 6 }}>
+      <main className="wrap col" style={{ gap: 32, paddingTop: 28, paddingBottom: 64 }}>
+        <section className="row" style={{ gap: 32, alignItems: 'flex-start' }}>
+          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 240, borderRadius: 14, boxShadow: '0 20px 50px #00000080', flexShrink: 0 }} />
+          <div className="grow col" style={{ gap: 14, minWidth: 0 }}>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {meta.map((m, i) => <span key={i} className="chip" style={{ height: 30, fontSize: 14 }}>{m}</span>)}
-              {r.data.archive ? <span className="chip accent" style={{ height: 30, fontSize: 14 }}>#{r.data.archive.rank} в Топ-100</span> : null}
+              {meta.map((m, i) => <span key={i} className="chip">{m}</span>)}
+              {r.data.archive ? <span className="chip accent">#{r.data.archive.rank} в Топ-100</span> : null}
             </div>
-            <h1 style={{ fontSize: a.title.length > 40 ? 42 : 54, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.02, textShadow: '0 2px 24px #00000080' }}>{a.title}</h1>
-            {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div style={{ fontSize: 17, color: 'var(--muted)', marginTop: -10 }}>{a.otherTitles[0]}</div> : null}
-            <div className="row" style={{ gap: 28, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <h1 style={{ fontSize: a.title.length > 40 ? 28 : 36, fontWeight: 800, letterSpacing: '-0.025em', lineHeight: 1.1, overflowWrap: 'anywhere' }}>{a.title}</h1>
+            {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div style={{ fontSize: 14, color: 'var(--muted)', marginTop: -8 }}>{a.otherTitles[0]}</div> : null}
+            <div className="row" style={{ gap: 22, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               {([['MyAnimeList', a.ratings.mal], ['Shikimori', a.ratings.shikimori], ['Yummy Anime', a.ratings.yummy]] as const).filter(([, v]) => v).map(([k, v]) => (
-                <div key={k}><div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
+                <div key={k}><div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
               ))}
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 14, fontWeight: 600, color: 'var(--accent-pale)' }}>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap', fontSize: 13, fontWeight: 600, color: 'var(--accent-pale)' }}>
                 {a.genres.map((g, i) => <span key={g}>{i ? '· ' : ''}{g}</span>)}
               </div>
             </div>
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-              <a className="btn primary lg" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
-                <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю на Yummy Anime` : 'Смотреть на Yummy Anime'}
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+              <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
+                <I.play size={14} />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю` : 'Смотреть на Yummy Anime'}
               </a>
-              {!single ? <button className="btn lg" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
-              <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
-                <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}
+               {!single ? <button className="btn" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
+              <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
+                <I.starLine size={15} style={{ color: 'var(--yellow)' }} />{entry?.score ? `Оценка ${entry.score}` : 'Оценить'}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
             </div>
@@ -135,14 +135,14 @@ export default function Title() {
               if (!p) return null;
               const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
               return (
-                <div className="row" style={{ gap: 12, fontSize: 15, color: 'var(--text-2)' }}>
-                  <span className="bar" style={{ width: 140 }}><i style={{ width: Math.round((p.pos / p.dur) * 100) + '%' }} /></span>
+                <div className="row" style={{ gap: 10, fontSize: 13, color: 'var(--text-2)' }}>
+                  <span className="bar" style={{ width: 120 }}><i style={{ width: Math.round((p.pos / p.dur) * 100) + '%' }} /></span>
                   <span>Остановился на <b style={{ color: 'var(--text)' }}>{single ? mm(p.pos) : `${p.episode}-й, ${mm(p.pos)}`}</b> из {mm(p.dur)}</span>
                 </div>
               );
             })()}
             <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-              <div className="seg" role="radiogroup" aria-label="Статус в трекере" style={{ padding: 5 }}>
+              <div className="seg" role="radiogroup" aria-label="Статус в трекере">
                 {STATUS_ORDER.map((s) => (
                   <button key={s} role="radio" aria-checked={entry?.status === s} onClick={() => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))}>
                     {STATUS_LABEL[s]}
@@ -159,7 +159,7 @@ export default function Title() {
                 </>
               ) : null}
             </div>
-            {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 15 }}>Почему бросил: {entry.dropReason}</div> : null}
+            {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 13 }}>Почему бросил: {entry.dropReason}</div> : null}
           </div>
         </section>
 
@@ -181,7 +181,7 @@ function EpisodeInput({ value, max, onSave }: { value: number; max: number; onSa
     else setV(String(value));
   };
   return (
-    <label className="row" style={{ gap: 8, height: 50, padding: '0 8px 0 16px', borderRadius: 999, background: 'var(--pill)', fontSize: 15, fontWeight: 600 }}>
+    <label className="row" style={{ gap: 8, height: 40, padding: '0 6px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
       Серия
       <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
       <span className="muted">из {max || '?'}</span>
@@ -277,7 +277,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
     // Раньше ошибка загрузки молча прятала весь блок (BUG-002)
     if (!g.error) return null;
     return (
-      <section className="card col" style={{ padding: 28, gap: 16 }}>
+      <section className="card col" style={{ padding: 20, gap: 14 }}>
         <h2 className="h2">Гайд по просмотру</h2>
         {isBusy(g.status) ? (
           <div className="row" style={{ gap: 14, alignItems: 'center' }}>
@@ -302,7 +302,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
   const hasSkip = skipCount > 0;
   const curIdx = guide.arcs.findIndex((x) => episode + 1 >= x.from && episode + 1 <= x.to);
   return (
-    <section className="card col" style={{ padding: 28, gap: 20 }}>
+    <section className="card col" style={{ padding: 20, gap: 16 }}>
       <div className="row" style={{ gap: 14 }}>
         <h2 className="h2">Гайд по просмотру</h2>
         {hasArcs || guide.notes.length ? (
@@ -315,7 +315,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
         ) : null}
       </div>
       <div className="row" style={{ gap: 16 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
+        <span style={{ fontSize: 18, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
         <ArcBar guide={{ ...guide, total }} episode={episode} height={12} />
       </div>
       {hasSkip ? <div className="guide-legend">
@@ -330,7 +330,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
           <div className="row pl-skip">
             <span className="grow col" style={{ gap: 2, minWidth: 220 }}>
               <span style={{ fontWeight: 600 }}>Дальше филлеры: {rangeText(ahead)}</span>
-              <span className="muted" style={{ fontSize: 14 }}>Можно пропустить: они засчитаются как просмотренные и отдельно покажутся в статистике.</span>
+              <span className="muted" style={{ fontSize: 13 }}>Засчитаются как просмотренные</span>
             </span>
             <button className="btn ghost sm" disabled={skipping} onClick={async () => { setSkipping(true); await skipFillers!(ahead); setSkipping(false); }}>{skipping ? 'Засчитываю…' : 'Пропустить и засчитать'}</button>
           </div>
@@ -392,9 +392,9 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
   }) : releases.map(item => ({ item, optional: false, note: item.note }));
   const showRows = mode === 'release' || !!recommended || !advice?.length;
   return (
-    <section className="card col" style={{ padding: 24, gap: 14 }}>
+    <section className="card col" style={{ padding: 20, gap: 12 }}>
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h3 grow" style={{ fontSize: 22 }}>Порядок просмотра</h2>
+        <h2 className="h2 grow">Порядок просмотра</h2>
         {rebuild ? <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={loading} onClick={rebuild}><I.refresh /></button> : null}
       </div>
       <div className="seg guide-order-tabs" role="group" aria-label="Вариант порядка просмотра">
@@ -403,7 +403,7 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
       </div>
       {mode === 'recommended' ? <>
         {advice?.length ? <><span className="muted" style={{ fontSize: 13 }}>Порядок из архива гайдов</span><ol className="guide-order-advice">{advice.map((step, i) => <li key={i}>{step}</li>)}</ol></> : null}
-        {recommended ? <span className="muted" style={{ fontSize: 13 }}>Порядок предложен ИИ и может быть неточным. Дополнения отмечены отдельно.</span> : !advice?.length ? <span className="muted" style={{ fontSize: 14 }}>{loading ? 'Загружаю порядок просмотра…' : 'Рекомендуемый порядок ещё не составлен. Ниже — список по году выхода.'}</span> : null}
+        {recommended ? <span className="muted" style={{ fontSize: 12 }}>Составлен автоматически</span> : !advice?.length ? <span className="muted" style={{ fontSize: 13 }}>{loading ? 'Загружаю…' : 'Пока только по году выхода'}</span> : null}
         {!recommended && !loading ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('release')}>Открыть список тайтлов</button> : null}
       </> : null}
       {showRows ? <div className="col" style={{ gap: 4, maxHeight: 520, overflow: 'auto', margin: '0 -6px', padding: '0 6px' }}>
@@ -429,8 +429,8 @@ function About({ a }: { a: AnimeFull }) {
   const text = a.description || 'Описания пока нет.';
   const long = text.length > 320;
   return (
-    <section className="card col" style={{ padding: 24, gap: 14 }}>
-      <h2 className="h3" style={{ fontSize: 22 }}>О тайтле</h2>
+    <section className="card col" style={{ padding: 20, gap: 12 }}>
+      <h2 className="h2">О тайтле</h2>
       <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{full || !long ? text : text.slice(0, 300).replace(/\s\S*$/, '') + '…'}</p>
       {long ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Полное описание'}</button> : null}
     </section>

@@ -11,7 +11,7 @@ export function CollectionPicker({ animeId, title }: { animeId: number; title: s
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn lg ghost" onClick={() => setOpen(true)}><I.list size={16} />В коллекцию</button>
+      <button className="btn ghost" onClick={() => setOpen(true)}><I.list size={15} />В коллекцию</button>
       {open ? <PickerModal animeId={animeId} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );

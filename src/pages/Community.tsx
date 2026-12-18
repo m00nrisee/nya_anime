@@ -15,13 +15,13 @@ function ProfileEditor({data,onSave}:{data:SocialMe;onSave:(d:SocialMe)=>void}){
  const save=async()=>{setBusy(true);try{const x=await api.put<SocialMe>('/api/social/me',form);onSave(x);setForm(x.profile??defaults);toast('Настройки профиля сохранены');}catch(e){toast(e instanceof Error?e.message:'Ошибка сохранения');}finally{setBusy(false);}};
  return <section className="card col social-card"><h2 className="h3">Мой публичный профиль</h2>
  {form.moderated?<p className="err">Профиль скрыт модератором. Публичные топы не видны.</p>:null}
- <p className="muted">По умолчанию аккаунты закрыты. Выбери отдельный публичный псевдоним и имя. Логин, Telegram, оценки по отдельным тайтлам и история не раскрываются.</p>
+ <p className="muted">Профиль закрыт, пока ты его не откроешь. Логин, Telegram и история не показываются.</p>
  <form className="col" style={{gap:12}} onSubmit={e=>{e.preventDefault();void save();}}>
  <div className="social-fields"><label className="col" style={{gap:6}}>Псевдоним<input className="field" value={form.handle} disabled={busy||form.moderated} placeholder="moonrise" required minLength={3} maxLength={24} pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}" onChange={e=>setForm({...form,handle:e.target.value})}/></label><label className="col" style={{gap:6}}>Публичное имя<input className="field" value={form.displayName} disabled={busy||form.moderated} required maxLength={40} onChange={e=>setForm({...form,displayName:e.target.value})}/></label></div>
  <label className="row social-check"><input type="checkbox" checked={form.enabled} disabled={busy||form.moderated} onChange={e=>setForm({...form,enabled:e.target.checked})}/>Сделать профиль доступным всем, включая гостей</label>
  <label className="row social-check"><input type="checkbox" checked={form.showStats} disabled={busy||form.moderated||!form.enabled} onChange={e=>setForm({...form,showStats:e.target.checked})}/>Показывать счётчики и достижения</label>
  <label className="row social-check"><input type="checkbox" checked={form.compareTaste} disabled={busy||form.moderated||!form.enabled} onChange={e=>setForm({...form,compareTaste:e.target.checked})}/>Разрешить приблизительное сравнение вкусов с согласившимися пользователями</label>
- <p className="muted" style={{fontSize:13}}>Отключение профиля также снимает опубликованные топы с публикации. Оригинальные топы сохраняются. Публичная информация может быть скопирована другими.</p>
+ <p className="muted" style={{fontSize:12}}>Если закрыть профиль, опубликованные топы тоже скроются.</p>
  <div className="row" style={{gap:10,flexWrap:'wrap'}}><button className="btn primary sm" disabled={busy||form.moderated}>{busy?'Сохраняю…':'Сохранить'}</button>{data.profile?.enabled&&!data.profile.moderated?<Link className="btn ghost sm" to={'/u/'+data.profile.handle}>Открыть профиль</Link>:null}</div></form></section>
 }
 export default function Community(){
@@ -33,7 +33,7 @@ export default function Community(){
  const mine=useLoad(()=>user?api.get<SocialMe>('/api/social/me'):Promise.resolve(null),[user?.id]);
  const [busy,setBusy]=useState(false);
  const unblock=async(key:string)=>{setBusy(true);try{await api.del('/api/social/blocks/'+encodeURIComponent(key));mine.reload();}catch(e){toast(e instanceof Error?e.message:'Не удалось снять блокировку');}finally{setBusy(false);}};
- return <main className="wrap col social-page"><div><h1 className="h1">Сообщество</h1><p className="muted">Публичные профили, подписки и аниме-топы.</p></div>
+ return <main className="wrap col social-page"><div className="page-head" style={{paddingBottom:0}}><h1>Сообщество</h1></div>
  {ready&&user?<>{mine.error?<ErrorBox text={mine.error} retry={mine.reload}/>:null}{mine.loading&&!mine.data?<Skeleton h={240} r={20}/>:null}{mine.data?<><div className="social-two"><ProfileEditor key={user.id} data={mine.data} onSave={d=>mine.setData(()=>d)}/><section className="card col social-card"><h2 className="h3">Мои достижения</h2><SocialStatsPanel stats={mine.data.stats}/></section></div>
  {mine.data.following.length?<section className="col" style={{gap:10}}><h2 className="h3">Подписки и друзья</h2><div className="social-people">{mine.data.following.map(p=><ProfileLink key={p.handle} p={p}/>)}</div></section>:null}
  {mine.data.blocked.length?<section className="card col social-card"><h2 className="h3">Блокировки взаимодействия</h2>{mine.data.blocked.map(p=><div key={p.blockKey} className="row" style={{justifyContent:'space-between'}}><span>{p.displayName} · @{p.handle}</span><button className="btn ghost sm" disabled={busy} onClick={()=>unblock(p.blockKey)}>Снять блокировку</button></div>)}</section>:null}</>:null}</>:<Link className="btn ghost" style={{alignSelf:'flex-start'}} to="/login?next=%2Fcommunity">Войти, чтобы создать свой профиль</Link>}

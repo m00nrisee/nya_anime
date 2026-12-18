@@ -9,7 +9,7 @@ export function AnimeEncyclopedia({anime}:{anime:AnimeFull}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[data,setData]=useState<EncyclopediaResult|null>(null);
   const load=async()=>{setBusy(true);try{setData(await api.get<EncyclopediaResult>('/api/anime/'+anime.id+'/encyclopedia'));}catch{setData({state:'unavailable',workId:null,facts:[]});}finally{setBusy(false);}};
   const expand=()=>{setOpen(!open);if(!open&&!busy&&!data&&user&&anime.malId)void load();};
-  return <section className="card col" style={{gap:16,padding:24}}>
+  return <section className="card col" style={{gap:14,padding:20}}>
     <div className="row" style={{justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><h2 className="h3">Энциклопедия</h2><button className="btn ghost sm" aria-expanded={open} onClick={expand}>{open?'Скрыть':'Показать персонажей и создателей'}</button></div>
     {anime.studios.length?<div className="row" style={{gap:8,flexWrap:'wrap'}}><span className="muted">Студии:</span>{anime.studios.map((s,i)=><span className="chip" key={s+i}>{s}</span>)}</div>:null}
     {open?<div className="col" style={{gap:14}}>

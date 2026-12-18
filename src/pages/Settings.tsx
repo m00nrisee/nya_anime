@@ -9,13 +9,15 @@ import { useAuth } from '../lib/auth';
 import type { NotificationSettings, NotificationSettingsPatch } from '../../shared/platform';
 import { HOURS } from '../lib/platform';
 import './platform.css';
+import { PageHead } from '../components/layout';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
   if (!user) return null;
   return (
-    <main className="wrap col" style={{ gap: 24, maxWidth: 880 }}>
-      <h1 className="h1">Настройки</h1>
+    <main className="wrap" style={{ paddingBottom: 64 }}>
+      <PageHead title="Настройки" />
+      <div style={{ columnCount: 2, columnGap: 16 }} className="settings-cols">
       <Telegram user={user} setUser={setUser} />
       <Extension />
       <Profile user={user} setUser={setUser} />
@@ -23,16 +25,17 @@ export default function Settings() {
       <Card title="Публичный профиль"><Link className="btn ghost" to="/community">Настройки сообщества</Link></Card>
       <Data />
       {user.role === 'admin' ? <><Admin /><SocialModeration /></> : null}
+      </div>
     </main>
   );
 }
 
 function Card({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <section className="card col" style={{ padding: 28, gap: 16 }}>
+    <section className="card col" style={{ padding: 20, gap: 14 }}>
       <div className="col" style={{ gap: 4 }}>
-        <h2 className="h3" style={{ fontSize: 22 }}>{title}</h2>
-        {sub ? <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{sub}</p> : null}
+        <h2 className="h2">{title}</h2>
+        {sub ? <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{sub}</p> : null}
       </div>
       {children}
     </section>
@@ -54,7 +57,7 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
     setUser(r.user);
   };
   return (
-    <Card title="Telegram" sub="Бот присылает новые серии того, что смотришь, и отчёт по анонсам по понедельникам. Кнопки в боте сразу меняют трекер на сайте.">
+    <Card title="Telegram" sub="Новые серии и анонсы недели в боте">
       {user.telegram.linked ? (
         <div className="row" style={{ gap: 12 }}>
           <span className="chip green">Привязан{user.telegram.username ? ' · @' + user.telegram.username : ''}</span>
@@ -75,7 +78,7 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
         <button className="btn primary sm" style={{ alignSelf: 'flex-start', boxShadow: 'none' }} onClick={getCode}>Привязать Telegram</button>
       )}
       <div className="col" style={{ gap: 10, paddingTop: 4 }}>
-        <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Для тайтлов в «Смотрю» и «В планах», кроме скрытых из календаря" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
+        <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Смотрю и В планах" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
         <Toggle on={user.notifyReports} label="Отчёт по анонсам" sub="Понедельник, 9:00 по Ташкенту" onClick={() => put({ notifyReports: !user.notifyReports })} />
       </div>
       {user.notifyEpisodes ? <NotifySchedule key={String(user.notifyEpisodes)} /> : null}
@@ -114,7 +117,7 @@ function NotifySchedule() {
         ) : null}
       </div>
       <span className="muted" style={{ fontSize: 14 }}>
-        Проверка выходит раз в 30 минут. Уже отмеченные серии не присылаются.
+        
         {d.mutedTitles ? ` Уведомления выключены для ${d.mutedTitles} тайтл. (колокольчик на странице тайтла).` : ''}
         {d.mode === 'daily' && d.pending ? ` В очереди на сводку: ${d.pending}.` : ''}
         {!d.telegramLinked ? ' Сначала привяжи Telegram.' : ''}
@@ -138,7 +141,7 @@ function Extension() {
   const copy = (t: string, msg: string) => navigator.clipboard.writeText(t).then(() => toast(msg), () => toast('Не скопировалось: выдели и скопируй вручную'));
   const code = { background: '#0000004d', padding: '2px 8px', borderRadius: 8, fontWeight: 700 } as const;
   return (
-    <Card title="Расширение для браузера" sub="Панель трекера прямо на странице тайтла Yummy Anime: отметить серию и сменить статус, не уходя от плеера.">
+    <Card title="Расширение для браузера" sub="Отмечать серии прямо на Yummy Anime">
       <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.8, color: 'var(--text-2)' }}>
         <li><a className="link" href="/nya-extension.zip" download>Скачай архив</a> и распакуй его.</li>
         <li>Открой <code style={code}>chrome://extensions</code>, включи «Режим разработчика» справа сверху.</li>
@@ -203,7 +206,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
 function SpoilerSettings(){
   const [strict,setStrict]=useState(()=>readStrictSpoilers());
   const toast=useToast();
-  return <Card title="Защита от спойлеров" sub="Настройка этого браузера. Строгий режим скрывает описание тайтла, сюжетные комментарии, названия незаконченных арок и порядок просмотра до явного открытия."><button className="switch-btn" aria-pressed={strict} onClick={()=>{const next=!strict;if(saveStrictSpoilers(next))setStrict(next);else toast('Браузер не позволил сохранить настройку');}}><Switch on={strict}/>Строгий режим</button></Card>;
+  return <Card title="Защита от спойлеров" sub="Скрывает описание, названия будущих арок и порядок просмотра"><button className="switch-btn" aria-pressed={strict} onClick={()=>{const next=!strict;if(saveStrictSpoilers(next))setStrict(next);else toast('Браузер не позволил сохранить настройку');}}><Switch on={strict}/>Строгий режим</button></Card>;
 }
 
 function Data() {
@@ -228,7 +231,7 @@ function Data() {
     finally{setImporting(false);}
   };
   return (
-    <Card title="Мои данные" sub="Трекер, история серий, топы, коллекции, скрытое и решения по анонсам одним файлом. Можно перенести в другой аккаунт.">
+    <Card title="Мои данные" sub="Всё одним файлом: трекер, история, топы, коллекции">
       <div className="row" style={{ gap: 10 }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
         <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>
@@ -251,7 +254,7 @@ function Admin() {
     try { const r = await api.post<{ entries: number }>('/api/admin/seed'); toast('Архив загружен: ' + r.entries); } catch (e: any) { toast(e.message); }
   };
   return (
-    <Card title="Админ" sub="Видно только владельцу.">
+    <Card title="Админ" sub="">
       <div className="row" style={{ gap: 10 }}>
         <button className="btn ghost sm" onClick={hook}><I.send size={14} />Подключить бота к сайту</button>
         <button className="btn ghost sm" onClick={seed}>Загрузить архив заново</button>

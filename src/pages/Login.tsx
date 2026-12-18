@@ -37,7 +37,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
       <Ambient />
       <main className="wrap" style={{ display: 'flex', justifyContent: 'center', paddingTop: 72 }}>
         <form onSubmit={submit} className="card col" style={{ width: 420, padding: 32, gap: 18 }}>
-          <h1 className="h2" style={{ fontSize: 30 }}>{reg ? 'Регистрация' : 'Вход'}</h1>
+          <h1 className="h2" style={{ fontSize: 24 }}>{reg ? 'Регистрация' : 'Вход'}</h1>
           <label className="lbl">
             Логин
             <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={32} autoFocus />

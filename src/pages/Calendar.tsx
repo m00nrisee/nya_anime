@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import type { Entry, Report, ScheduleItem, Status } from '../../shared/types';
 import { Ambient, ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
+import { PageHead, PCard } from '../components/layout';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
-import { countdown, dayIndex, hhmm, MONTH_GEN, plural, tash, WD, WEEKDAY } from '../lib/format';
+import { dayIndex, hhmm, MONTH_GEN, plural, tash, WD, WEEKDAY } from '../lib/format';
 
 type Mine = { status: Status; episode: number } | null;
 type Item = ScheduleItem & { mine: Mine };
@@ -66,57 +67,35 @@ export default function Calendar() {
   return (
     <div className="page">
       <Ambient src={upcoming[0] ? fullPoster(upcoming[0].poster) : null} />
-      <main className="wrap col" style={{ gap: 32 }}>
-        <div className="row" style={{ alignItems: 'flex-end', gap: 16 }}>
-          <h1 className="h1">Расписание</h1>
-          <span className="muted" style={{ fontSize: 15, paddingBottom: 4 }}>Время ташкентское, UTC+5</span>
-          {user ? (
-            <button className="switch-btn" aria-pressed={onlyMine} style={{ marginLeft: 'auto' }} onClick={() => { setOnlyMine(!onlyMine); localStorage.setItem('cal.mine', onlyMine ? '0' : '1'); }}>
+      <main className="wrap col" style={{ paddingBottom: 64 }}>
+        <PageHead
+          title="Расписание"
+          count="UTC+5"
+          side={user ? (
+            <button className="switch-btn" aria-pressed={onlyMine} onClick={() => { setOnlyMine(!onlyMine); localStorage.setItem('cal.mine', onlyMine ? '0' : '1'); }}>
               <Switch on={onlyMine} />Только мои
             </button>
           ) : null}
-        </div>
-
-        {upcoming.length ? (
-          <section aria-label="Твои ближайшие серии" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-            {upcoming.map((x) => {
-              const behind = x.mine ? x.episode - 1 - x.mine.episode : 0;
-              return (
-                <Link key={x.id} to={'/anime/' + x.url} className="lift row" style={{ gap: 22, padding: 20, borderRadius: 22, background: '#ffffff12' }}>
-                  <Poster src={x.poster} alt={'Постер «' + x.title + '»'} style={{ width: 96, borderRadius: 14, flexShrink: 0, boxShadow: '0 12px 30px #00000066' }} />
-                  <span className="col grow" style={{ gap: 8 }}>
-                    <span className="ellipsis" style={{ fontSize: 22, fontWeight: 800 }}>{x.title}</span>
-                    <span style={{ fontSize: 16, color: 'var(--text-2)' }}>{x.episode}-я серия{x.total ? ' из ' + x.total : ''} · {WEEKDAY[tash(x.next).getUTCDay()].toLowerCase()}, {hhmm(x.next)}</span>
-                    <span style={{ fontSize: 28, fontWeight: 800, color: 'var(--accent-soft)', letterSpacing: '-0.02em' }}>{countdown(x.next - nowSec)}</span>
-                    <span style={{ fontSize: 15, fontWeight: 600, color: behind > 0 ? 'var(--accent-pale)' : 'var(--green)' }}>
-                      {behind > 0 ? `${x.episode - 1}-я уже вышла, ты на ${x.mine!.episode}-й` : 'Все вышедшие серии просмотрены'}
-                    </span>
-                  </span>
-                </Link>
-              );
-            })}
-          </section>
-        ) : null}
-
+        />
         <div className="col" style={{ gap: 40 }}>
           <section className="col" style={{ gap: 18, minWidth: 0 }}>
-            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, padding: 6, borderRadius: 22, background: 'var(--card)' }}>
+            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
               {days.map(({ i, d, n, my }) => {
                 const on = i === day;
                 const dt = tash(d * 86400 - 5 * 3600 + 3600);
                 return (
-                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 86, border: 0, borderRadius: 16, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 4, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
-                    <span style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{dt.getUTCDate()}</span>
-                    <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', color: my ? (on ? 'var(--accent)' : 'var(--accent-soft)') : on ? '#5b5468' : 'var(--muted-2)' }}>
-                      {my ? (onlyMine ? `${my} твоих` : `${n} · ${my} твоих`) : n}
+                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 64, border: 0, borderRadius: 12, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 2, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
+                    <span style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{dt.getUTCDate()}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', color: my ? (on ? 'var(--accent)' : 'var(--accent-soft)') : on ? '#5b5468' : 'var(--muted-2)' }}>
+                      {my ? (onlyMine ? `${my} твоих` : `${n} · ${my} мои`) : n}
                     </span>
                   </button>
                 );
               })}
             </div>
             <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
-              <h2 className="h2">{WEEKDAY[dayDate.getUTCDay()]}, {dayDate.getUTCDate()} {MONTH_GEN[dayDate.getUTCMonth()]}</h2>
+              <h2 className="h2" style={{ fontSize: 18 }}>{WEEKDAY[dayDate.getUTCDay()]}, {dayDate.getUTCDate()} {MONTH_GEN[dayDate.getUTCMonth()]}</h2>
               <span className="muted">{list.length} {plural(list.length, 'серия', 'серии', 'серий')}</span>
             </div>
             {s.error ? <ErrorBox text={s.error} retry={s.reload} /> : null}
@@ -126,29 +105,29 @@ export default function Calendar() {
                 const on = isMine(x);
                 const aired = x.next <= nowSec;
                 return (
-                  <article key={x.id + ':' + x.episode} className="ep-card">
-                    <Link to={'/anime/' + x.url} className="pz" style={{ position: 'relative', borderRadius: 16, display: 'block', boxShadow: on ? '0 0 0 2px var(--accent), 0 12px 30px #00000059' : '0 12px 30px #00000059' }}>
-                      <Poster src={x.poster} alt={'Постер «' + x.title + '»'} />
-                      <span className="chip badge">{hhmm(x.next)}</span>
-                      {x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? (
-                        <span className="chip red" style={{ position: 'absolute', left: 10, bottom: 10, height: 28, fontSize: 13 }}>Ты на {x.mine.episode}-й</span>
-                      ) : null}
-                    </Link>
-                    <span className={'ep' + (aired ? '' : ' wait')}>
-                      {aired ? `${x.episode}-я вышла` : `Ждём ${x.episode}-ю`}{x.total ? ' из ' + x.total : ''}{x.total && x.episode === x.total ? ' · финал' : ''}
-                    </span>
-                    <Link to={'/anime/' + x.url} className="clamp2" style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{x.title}</Link>
-                    <div className="row" style={{ gap: 6, marginTop: 'auto' }}>
-                      {x.mine && x.mine.status !== 'planned' ? (
-                        <Link className="btn ghost xs grow" to="/tracker">В трекере</Link>
-                      ) : (
-                        <button className={'btn xs grow' + (on ? ' primary' : ' ghost')} aria-pressed={on} onClick={() => (on ? untrack(x) : track(x))} style={{ boxShadow: 'none' }}>
-                          {on ? <I.check size={12} /> : <I.plus size={12} />}{on ? 'Отслеживаю' : 'Отслеживать'}
-                        </button>
-                      )}
-                      <button className="icon-btn" aria-label={'Скрыть «' + x.title + '» из календаря'} title="Скрыть из расписания" onClick={() => hide(x)} style={{ width: 32, height: 32 }}><I.eyeOff size={14} /></button>
-                    </div>
-                  </article>
+                  <PCard
+                    key={x.id + ':' + x.episode}
+                    to={'/anime/' + x.url}
+                    poster={x.poster}
+                    title={x.title}
+                    ring={on}
+                    badge={hhmm(x.next)}
+                    badgeL={x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? <span className="chip red badge-l">Ты на {x.mine.episode}-й</span> : null}
+                    ep={`${x.episode}-я серия${x.total && x.episode === x.total ? ', финал' : ''}${aired ? ' · вышла' : ''}`}
+                    hot={aired}
+                    actions={
+                      <>
+                        {x.mine && x.mine.status !== 'planned' ? (
+                          <Link className="btn ghost xs grow" to="/tracker">В трекере</Link>
+                        ) : (
+                          <button className={'btn xs grow' + (on ? ' primary' : ' ghost')} aria-pressed={on} onClick={() => (on ? untrack(x) : track(x))}>
+                            {on ? <I.check size={11} /> : <I.plus size={11} />}{on ? 'Слежу' : 'Следить'}
+                          </button>
+                        )}
+                        <button className="btn ghost xs" aria-label={'Скрыть «' + x.title + '» из расписания'} title="Скрыть" onClick={() => hide(x)} style={{ padding: '0 9px' }}><I.eyeOff size={12} /></button>
+                      </>
+                    }
+                  />
                 );
               })}
             </div>
@@ -175,20 +154,7 @@ export default function Calendar() {
             ) : null}
           </section>
 
-          <aside style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)', gap: 20, alignItems: 'start' }}>
-            {user ? <Announcements /> : (
-              <section className="card pad col" style={{ gap: 10 }}>
-                <h2 className="h3">Свой календарь</h2>
-                <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Войди, чтобы видеть только свои тайтлы, скрывать лишнее и получать серии в Telegram.</p>
-                <Link className="btn primary sm" to="/register" style={{ alignSelf: 'flex-start', boxShadow: 'none' }}>Создать аккаунт</Link>
-              </section>
-            )}
-            <section className="card pad col" style={{ gap: 10 }}>
-              <h2 className="h3">Уведомления</h2>
-              <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Бот в Telegram пишет, когда выходит серия того, что ты смотришь. По понедельникам приходит отчёт по анонсам.</p>
-              <Link className="link" to="/settings">Настроить бота</Link>
-            </section>
-          </aside>
+          {user ? <Announcements /> : null}
         </div>
       </main>
     </div>
@@ -212,15 +178,15 @@ export function Announcements({ limit = 4 }: { limit?: number }) {
     try { await api.post('/api/reports/build'); r.reload(); } catch (e: any) { toast(e.message); } finally { setBuilding(false); }
   };
   return (
-    <section className="card col" style={{ padding: 24, gap: 14 }}>
+    <section className="card col" style={{ padding: 20, gap: 14 }}>
       <div className="row" style={{ alignItems: 'baseline' }}>
-        <h2 className="h3" style={{ fontSize: 22 }}>Анонсы для тебя</h2>
+        <h2 className="h2">Анонсы недели</h2>
         <Link className="link" to="/reports" style={{ marginLeft: 'auto' }}>Все анонсы</Link>
       </div>
       {r.loading && !r.data ? <Skeleton h={200} /> : null}
       {r.data && !rep ? (
         <div className="col" style={{ gap: 10 }}>
-          <p className="muted" style={{ margin: 0, fontSize: 15 }}>Отчёт собирается по понедельникам. Можно собрать сейчас.</p>
+          <p className="muted" style={{ margin: 0, fontSize: 15 }}>Отчёт собирается по понедельникам.</p>
           <button className="btn ghost sm" disabled={building} onClick={build} style={{ alignSelf: 'flex-start' }}>{building ? 'Собираю…' : 'Собрать отчёт'}</button>
         </div>
       ) : null}

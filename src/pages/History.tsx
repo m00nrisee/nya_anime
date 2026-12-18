@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
+import { PageHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
 import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
@@ -15,16 +16,7 @@ export default function History() {
   const stats = useLoad(() => api.get<PeriodStats>('/api/stats/period' + qs(range)), [range.from, range.to, range.bucket]);
   return (
     <main className="wrap col pl-page">
-      <div className="row pl-head">
-        <div className="col" style={{ gap: 6 }}>
-          <h1 className="h1">История и статистика</h1>
-          <p className="muted" style={{ margin: 0 }}>Что и когда ты отмечал в трекере. Видно только тебе.</p>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <Link className="btn ghost sm" to="/tracker">Трекер</Link>
-          <Link className="btn ghost sm" to="/wrapped">Nya Wrapped</Link>
-        </div>
-      </div>
+      <PageHead title="История" />
       <PeriodPicker preset={preset} setPreset={setPreset} custom={custom} setCustom={setCustom} />
       {stats.error ? <ErrorBox text={stats.error} retry={stats.reload} /> : null}
       {stats.loading && !stats.data ? <Skeleton h={320} r={22} /> : null}
@@ -73,7 +65,7 @@ function StatsView({ s }: { s: PeriodStats }) {
       {s.coverage === 'none' ? (
         <div className="empty dashed">За этот период истории нет{s.historySince ? ` — она ведётся с ${dayLabel(s.historySince)}` : ': отмечай серии в трекере, и здесь появится статистика'}.</div>
       ) : s.coverage === 'partial' ? (
-        <p className="muted pl-note">История ведётся с {dayLabel(s.historySince!)}. Более ранние дни показаны как «нет данных», а не как ноль.</p>
+        <p className="muted pl-note">История с {dayLabel(s.historySince!)}</p>
       ) : null}
       <div className="pl-stats">
         {cards.map(([label, value]) => <div key={label} className="card pl-stat"><span className="muted">{label}</span><strong className={value === 'нет данных' ? 'pl-nodata' : undefined}>{value}</strong></div>)}
@@ -101,7 +93,6 @@ function StatsView({ s }: { s: PeriodStats }) {
           )) : <span className="muted">{s.coverage === 'none' ? 'Нет данных.' : 'В этом периоде нет просмотров.'}</span>}
         </section>
       </div>
-      <p className="muted pl-note">Время считается по длительности отмеченных серий целиком, включая заставки. Явно пропущенные филлеры засчитываются как просмотренные и показаны отдельно. Повторная отметка той же серии не суммируется.</p>
     </section>
   );
 }
@@ -153,7 +144,7 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
               <div key={it.id} className="card row pl-item">
                 <Poster src={it.poster} alt="" style={{ width: 40, height: 56, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                 <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
-                  {it.url ? <Link className="ellipsis pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="ellipsis muted">Тайтл удалён из трекера</span>}
+                  {it.url ? <Link className="pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="muted">Тайтл удалён</span>}
                   <span className="muted" style={{ fontSize: 14 }}>{it.episode}-я серия{it.minutes ? ` · ${it.minutes} мин` : ''}</span>
                 </div>
                 {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}

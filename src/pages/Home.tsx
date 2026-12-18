@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Entry, Guide, ScheduleItem, Top100Item } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import { ArcBar, arcLine } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { PCard, SecHead } from '../components/layout';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
 import { readStrictSpoilers } from '../lib/spoilerSettings';
-import { countdown, dayIndex, hhmm, plural } from '../lib/format';
+import { countdown, dayIndex, hhmm } from '../lib/format';
 
 type Sched = { now: number; items: (ScheduleItem & { mine: { status: string; episode: number } | null })[] };
 
@@ -19,18 +20,7 @@ export default function Home() {
   return user ? <MyHome /> : <GuestHome />;
 }
 
-/** Заголовок блока, как у AniLiberty: название со стрелкой и тихая подпись. */
-export function SecHead({ title, to, sub, side }: { title: string; to?: string; sub?: string; side?: ReactNode }) {
-  return (
-    <div className="sec-head">
-      <div className="grow">
-        <h2 className="h2">{to ? <Link to={to}>{title}<I.right size={20} /></Link> : title}</h2>
-        {sub ? <p>{sub}</p> : null}
-      </div>
-      {side}
-    </div>
-  );
-}
+const Sk6 = () => <div className="grid6">{Array.from({ length: 6 }, (_, k) => <Skeleton key={k} h={320} r={14} />)}</div>;
 
 function MyHome() {
   const toast = useToast();
@@ -61,26 +51,26 @@ function MyHome() {
   return (
     <div className="page">
       <Ambient src={list[0] ? fullPoster(list[0].poster) : null} />
-      <main className="wrap col" style={{ gap: 48, paddingTop: 20, paddingBottom: 64 }}>
+      <main className="wrap col" style={{ gap: 40, paddingTop: 20, paddingBottom: 64 }}>
         {entries.error ? <ErrorBox text={entries.error} retry={entries.reload} /> : null}
-        {entries.loading && !entries.data ? <Skeleton h={480} r={26} /> : null}
+        {entries.loading && !entries.data ? <Skeleton h={380} r={20} /> : null}
         {entries.data && !list.length ? (
-          <div className="grain grain-fill" style={{ borderRadius: 26, padding: '56px 48px' }}>
-            <div className="col" style={{ gap: 14, maxWidth: 620 }}>
+          <section className="slider grain grain-fill" style={{ gridTemplateColumns: '1fr', minHeight: 260, paddingBottom: 32 }}>
+            <div className="shade" />
+            <div className="col" style={{ gap: 14 }}>
               <h1 className="h1">Сейчас ничего не смотришь</h1>
-              <p style={{ margin: 0, fontSize: 18, color: '#fff' }}>Выбери что-нибудь в Топ-100 или в каталоге и нажми «Смотрю». Здесь появится, где ты остановился.</p>
-              <div className="row" style={{ marginTop: 8 }}>
-                <Link className="btn primary" to="/top100">Открыть Топ-100</Link>
-                <Link className="btn ghost" to="/catalog">Каталог</Link>
+              <div className="row">
+                <Link className="btn primary" to="/top100">Топ-100</Link>
+                <Link className="btn" to="/catalog" style={{ background: '#ffffff26' }}>Каталог</Link>
               </div>
             </div>
-          </div>
+          </section>
         ) : null}
-        {list.length ? <Slider items={list.slice(0, 5)} smap={smap} nowSec={nowSec} onPlus={plus} /> : null}
+        {list.length ? <Slider items={list.slice(0, 6)} smap={smap} nowSec={nowSec} onPlus={plus} /> : null}
 
         {list.length > 1 ? (
-          <section className="col" style={{ gap: 18 }}>
-            <SecHead title="Продолжить просмотр" to="/tracker" sub="Всё, что ты сейчас смотришь, с номером следующей серии" />
+          <section className="sec">
+            <SecHead title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
             <div className="grid6">
               {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} onPlus={() => plus(e)} />)}
             </div>
@@ -89,18 +79,16 @@ function MyHome() {
 
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />
 
-        <section className="col" style={{ gap: 18 }}>
-          <SecHead title="Из планов" to="/tracker?tab=planned" sub="Отложенное на потом: можно начинать в любой момент" />
-          {planned.data && !planned.data.items.length ? <div className="empty dashed" style={{ padding: 28, fontSize: 15 }}>Планов пока нет. Добавляй из топов и отчётов кнопкой «В планы».</div> : null}
-          <div className="grid6">
-            {(planned.data?.items || []).slice(0, 6).map((e) => (
-              <Link key={e.animeId} to={'/anime/' + e.url} className="col lift" style={{ gap: 10, borderRadius: 16 }}>
-                <span className="pz" style={{ borderRadius: 16, boxShadow: '0 12px 30px #00000059' }}><Poster src={e.poster} alt={'Постер «' + e.title + '»'} /></span>
-                <span className="clamp2" style={{ fontWeight: 700, fontSize: 15, padding: '0 4px 8px' }}>{e.title}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
+        {planned.data?.items.length ? (
+          <section className="sec">
+            <SecHead title="В планах" to="/tracker?tab=planned" count={planned.data.items.length} />
+            <div className="grid6">
+              {planned.data.items.slice(0, 6).map((e) => (
+                <PCard key={e.animeId} to={'/anime/' + e.url} poster={e.poster} title={e.title} meta={[e.kind, e.year].filter(Boolean).join(' · ')} />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <TopRow />
         <PersonalHome />
@@ -128,29 +116,29 @@ function Slider({ items, smap, nowSec, onPlus }: { items: Entry[]; smap: SchedMa
     <section className="slider grain grain-fill" aria-roledescription="слайдер" aria-label="Что ты смотришь">
       <Poster src={fullPoster(e.poster)} alt="" className="art" />
       <div className="shade" />
-      <div className="col" style={{ gap: 16, minWidth: 0 }}>
-        <div className="row" style={{ gap: 8 }}>
+      <div className="col" style={{ gap: 12, minWidth: 0 }}>
+        <div className="row" style={{ gap: 6 }}>
           <span className="chip white">{i === 0 ? 'Смотрел последним' : 'Смотришь'}</span>
           <span className="chip" style={TONE[state.tone]}>{state.text}</span>
         </div>
-        <Link to={'/anime/' + e.url} className="clamp2" style={{ fontSize: 48, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.05 }}>{e.title}</Link>
-        <div style={{ fontSize: 16, color: 'var(--text-2)' }}>
-          {[e.kind, e.year, total ? `${total} ${plural(total, 'серия', 'серии', 'серий')}` : null, ...e.genres.slice(0, 3)].filter(Boolean).join(' · ')}
+        <Link to={'/anime/' + e.url} style={{ fontSize: 34, fontWeight: 800, letterSpacing: '-0.025em', lineHeight: 1.1, overflowWrap: 'anywhere' }}>{e.title}</Link>
+        <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+          {[e.kind, e.year, ...e.genres.slice(0, 3)].filter(Boolean).join(' · ')}
         </div>
-        <div className="row" style={{ gap: 14, maxWidth: 560 }}>
-          <span style={{ fontWeight: 700, fontSize: 17, whiteSpace: 'nowrap' }}>{e.episode} / {total || '?'}</span>
+        <div className="row" style={{ gap: 12, maxWidth: 520 }}>
+          <span style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{e.episode} / {total || '?'}</span>
           {guide?.arcs.length ? (
             <ArcBar guide={guide} episode={e.episode} />
           ) : (
-            <div className="bar grow" style={{ height: 10, borderRadius: 5 }}><i style={{ width: total ? `${(e.episode / total) * 100}%` : 0 }} /></div>
+            <div className="bar grow"><i style={{ width: total ? `${(e.episode / total) * 100}%` : 0 }} /></div>
           )}
         </div>
-        {line ? <div style={{ fontSize: 15, color: 'var(--text-2)' }}>{line}</div> : null}
-        <div className="row" style={{ gap: 10, marginTop: 6 }}>
-          <a className="btn primary" href={yummyLink(e.url)} target="_blank" rel="noreferrer" style={{ height: 52 }}>
-            <I.play />Смотреть на Yummy Anime
+        {line ? <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{line}</div> : null}
+        <div className="row" style={{ gap: 8, marginTop: 4 }}>
+          <a className="btn primary" href={yummyLink(e.url)} target="_blank" rel="noreferrer">
+            <I.play size={14} />Смотреть
           </a>
-          <button className="btn" onClick={() => onPlus(e)} style={{ height: 52, background: '#ffffff26', backdropFilter: 'blur(10px)' }}>+1 серия</button>
+          <button className="btn" onClick={() => onPlus(e)} style={{ background: '#ffffff26', backdropFilter: 'blur(10px)' }}>+1 серия</button>
         </div>
       </div>
       {e.poster ? (
@@ -163,44 +151,40 @@ function Slider({ items, smap, nowSec, onPlus }: { items: Entry[]; smap: SchedMa
           <div className="slider-dots">
             {items.map((x, k) => <button key={x.animeId} aria-label={'Слайд ' + (k + 1) + ': ' + x.title} aria-current={k === i} onClick={() => setI(k)} />)}
           </div>
-          <button className="icon-btn" aria-label="Предыдущий" onClick={() => go(-1)}><I.left size={18} /></button>
-          <button className="icon-btn" aria-label="Следующий" onClick={() => go(1)}><I.right size={18} /></button>
+          <button className="icon-btn" aria-label="Предыдущий" onClick={() => go(-1)}><I.left size={16} /></button>
+          <button className="icon-btn" aria-label="Следующий" onClick={() => go(1)}><I.right size={16} /></button>
         </div>
       ) : null}
     </section>
   );
 }
 
-/** Карточка ряда «Продолжить»: постер, номер серии, кнопка «Смотреть». */
+/** Карточка «Продолжить»: номер серии, полное название, «Смотреть» и «+1». */
 function EpCard({ e, smap, nowSec, onPlus }: { e: Entry; smap: SchedMap; nowSec: number; onPlus: () => void }) {
   const total = e.episodesTotal || e.episodesAired || 0;
   const aired = e.episodesAired ?? e.episodesTotal ?? 0;
   const ready = aired > e.episode;
   const s = smap[e.animeId];
-  const label = ready
-    ? `${e.episode + 1}-я серия${total ? ' из ' + total : ''}`
-    : s ? `Ждём ${s.episode}-ю · ${countdown(s.next - nowSec)}` : 'Ждём новые серии';
+  const ep = ready ? `Дальше ${e.episode + 1}-я · ${e.episode}/${total || '?'}` : s ? `${s.episode}-я через ${countdown(s.next - nowSec)}` : `Просмотрено ${e.episode}/${total || '?'}`;
   return (
-    <article className="ep-card">
-      <Link to={'/anime/' + e.url} className="pz" style={{ position: 'relative', borderRadius: 16, display: 'block', boxShadow: '0 12px 30px #00000059' }}>
-        <Poster src={e.poster} alt={'Постер «' + e.title + '»'} />
-        {total ? (
-          <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 5, background: '#00000080' }}>
-            <span style={{ display: 'block', height: '100%', width: `${Math.min(100, (e.episode / total) * 100)}%`, background: 'var(--accent)' }} />
-          </span>
-        ) : null}
-      </Link>
-      <span className={'ep' + (ready ? '' : ' wait')}>{label}</span>
-      <Link to={'/anime/' + e.url} className="clamp2" style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{e.title}</Link>
-      <div className="row" style={{ gap: 6, marginTop: 'auto' }}>
-        <a className="btn primary xs grow" href={yummyLink(e.url)} target="_blank" rel="noreferrer" style={{ boxShadow: 'none' }} aria-label={'Смотреть «' + e.title + '» на Yummy Anime'}><I.play size={12} />Смотреть</a>
-        <button className="btn xs" onClick={onPlus} aria-label={'Плюс одна серия: ' + e.title}>+1</button>
-      </div>
-    </article>
+    <PCard
+      to={'/anime/' + e.url}
+      poster={e.poster}
+      title={e.title}
+      ep={ep}
+      hot={ready}
+      progress={total ? e.episode / total : undefined}
+      actions={
+        <>
+          <a className="btn primary xs grow" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'}><I.play size={11} />Смотреть</a>
+          <button className="btn xs" onClick={onPlus} aria-label={'Плюс одна серия: ' + e.title}>+1</button>
+        </>
+      }
+    />
   );
 }
 
-/** Расписание на ближайшие дни с вкладками, как «Расписание релизов» у AniLiberty. */
+/** Расписание с вкладками дней, как «Расписание релизов» у AniLiberty. */
 function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null; error: string | null; reload: () => void; mineFirst?: boolean }) {
   const [tab, setTab] = useState(0);
   const nowSec = sched?.now ?? Math.floor(Date.now() / 1000);
@@ -212,37 +196,35 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
   });
   const list = byDay[tab];
   return (
-    <section className="col" style={{ gap: 18 }}>
+    <section className="sec">
       <SecHead
-        title="Расписание серий"
+        title="Расписание"
         to="/calendar"
-        sub={mineFirst ? "Время ташкентское. Твои тайтлы идут первыми" : "Время ташкентское, UTC+5"}
         side={
           <div className="seg" role="tablist" aria-label="День">
             {LABELS.map((l, k) => (
-              <button key={l} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{ height: 36, fontSize: 14 }}>
-                {l}<span style={{ opacity: 0.6 }}>{byDay[k].length}</span>
+              <button key={l} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                {l}<span style={{ opacity: 0.55 }}>{byDay[k].length}</span>
               </button>
             ))}
           </div>
         }
       />
       {error ? <ErrorBox text={error} retry={reload} /> : null}
-      {!sched && !error ? <div className="grid6">{Array.from({ length: 6 }, (_, k) => <Skeleton key={k} h={300} r={16} />)}</div> : null}
-      {sched && !list.length ? <div className="empty dashed" style={{ padding: 28, fontSize: 15 }}>В этот день новых серий нет.</div> : null}
+      {!sched && !error ? <Sk6 /> : null}
+      {sched && !list.length ? <div className="empty">В этот день серий нет</div> : null}
       <div className="grid6">
         {list.slice(0, 12).map((s) => (
-          <Link key={s.id + ':' + s.episode} to={'/anime/' + s.url} className="ep-card lift" style={{ borderRadius: 16 }}>
-            <span className="pz" style={{ position: 'relative', borderRadius: 16, display: 'block', boxShadow: '0 12px 30px #00000059' }}>
-              <Poster src={s.poster} alt={'Постер «' + s.title + '»'} />
-              <span className="chip badge">{hhmm(s.next)}</span>
-              {s.mine && s.mine.status !== 'dropped' ? <span className="chip red" style={{ position: 'absolute', left: 10, top: 10, height: 28, fontSize: 13 }}>Твоё</span> : null}
-            </span>
-            <span className={'ep' + (s.next <= nowSec ? '' : ' wait')}>
-              {s.next <= nowSec ? `${s.episode}-я вышла` : `Ждём ${s.episode}-ю${s.total ? ' из ' + s.total : ''}`}
-            </span>
-            <span className="clamp2" style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3, marginBottom: 8 }}>{s.title}</span>
-          </Link>
+          <PCard
+            key={s.id + ':' + s.episode}
+            to={'/anime/' + s.url}
+            poster={s.poster}
+            title={s.title}
+            badge={hhmm(s.next)}
+            badgeL={s.mine && s.mine.status !== 'dropped' ? <span className="chip red badge-l">Твоё</span> : null}
+            ep={`${s.episode}-я серия${s.next <= nowSec ? ' уже вышла' : ''}`}
+            hot={s.next <= nowSec}
+          />
         ))}
       </div>
     </section>
@@ -252,25 +234,22 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
 function TopRow() {
   const top = useLoad(() => api.get<{ items: Top100Item[] }>('/api/top100'), []);
   return (
-    <section className="col" style={{ gap: 18 }}>
-      <SecHead title="Топ-100" to="/top100" sub="Лучшее по оценкам MyAnimeList, с пометкой, затягивает ли с первых серий" />
+    <section className="sec">
+      <SecHead title="Топ-100" to="/top100" />
       {top.error ? <ErrorBox text={top.error} retry={top.reload} /> : null}
+      {!top.data && !top.error ? <Sk6 /> : null}
       <div className="grid6">
-        {(top.data?.items || Array(6).fill(null)).slice(0, 6).map((t, i) =>
-          t ? (
-            <Link key={t.id} to={'/anime/' + t.url} className="col lift" style={{ gap: 10, borderRadius: 16 }}>
-              <span className="pz" style={{ borderRadius: 16, position: 'relative', display: 'block', boxShadow: '0 12px 30px #00000059' }}>
-                <Poster src={t.poster} alt={'Постер «' + t.title + '»'} />
-                <span className="chip white" style={{ position: 'absolute', left: 10, top: 10, height: 28, fontSize: 13 }}>#{t.rank}</span>
-                {t.mal ? <span className="chip badge"><I.star size={13} style={{ color: 'var(--yellow)' }} />{t.mal.toFixed(2)}</span> : null}
-              </span>
-              <span style={{ padding: '0 4px 8px' }}>
-                <span className="clamp2" style={{ fontWeight: 700, fontSize: 15 }}>{t.title}</span>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>{[t.type, t.year].filter(Boolean).join(' · ')}</span>
-              </span>
-            </Link>
-          ) : <Skeleton key={i} h={300} r={16} />,
-        )}
+        {(top.data?.items || []).slice(0, 6).map((t) => (
+          <PCard
+            key={t.id}
+            to={'/anime/' + t.url}
+            poster={t.poster}
+            title={t.title}
+            badgeL={<span className="chip white badge-l">#{t.rank}</span>}
+            badge={t.mal ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{t.mal.toFixed(2)}</> : null}
+            meta={[t.type, t.year].filter(Boolean).join(' · ')}
+          />
+        ))}
       </div>
     </section>
   );
@@ -283,18 +262,16 @@ function GuestHome() {
   return (
     <div className="page">
       <Ambient src={first ? fullPoster(first.poster) : null} />
-      <main className="wrap col" style={{ gap: 48, paddingTop: 20, paddingBottom: 64 }}>
-        <section className="slider grain grain-fill" style={{ gridTemplateColumns: 'minmax(0, 1fr) 300px' }}>
+      <main className="wrap col" style={{ gap: 40, paddingTop: 20, paddingBottom: 64 }}>
+        <section className="slider grain grain-fill" style={{ paddingBottom: 36 }}>
           {first ? <Poster src={fullPoster(first.poster)} alt="" className="art" /> : null}
           <div className="shade" />
-          <div className="col" style={{ gap: 18, maxWidth: 680 }}>
-            <h1 className="h1" style={{ fontSize: 56 }}>Где ты остановился и что смотреть дальше</h1>
-            <p style={{ fontSize: 19, color: 'var(--text-2)', margin: 0, maxWidth: 600 }}>
-              Трекер серий, личные топы под твой вкус, гайды по длинным тайтлам и расписание выхода. Смотришь на Yummy Anime, а здесь всё помнится.
-            </p>
-            <div className="row" style={{ marginTop: 6 }}>
-              <Link className="btn primary lg" to="/register">Создать аккаунт</Link>
-              <Link className="btn lg" to="/top100" style={{ background: '#ffffff26', backdropFilter: 'blur(10px)' }}>Смотреть Топ-100</Link>
+          <div className="col" style={{ gap: 14, maxWidth: 600 }}>
+            <h1 className="h1" style={{ fontSize: 38 }}>Где ты остановился и что смотреть дальше</h1>
+            <p style={{ fontSize: 15, color: 'var(--text-2)', margin: 0 }}>Трекер серий, топы, гайды и расписание. Смотришь на Yummy Anime, здесь всё помнится.</p>
+            <div className="row" style={{ marginTop: 4 }}>
+              <Link className="btn primary" to="/register">Создать аккаунт</Link>
+              <Link className="btn" to="/login" style={{ background: '#ffffff26', backdropFilter: 'blur(10px)' }}>Войти</Link>
             </div>
           </div>
           {first ? (

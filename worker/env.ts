@@ -15,6 +15,8 @@ export interface Env {
   OWNER_BOOTSTRAP_SECRET?: string;
   /** Explicit local-only opt-in; never configure in production. */
   LOCAL_BOOTSTRAP?: string;
+  /** Только локальный опциональный тест публичных метаданных AniSkip. */
+  ANISKIP_PREVIEW?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

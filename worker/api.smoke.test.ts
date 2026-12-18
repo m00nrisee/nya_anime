@@ -20,6 +20,11 @@ describe('worker API smoke', () => {
     expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
+  it('keeps AniSkip preview disabled on public host even with local opt-in', async () => {
+    const res = await worker.fetch(new Request('https://example.test/api/anime/111/skip-times?episode=1&duration=1400'),{ANISKIP_PREVIEW:'1'} as Env,exec);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({state:'disabled',duration:0,segments:[]});
+  });
   it('rejects invalid watch marker IDs without DB lookup', async () => {
     expect((await request('/api/anime/not-a-number/watch-markers')).status).toBe(400);
   });

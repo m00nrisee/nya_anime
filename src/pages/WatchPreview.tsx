@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { AnimeFull, Entry } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import type { PlaybackStatus } from '../../shared/playback';
+import { activeSkipSegment, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
-import { playbackResumePoint, updatePlaybackCheckpoint, type PlaybackCheckpoint, type PlayedRange } from '../../shared/playbackProgress';
+import { playbackResumePoint, updatePlaybackCheckpoint, creditExplicitSkip, creditedPlayback, type PlaybackCheckpoint, type PlaybackSample, type PlayedRange } from '../../shared/playbackProgress';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, type WatchProgress } from '../lib/watchPreview';
@@ -47,6 +48,19 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const saved = useRef(new Map<string, PlaybackCheckpoint>());
   const activeFile = useRef<string | null>(null);
   const [checkpoint, setCheckpoint] = useState<PlaybackCheckpoint | null>(null);
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const [skipData, setSkipData] = useState<{ key: string; result: SkipTimesResult } | null>(null);
+  const lookupKey = localUrl && selected !== null && videoDuration !== null && anime.malId ? JSON.stringify([localUrl,selected,videoDuration]) : null;
+  const times = lookupKey && skipData?.key === lookupKey ? skipData.result : null;
+  const activeSegment = times?.state === 'available' && checkpoint && Math.abs(times.duration-checkpoint.duration) <= .25 ? activeSkipSegment(checkpoint.position,checkpoint.duration,times.segments) : null;
+  useEffect(() => {
+    if (!lookupKey || selected === null || videoDuration === null) return;
+    let alive = true;
+    api.get<SkipTimesResult>(`/api/anime/${anime.id}/skip-times?episode=${selected}&duration=${videoDuration}`)
+      .then(result => { if(alive) setSkipData({key:lookupKey,result}); })
+      .catch(() => { if(alive) setSkipData({key:lookupKey,result:{state:'unavailable',duration:videoDuration,segments:[]}}); });
+    return () => { alive = false; };
+  }, [lookupKey,anime.id,selected,videoDuration]);
   const key = file ? testFileKey(selected, file) : null;
   const page = episodeWindow(count, pageAnchor);
   const episodes = page.start ? Array.from({ length: page.end - page.start + 1 }, (_, i) => page.start + i) : [];
@@ -63,6 +77,8 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     setLocalUrl(null);
     setMediaError(false);
     setCheckpoint(null);
+    setVideoDuration(null);
+    setSkipData(null);
   }
   function openFile(f: File) {
     const id = testFileKey(selected, f);
@@ -73,17 +89,26 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   }
   function capture(video: HTMLVideoElement, ended = false) {
     if (!key || key !== activeFile.current) return null;
-    const played: PlayedRange[] = [];
-    for (let i = 0; i < video.played.length; i++) played.push([video.played.start(i), video.played.end(i)]);
-    const next = updatePlaybackCheckpoint(saved.current.get(key) ?? null, { position: video.currentTime, duration: video.duration, played, ended });
+    const next = updatePlaybackCheckpoint(saved.current.get(key) ?? null, mediaSample(video,ended));
     if (next) { saved.current.set(key, next); setCheckpoint(next); }
     return next;
   }
   function restore(video: HTMLVideoElement) {
     if (!key || key !== activeFile.current) return;
+    if (validVideoDuration(video.duration)) setVideoDuration(video.duration);
     const position = playbackResumePoint(saved.current.get(key) ?? null, video.duration);
     if (position > 0) video.currentTime = position;
     capture(video);
+  }
+  function skipCurrentSegment() {
+    const video = player.current;
+    if (!video || !key || key !== activeFile.current || times?.state !== 'available' ||
+        Math.abs(times.duration-video.duration) > 0.25) return;
+    const segment = activeSkipSegment(video.currentTime,video.duration,times.segments);
+    if (!segment) return;
+    const next = creditExplicitSkip(saved.current.get(key) ?? null,mediaSample(video),segment);
+    try { video.currentTime = segment.end; } catch { return; }
+    if (next) { saved.current.set(key,next); setCheckpoint(next); }
   }
   function choose(ep: number) {
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
@@ -118,7 +143,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
         <div className="watch-preview-grid">
           <section className="card watch-preview-main">
             <div className="watch-preview-screen">
-              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onError={() => setMediaError(true)} /> :
+              {localUrl && file ? <video ref={player} key={localUrl} src={localUrl} controls playsInline preload="metadata" onLoadedMetadata={e => restore(e.currentTarget)} onDurationChange={e => { if (key && key === activeFile.current && validVideoDuration(e.currentTarget.duration)) setVideoDuration(e.currentTarget.duration); }} onTimeUpdate={e => capture(e.currentTarget)} onPause={e => capture(e.currentTarget)} onSeeked={e => capture(e.currentTarget)} onEnded={e => finish(e.currentTarget)} onError={() => setMediaError(true)} /> :
                 <div className="watch-preview-empty">
                   <div className="watch-preview-play"><I.play /></div>
                   <h2 className="h3">Видеоплеер</h2>
@@ -129,7 +154,9 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
                   </label>
                   <p className="watch-preview-note">Файл открывается только в браузере. Он не загружается на сервер.</p>
                 </div>}
+              {file && activeSegment ? <button className="watch-skip-segment btn primary" onClick={skipCurrentSegment}>{activeSegment.kind === 'op' ? 'Пропустить опенинг' : 'Пропустить эндинг'} →</button> : null}
             </div>
+            {file && times?.state === 'available' ? <div className="watch-preview-note">Таймкоды: <a className="link" href="https://aniskip.com/" target="_blank" rel="noreferrer">AniSkip</a> · могут различаться у разных версий.</div> : null}
             {mediaError ? <span className="err" role="alert">Браузер не смог воспроизвести файл. Попробуй MP4 или WebM.</span> : null}
             {file ? <div className="watch-preview-filebar"><span className="muted clamp2">{file.name}</span><button className="btn ghost sm" onClick={closeFile}>Закрыть файл</button></div> : null}
             {file && checkpoint ? <div className="watch-checkpoint">
@@ -137,8 +164,8 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
                 <span style={{ fontWeight: 600 }}>{checkpoint.complete ? 'Локальный тест: видео просмотрено' : 'Локальный прогресс'}</span>
                 <span className="muted">{formatPosition(checkpoint.position)} / {formatPosition(checkpoint.duration)}</span>
               </div>
-              <progress max={100} value={Math.min(100, checkpoint.covered / checkpoint.duration * 100)} aria-label="Доля реально проигранного видео" />
-              <div className="watch-preview-note">Просмотрено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}% видео. Перемотка не засчитывается. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
+              <progress max={100} value={Math.min(100, creditedPlayback(checkpoint) / checkpoint.duration * 100)} aria-label="Учтённый прогресс, включая явно пропущенные OP и ED" />
+              <div className="watch-preview-note">Просмотрено {Math.min(100, Math.floor(checkpoint.covered / checkpoint.duration * 100))}% видео. Обычная перемотка не засчитывается. Пропуск OP/ED кнопкой учитывается отдельно. При повторном открытии этого файла в текущей странице позиция восстановится.</div>
             </div> : null}
             <div className="watch-preview-toolbar">
               <button className="btn ghost" disabled={previous.episode === null} aria-label={previous.episode === null ? 'Предыдущая серия недоступна' : `Предыдущая серия ${previous.episode}`} onClick={() => go(previous)}>← {previous.episode === null ? 'Предыдущая' : `${previous.episode} серия`}</button>
@@ -191,3 +218,9 @@ function formatPosition(seconds: number): string {
 }
 
 function markerLabel(kind: SkipKind): string { return kind === 'filler' ? 'Филлер' : 'Пересказ'; }
+
+function mediaSample(video: HTMLVideoElement, ended = false): PlaybackSample {
+  const played: PlayedRange[] = [];
+  for (let i=0;i<video.played.length;i++) played.push([video.played.start(i),video.played.end(i)]);
+  return {position:video.currentTime,duration:video.duration,played,ended};
+}

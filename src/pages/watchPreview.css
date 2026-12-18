@@ -38,3 +38,6 @@
 .watch-episode.skip-episode { border-color: #e8b64a45; background: #e8b64a12; }
 .watch-episode.skip-episode.selected { border-color: var(--accent); background: var(--accent-bg); }
 .watch-episode-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
+
+.watch-skip-segment { position: absolute; right: 18px; bottom: 54px; z-index: 2; height: 40px; font-size: 14px; box-shadow: 0 4px 18px #0008; }
+@media (max-width: 520px) { .watch-skip-segment { right: 10px; bottom: 42px; height: 36px; font-size: 12px; padding: 0 12px; } }

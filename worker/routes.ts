@@ -8,6 +8,8 @@ import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRo
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
+import { lookupAniSkip } from './lib/aniskip';
+import { validVideoDuration } from '../shared/skipTimes';
 import { readWatchMarkers } from '../shared/watchNavigation';
 import { playbackStatus } from './lib/playback';
 import { buildReport, fetchAnnouncements } from './lib/report';
@@ -244,6 +246,23 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
 });
 
 // Читаем только сохранённые данные: без генерации гайда, AI, сетевых запросов и изменения D1.
+router.get('/api/anime/:id/skip-times', async (_req, { env, url }, { id }) => {
+  // Доступ только в локальном opt-in. До проверки условий источника production не проксирует запросы.
+  if (env.ANISKIP_PREVIEW !== '1' || !['localhost','127.0.0.1','[::1]'].includes(url.hostname))
+    return json({state:'disabled',duration:0,segments:[]});
+  const episodeRaw = url.searchParams.get('episode') ?? '';
+  const durationRaw = url.searchParams.get('duration') ?? '';
+  const episode = Number(episodeRaw), duration = Number(durationRaw), animeId = Number(id);
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(animeId) || animeId < 1 || !/^\d+$/.test(episodeRaw) ||
+      !Number.isSafeInteger(episode) || episode < 1 || !validVideoDuration(duration)) throw bad('Некорректные параметры таймкодов');
+  const a = await getAnime(animeId).catch(() => null);
+  if (!a || a.id !== animeId) throw notFound('Тайтл не найден');
+  const aired = a.statusAlias === 'announcement' ? 0 : a.episodes?.aired || (a.statusAlias === 'released' ? a.episodes?.count || (a.kindAlias === 'movie' ? 1 : 0) : 0);
+  if (!a.malId || episode > aired || (a.episodes?.count && episode > a.episodes.count))
+    return json({state:'not_found',duration,segments:[]});
+  return json(await lookupAniSkip(a.malId,episode,duration));
+});
+
 router.get('/api/anime/:id/watch-markers', async (_req, { env }, { id }) => {
   if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) throw bad('Некорректный ID тайтла');
   const animeId = Number(id);

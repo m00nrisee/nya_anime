@@ -1,0 +1,39 @@
+import { parseAniSkip, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
+const cache = new Map<string,{until:number; data:unknown}>();
+const MAX_CACHE = 128;
+const MAX_RESPONSE_BYTES = 65536;
+
+/** Фиксированный публичный endpoint; только GET. В локальном preview нет массового прокси. */
+export async function lookupAniSkip(malId: number, episode: number, duration: number, fetcher: typeof fetch = fetch): Promise<SkipTimesResult> {
+  const empty = (state: SkipTimesResult['state']): SkipTimesResult => ({state,duration,segments:[]});
+  if (!Number.isSafeInteger(malId) || malId < 1 || !Number.isSafeInteger(episode) || episode < 1 || !validVideoDuration(duration)) return empty('unavailable');
+  const requested = Math.round(duration);
+  const url = new URL(`https://api.aniskip.com/v2/skip-times/${malId}/${episode}`);
+  url.searchParams.append('types','op');
+  url.searchParams.append('types','ed');
+  url.searchParams.set('episodeLength',String(requested));
+  const key = url.toString();
+  const cached = cache.get(key);
+  let raw: unknown;
+  try {
+    if (cached && cached.until > Date.now()) raw = cached.data;
+    else {
+      const res = await fetcher(url,{headers:{accept:'application/json'},signal:AbortSignal.timeout(5000),redirect:'error'});
+      if (res.status === 404) raw = {found:false};
+      else {
+        if (!res.ok) return empty('unavailable');
+        if (Number(res.headers.get('content-length')) > MAX_RESPONSE_BYTES) return empty('unavailable');
+        const body = await res.text();
+        if (body.length > MAX_RESPONSE_BYTES) return empty('unavailable');
+        raw = JSON.parse(body);
+      }
+      if (cache.size >= MAX_CACHE) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key,{until:Date.now()+5*60*1000,data:raw});
+    }
+  } catch { return empty('unavailable'); }
+  const segments = parseAniSkip(raw,duration);
+  return segments.length ? {state:'available',duration,segments} : empty('not_found');
+}

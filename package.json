@@ -11,6 +11,7 @@
     "db:migrate": "wrangler d1 migrations apply nya --remote",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
+    "verify": "npm test && npm run typecheck && npm run build && node scripts/verify-release.mjs",
     "context": "node scripts/pack-context.mjs",
     "test:ui": "vitest run src"
   },

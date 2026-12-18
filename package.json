@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "wrangler dev --port 8787 --local --local-upstream localhost:8787",
+    "dev:kodik": "node --env-file=.dev.vars scripts/dev-kodik-bridge.mjs",
     "build": "node scripts/pack-extension.mjs && tsc -b && vite build",
     "typecheck": "tsc -b",
     "db:migrate:local": "wrangler d1 migrations apply nya --local",

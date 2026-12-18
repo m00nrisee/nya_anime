@@ -21,6 +21,8 @@ export interface Env {
   KODIK_CATALOG_PREVIEW?: string;
   KODIK_PREVIEW_COUNTRY?: string;
   KODIK_API_TOKEN?: string;
+  /** Explicit loopback-only Node metadata transport for local workerd connectivity debugging. */
+  KODIK_LOCAL_BRIDGE?: string;
   /** Independent local playback gate, explicit rights-approved external IDs and provider HTTPS origins. */
   KODIK_EMBED_PREVIEW?: string;
   KODIK_AUTHORIZED_SHIKIMORI_IDS?: string;

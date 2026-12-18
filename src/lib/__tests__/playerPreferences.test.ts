@@ -4,7 +4,7 @@ import {restoreTrackPreference,type AvailableCatalog} from '../../../shared/play
 const catalog:AvailableCatalog={state:'available',animeId:42,episodes:[{number:1,tracks:[{id:'a',label:'Тест A',kind:'dub'},{id:'b',label:'Тест B',kind:'sub'}]},{number:2,tracks:[{id:'a',label:'Тест A',kind:'dub'}]}]};
 describe('player preferences',()=>{
   it('keeps safe defaults',()=>expect(normalizePlayerPreferences(null)).toEqual(DEFAULT_PLAYER_PREFERENCES));
-  it('saves explicitly selected settings',()=>expect(normalizePlayerPreferences({skipFillers:true,autoAdvance:true,theater:true,volume:.5,muted:true,rate:1.5})).toEqual({skipFillers:true,autoAdvance:true,theater:true,volume:.5,muted:true,rate:1.5}));
+  it('saves explicitly selected settings',()=>expect(normalizePlayerPreferences({skipFillers:true,autoAdvance:true,autoResume:true,theater:true,volume:.5,muted:true,rate:1.5})).toEqual({skipFillers:true,autoAdvance:true,autoResume:true,theater:true,volume:.5,muted:true,rate:1.5}));
   it('ignores malformed settings and unknown fields',()=>expect(normalizePlayerPreferences({skipFillers:'true',autoAdvance:1,volume:2,rate:NaN,muted:null,unknown:'secret'})).toEqual(DEFAULT_PLAYER_PREFERENCES));
   it('loads and saves only preferences',()=>{
     const data=new Map<string,string>();

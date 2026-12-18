@@ -2,13 +2,14 @@
 export interface PlayerPreferences {
   skipFillers: boolean;
   autoAdvance: boolean;
+  autoResume: boolean;
   theater: boolean;
   volume: number;
   muted: boolean;
   rate: number;
 }
 export const DEFAULT_PLAYER_PREFERENCES: PlayerPreferences = {
-  skipFillers:false, autoAdvance:false, theater:false, volume:1, muted:false, rate:1
+  skipFillers:false, autoAdvance:false, autoResume:false, theater:false, volume:1, muted:false, rate:1
 };
 export const PLAYER_PREFS_KEY = 'nya.player-preferences.v1';
 
@@ -23,6 +24,7 @@ export function normalizePlayerPreferences(v:unknown):PlayerPreferences {
   return {
     skipFillers:boolean(p.skipFillers,d.skipFillers),
     autoAdvance:boolean(p.autoAdvance,d.autoAdvance),
+    autoResume:boolean(p.autoResume,d.autoResume),
     theater:boolean(p.theater,d.theater),
     volume:number(p.volume,0,1,d.volume),
     muted:boolean(p.muted,d.muted),

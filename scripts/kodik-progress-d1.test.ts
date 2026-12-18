@@ -18,7 +18,7 @@ describe('Kodik progress in local D1',()=>{
   const mf=new Miniflare(convertV4MiniflareOptions({modules:true,compatibilityDate:'2025-09-01',cf:false,script:bundle.outputFiles[0].text,d1Databases:{DB:'kodik-test'}}));
   try{
    const db=await mf.getD1Database('DB');
-   for(const file of ['0001_init.sql','0009_platform.sql','0010_kodik_progress.sql']){
+   for(const file of ['0001_init.sql','0009_platform.sql','0010_kodik_progress.sql','0011_kodik_resume.sql']){
     const sql=readFileSync('migrations/'+file,'utf8').replace(/--[^\n]*/g,'');
     await db.batch(sql.split(';').map(x=>x.trim()).filter(Boolean).map(x=>db.prepare(x)));
    }
@@ -37,6 +37,11 @@ describe('Kodik progress in local D1',()=>{
    expect(await db.prepare('SELECT status FROM entries WHERE user_id=1').first()).toMatchObject({status:'completed'});
    expect(await db.prepare('SELECT minutes,kodik_kind FROM watch_log WHERE user_id=1 AND episode=4').first()).toMatchObject({minutes:24,kodik_kind:null});
    expect(await send(4,'played','insert',2)).toMatchObject({contiguous:0,history:[[4,'played']]});
+   // Resume is keyed by account, title, episode, translation and season, not extension history.
+   for(const user of [1,2])await db.prepare('INSERT INTO kodik_resume VALUES (?,?,?,?,?,?,?,?)').bind(user,111,1,'735',1,'hash-'+user,JSON.stringify({position:user*10}),user).run();
+   expect(await db.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(1,111,1,'735',1,'hash-2').first()).toBeNull();
+   expect(await db.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(2,111,1,'735',1,'hash-2').first()).toMatchObject({checkpoint:'{"position":20}'});
+
   }finally{await mf.dispose();}
  },20000);
 });

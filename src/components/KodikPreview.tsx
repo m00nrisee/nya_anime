@@ -21,7 +21,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  const frame=useRef<HTMLIFrameElement|null>(null);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
- const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0);
+ const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
  const [loaded,setLoaded]=useState(false),[resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
  function send(command:KodikCommand){
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
@@ -36,13 +36,16 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
    let next=reduceKodikSession(before,event,performance.now());
    if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
     // A new identity or montage cannot use a previously offered position.
-    resumeOffered.current=0;setResume(0);restored.current=true;finished.current=false;prefsApplied.current=false;
+    resumeOffered.current=0;setResume(0);autoResumeSent.current=false;restored.current=true;finished.current=false;prefsApplied.current=false;
    }
    if(next.confirmed&&next.duration!==null&&!restored.current){
     restored.current=true;
     resumeOffered.current=playbackResumePoint(previous,next.duration);setResume(resumeOffered.current);next=restoreKodikCoverage(next,previous);
    }
    current.current=next;setSession(next);
+   if(next.confirmed&&next.playing&&next.duration!==null&&latest.current.prefs.autoResume&&resumeOffered.current>0&&!autoResumeSent.current){
+    autoResumeSent.current=true;send({method:'seek',seconds:resumeOffered.current});
+   }
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
    if(next.confirmed&&event.type==='speed')latest.current.onPrefs({rate:event.speed});
@@ -77,7 +80,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   if(next!==prev){current.current=next;setSession(next);send({method:'seek',seconds:segment.end});}
  }
  return <div className="col" style={{gap:12}}>
-  <div className="watch-preview-screen"><iframe ref={frame} src={source.url} title="Официальный тестовый видеоплеер" onLoad={()=>setLoaded(true)} sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
+  <div className="watch-preview-screen kodik-screen"><iframe ref={frame} src={source.url} title="Официальный тестовый видеоплеер" onLoad={()=>setLoaded(true)} sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
    {segment&&!session.pendingSkip&&session.playing?<button className="watch-skip-segment btn primary" onClick={skip}>{segment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} →</button>:null}
   </div>
   <div className="kodik-toolbar">
@@ -86,7 +89,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
    <label className="row" style={{gap:6}}>Громкость <input aria-label="Громкость плеера" type="range" min={0} max={1} step={.05} value={prefs.volume} disabled={!loaded} onChange={e=>{const volume=Number(e.target.value);onPrefs({volume});send({method:'volume',volume});}}/></label>
    <label className="row" style={{gap:6}}>Скорость <select aria-label="Скорость воспроизведения" className="field" value={Math.min(2,prefs.rate)} disabled={!loaded} onChange={e=>{const speed=Number(e.target.value);onPrefs({rate:speed});send({method:'speed',speed});}}>{Array.from(new Set([.25,.5,.75,1,1.25,1.5,1.75,2,Math.min(2,prefs.rate)])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
    <button className="btn ghost sm" disabled={!loaded} onClick={()=>send({method:'enter_pip'})}>Картинка в картинке</button>
-   {resume>0&&session.confirmed&&!session.ended?<button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});resumeOffered.current=0;setResume(0);}}>Продолжить с {clock(resume)}</button>:null}
+   {resume>0&&session.confirmed&&!session.ended?<button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});}}>Продолжить с {clock(resume)}</button>:null}
   </div>
   <div className="watch-preview-note" role="status">{!session.confirmed?'Нажми Play внутри плеера. Ожидаю подтверждения серии и озвучки.':cp?'Позиция '+clock(cp.position)+' / '+clock(cp.duration)+' · зачтено '+Math.min(100,Math.floor(creditedPlayback(cp)/cp.duration*100))+'%'+(session.ended?' · завершение зафиксировано':''):'Серия и озвучка подтверждены; ожидаю время и длительность.'}</div>
   {cp?<progress max={100} value={Math.min(100,100*creditedPlayback(cp)/cp.duration)} aria-label="Зачтённое покрытие просмотра"/>:null}

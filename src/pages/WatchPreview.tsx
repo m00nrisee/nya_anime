@@ -39,7 +39,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const marks = (markings?.markers ?? []).filter(m => m.ep <= count);
   const markerByEpisode = new Map(marks.map(m => [m.ep,m.kind]));
   const [prefs,setPrefs] = useState(() => loadPlayerPreferences(browserStorage()));
-  const {skipFillers,autoAdvance,theater} = prefs;
+  const {skipFillers,autoAdvance,theater,autoResume} = prefs;
   function changePrefs(patch:Partial<PlayerPreferences>) {
     setPrefs(old => normalizePlayerPreferences({...old,...patch}));
   }
@@ -236,6 +236,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
             </div>
             <div className="watch-preview-options">
               <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => changePrefs({skipFillers:e.target.checked})} />Пропускать известные филлеры и пересказы</label>
+              {mode==='official'?<label><input type="checkbox" checked={autoResume} onChange={e => changePrefs({autoResume:e.target.checked})} />Автоматически продолжать с сохранённой позиции</label>:null}
               <label><input type="checkbox" checked={autoAdvance} onChange={e => changePrefs({autoAdvance:e.target.checked})} />Автопереход после завершения</label>
             </div>
             {currentKind && selected!==null && selected>watched && !creditedSet.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}

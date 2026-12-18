@@ -9,7 +9,7 @@ describe('local provider metadata lookup',()=>{
   const out=await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch);
   const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];
   expect(url).toBe('https://v1.kod-api.com/search');
-  expect(opts.method).toBe('POST');expect(opts.redirect).toBe('error');
+  expect(opts.method).toBe('POST');expect(opts.redirect).toBe('manual');
   const p=new URLSearchParams(String(opts.body));expect(p.get('token')).toBe(token);expect(p.get('shikimori_id')).toBe('20');expect(p.get('not_blocked_in')).toBe('UZ');
   expect(p.get('with_episodes')).toBe('true');expect(out).toEqual({state:'unavailable',reason:'title_not_available'});
  });
@@ -43,6 +43,12 @@ describe('local provider metadata lookup',()=>{
   await expect(local('https://example.com',{method:'POST'})).rejects.toThrow();
   expect(f).not.toHaveBeenCalled();
   await lookupKodikCatalog(ctx,token,local);
-  const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];expect(url).toBe('http://127.0.0.1:8789/kodik/search');expect(opts.redirect).toBe('error');
+  const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];expect(url).toBe('http://127.0.0.1:8789/kodik/search');expect(opts.redirect).toBe('manual');
+ });
+ it('rejects redirects without following or returning their destination',async()=>{
+  const f=fetcher(new Response(null,{status:302,headers:{location:'https://example.com/?secret='+token}}));
+  const result=await lookupKodikCatalog(ctx,token,f as unknown as typeof fetch);
+  expect(result).toEqual({state:'unavailable',reason:'provider_unavailable',diagnostic:'upstream_http_error',httpStatus:302});
+  expect(f).toHaveBeenCalledTimes(1);
  });
 });

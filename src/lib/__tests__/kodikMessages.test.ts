@@ -1,0 +1,12 @@
+import {describe,it,expect} from 'vitest';
+import {decodeKodikMessage,encodeKodikCommand} from '../kodikMessages';
+const origin='https://player.example.test',allowed=[origin],source={};
+const decode=(key:string,value:unknown)=>decodeKodikMessage({origin,source,data:{key,value}},source,origin,allowed);
+describe('official iframe message contract',()=>{
+ it('accepts valid time, pause and duration events',()=>{expect(decode('kodik_player_time_update',14)).toEqual({type:'time',seconds:14});expect(decode('kodik_player_duration_update',6531.48)).toEqual({type:'duration',seconds:6531.48});expect(decode('kodik_player_pause',undefined)).toEqual({type:'pause'});});
+ it('rejects origin and source mismatch',()=>{const data={key:'kodik_player_video_ended'};expect(decodeKodikMessage({origin:'https://evil.test',source,data},source,origin,allowed)).toBeNull();expect(decodeKodikMessage({origin,source:{},data},source,origin,allowed)).toBeNull();expect(decodeKodikMessage({origin,source,data},source,origin,[])).toBeNull();});
+ it('rejects malformed event types and nonfinite values',()=>{expect(decode('kodik_player_time_update','14')).toBeNull();expect(decode('kodik_player_seek',{time:Infinity})).toBeNull();expect(decode('kodik_player_volume_change',{volume:1.1,muted:false})).toBeNull();expect(decode('unknown',{})).toBeNull();});
+ it('identifies episode and exact translation, including null episode for single episode iframe',()=>{expect(decode('kodik_player_current_episode',{episode:13,season:3,translation:{id:718,title:'Studio'}})).toEqual({type:'episode',episode:13,season:3,trackId:'718',label:'Studio'});expect(decode('kodik_player_current_episode',{episode:null,season:null,translation:{id:718,title:'Studio'}})).toMatchObject({episode:null,season:null});});
+ it('skip event is only a label, not evidence of watched time',()=>expect(decode('kodik_player_skip_button',{title:'Пропустить опенинг',time:999})).toEqual({type:'skip',label:'Пропустить опенинг'}));
+ it('encodes only documented commands to an exact allowed origin',()=>{expect(encodeKodikCommand({method:'seek',seconds:64},origin,allowed)).toEqual({message:{key:'kodik_player_api',value:{method:'seek',seconds:64}},targetOrigin:origin});expect(encodeKodikCommand({method:'get_time'},'*',['*'])).toBeNull();expect(encodeKodikCommand({method:'speed',speed:2.1},origin,allowed)).toBeNull();expect(encodeKodikCommand({method:'change_episode',season:5,episode:3,without_reload:true},origin,allowed)).toMatchObject({message:{value:{method:'change_episode',season:5,episode:3,without_reload:true}}});});
+});

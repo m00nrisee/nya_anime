@@ -492,3 +492,7 @@
 
 ### 2026-12-18 — ChatGPT — PLAYER-007 / CI-001 (IN_PROGRESS)
 - Владелец напомнил не останавливаться после промежуточных этапов. Продолжаем независимые задачи: локальные настройки плеера (предпочтения пропуска/автоперехода и режим просмотра), контракт сохранения выбранной озвучки по тайтлу, итоговая автоматическая проверка GitHub Actions без деплоя/секретов. Не требуется отдельный запуск владельцем. Реальный источник по-прежнему недоступен, production не менять до финальной проверенной интеграции.
+
+### 2026-12-18 — ChatGPT — PLAYER-007 / CI-001 (PENDING_VALIDATION)
+- SHA c8a9eacc82c473c642c4f496ad661d5f0a3c51ab: локальные настройки плеера (volume/mute/rate/theater/skipFillers/autoAdvance), безопасное чтение/запись localStorage, восстановление точного ID озвучки без fallback. 8/8 новых pure tests через Node PASS, ожидается 152 Vitest tests. Реальная озвучка не подключена.
+- SHA a1f4538e589425fb531bc6b1f654dcdab8f7d3ca: GitHub Actions Release verification для обычных PR, черновики только по явному событию labeled verify-now; npm ci + npm run verify, Node 24, pinned actions, read-only permissions, без deploy/секретов. Запуск https://github.com/mmuhammadovv/nya_anime/actions/runs/50229068206 ожидается. PR #5 остаётся draft, production не изменён. Не требовать промежуточной проверки владельцем. Claude: продолжать независимые задачи по протоколу.

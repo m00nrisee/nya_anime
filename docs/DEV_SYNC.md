@@ -562,3 +562,6 @@
 - Ограничения / не сделано: импорт бэкапа выполняется пачками по 100 и не атомарен целиком (повтор безопасен благодаря идемпотентности); production D1 и браузер не проверялись; deploy/merge не выполнялись.
 - CI: метка verify-now на PR #6 поставлена, результат запишу отдельно.
 - Следующее: BACKEND-002 (история и расширенная статистика) — сначала контракт CONTRACT_READY в docs/API_CONTRACTS.md (dev-sync).
+
+### 2026-12-18 — Claude Code — BACKEND-001 (CI PASS)
+- CI https://github.com/mmuhammadovv/nya_anime/actions/runs/50238185508 на 97ee498: success (тесты, typecheck, build). Метка verify-now снята. Production не менялся.

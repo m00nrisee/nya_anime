@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { I, Poster } from './ui';
 
@@ -73,3 +73,42 @@ export function TabLinks({ tabs, label }: { tabs: { to: string; label: string }[
 }
 export const PICKS_TABS = [{ to: '/collections', label: 'Коллекции' }, { to: '/tops', label: 'Топы от ИИ' }];
 export const HISTORY_TABS = [{ to: '/history', label: 'Просмотры' }, { to: '/wrapped', label: 'Итоги года' }];
+
+/** Липкая навигация по разделам длинной страницы: подсвечивает раздел, который сейчас на экране. */
+export function SectionNav({ items, side }: { items: { id: string; label: string; count?: ReactNode }[]; side?: ReactNode }) {
+  const [active, setActive] = useState(items[0]?.id);
+  const key = items.map((i) => i.id).join(',');
+  useEffect(() => {
+    const els = items.map((i) => document.getElementById(i.id)).filter((x): x is HTMLElement => !!x);
+    if (!els.length) return;
+    const onScroll = () => {
+      let cur = els[0].id;
+      for (const el of els) if (el.getBoundingClientRect().top < 140) cur = el.id;
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) cur = els[els.length - 1].id;
+      setActive(cur);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const go = (id: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    const el = document.getElementById(id);
+    if (!el) return;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+    history.replaceState(null, '', '#' + id);
+  };
+  return (
+    <nav className="sec-nav" aria-label="Разделы страницы">
+      <div className="sec-nav-in">
+        {items.map((i) => (
+          <a key={i.id} href={'#' + i.id} onClick={go(i.id)} aria-current={active === i.id ? 'true' : undefined}>
+            {i.label}{i.count !== undefined && i.count !== null ? <span className="faint">{i.count}</span> : null}
+          </a>
+        ))}
+        {side ? <div style={{ marginLeft: 'auto' }}>{side}</div> : null}
+      </div>
+    </nav>
+  );
+}

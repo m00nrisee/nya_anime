@@ -8,6 +8,7 @@ import { body,bad,notFound,HttpError,json,now,type Router } from './http';
 import { parseProfileExtras } from './community';
 import { profileExtra } from './profileExtra';
 import type { DmPolicy } from '../../shared/community';
+import { achievementsFor } from './achievements';
 import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste,searchName,normalizeQuery,DISCOVER_PAGE } from './social';
 
 interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy}
@@ -22,7 +23,7 @@ async function own(env:Env,id:number){return env.DB.prepare('SELECT '+cols+' FRO
 async function visible(env:Env,handle:string){const h=publicHandle(handle);if(!h)throw notFound('Профиль не найден');const r=await env.DB.prepare('SELECT '+cols+' FROM social_profiles WHERE handle=? AND enabled=1 AND moderated=0').bind(h).first<Row>();if(!r)throw notFound('Профиль не найден');return r;}
 async function stats(env:Env,id:number){
  const r=await env.DB.prepare("SELECT SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed,SUM(MAX(episode,0)) AS episodes,SUM(CASE WHEN score BETWEEN 1 AND 10 THEN 1 ELSE 0 END) AS rated FROM entries WHERE user_id=?").bind(id).first<{completed:number|null;episodes:number|null;rated:number|null}>();
- return socialStats(r);
+ return {...socialStats(r),achievements:await achievementsFor(env,id)};
 }
 async function interactions(env:Env,viewer:number,target:number){
  const row=await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?1 AND target_id=?2) AS mine, EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?2 AND target_id=?1) AS theirs, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?1 AND target_id=?2) AS following, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?2 AND target_id=?1) AS mutual').bind(viewer,target).first<{mine:number;theirs:number;following:number;mutual:number}>();

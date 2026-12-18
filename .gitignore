@@ -3,7 +3,6 @@ dist/
 .wrangler/
 .dev.vars
 *.tsbuildinfo
-public/nya-extension.zip
 nya-anime-context.md
 nya-anime-source.zip
 nya-anime-full.zip

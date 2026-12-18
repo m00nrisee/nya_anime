@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
-import { HISTORY_TABS, PageHead, TabLinks } from '../components/layout';
+import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
 import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
@@ -17,10 +17,14 @@ export default function History() {
   return (
     <main className="wrap col pl-page">
       <PageHead title="История" side={<TabLinks label="История" tabs={HISTORY_TABS} />} />
+      <SectionNav items={[{ id: 'h-stats', label: 'Статистика' }, { id: 'h-feed', label: 'Лента просмотров' }]} />
+      <div id="h-stats" className="anchor col" style={{ gap: 'inherit' }}>
       <PeriodPicker preset={preset} setPreset={setPreset} custom={custom} setCustom={setCustom} />
       {stats.error ? <ErrorBox text={stats.error} retry={stats.reload} /> : null}
       {stats.loading && !stats.data ? <Skeleton h={320} r={22} /> : null}
       {stats.data ? <StatsView s={stats.data} /> : null}
+      </div>
+      <div id="h-feed" className="anchor" />
       <HistoryList animeId={Number(params.get('anime')) || null} setAnime={(id) => setParams(id ? { anime: String(id) } : {}, { replace: true })} />
     </main>
   );
@@ -144,7 +148,7 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
               <div key={it.id} className="card row pl-item">
                 <Poster src={it.poster} alt="" style={{ width: 40, height: 56, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                 <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
-                  {it.url ? <Link className="pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="muted">Тайтл удалён</span>}
+                  {it.url ? <Link className="pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="muted">Название недоступно</span>}
                   <span className="muted" style={{ fontSize: 14 }}>{it.episode}-я серия{it.minutes ? ` · ${it.minutes} мин` : ''}</span>
                 </div>
                 {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}

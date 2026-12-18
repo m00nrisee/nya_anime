@@ -72,7 +72,7 @@ export default function ProfileSettings() {
             <div className="col" style={{ gap: 4 }}>
               <Toggle on={f.enabled} disabled={locked} onClick={() => set('enabled', !f.enabled)} label="Профиль открыт" sub="Нужен, чтобы писать комментарии и сообщения" />
               <Toggle on={!!f.showLists} disabled={locked || !f.enabled} onClick={() => set('showLists', !f.showLists)} label="Показывать мои списки" sub="Смотрю, в планах, просмотрено. Оценки не показываются" />
-              <Toggle on={f.showStats} disabled={locked || !f.enabled} onClick={() => set('showStats', !f.showStats)} label="Показывать статистику" />
+              <Toggle on={f.showStats} disabled={locked || !f.enabled} onClick={() => set('showStats', !f.showStats)} label="Показывать статистику" sub="Счётчики, жанры, активность по дням, достижения; при открытых списках — любимые тайтлы (без оценок)" />
               <Toggle on={f.compareTaste} disabled={locked || !f.enabled} onClick={() => set('compareTaste', !f.compareTaste)} label="Сравнение вкусов" sub="Приблизительно, по разнице оценок" />
             </div>
             <label className="lbl">Кто может писать мне в личку
@@ -81,7 +81,7 @@ export default function ProfileSettings() {
               </select>
             </label>
             <div className="row"><button className="btn primary" disabled={locked}>{busy ? 'Сохраняю…' : isNew ? 'Создать профиль' : 'Сохранить'}</button></div>
-            <span className="faint" style={{ fontSize: 12 }}>Логин, Telegram, история и личные оценки не публикуются.</span>
+            <span className="faint" style={{ fontSize: 12 }}>Логин, Telegram и сами оценки не публикуются.</span>
           </form>
           <aside className="col" style={{ gap: 16 }}>
             <section className="card col" style={{ padding: 18, gap: 12 }}>

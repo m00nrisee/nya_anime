@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Comment } from '../../shared/community';
 import type { SocialStats } from '../../shared/social';
 import { FeedComment } from '../components/Comments';
+import { BadgeShelf } from '../components/Achievements';
 import { PageHead } from '../components/layout';
 import { ErrorBox, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -17,7 +18,7 @@ export function SocialStatsPanel({ stats }: { stats: SocialStats }) {
           <div key={name}><span className="muted">{name}</span><strong>{n}</strong></div>
         ))}
       </div>
-      {stats.achievements.length ? <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{stats.achievements.map((a) => <span key={a} className="chip">{a}</span>)}</div> : null}
+      {stats.achievements?.unlocked ? <BadgeShelf s={stats.achievements} max={10} size={40} /> : null}
     </div>
   );
 }

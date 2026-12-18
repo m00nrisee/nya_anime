@@ -74,6 +74,18 @@ export interface ProfileExtra {
   comments: number;
   lists: ProfileLists | null;
   canMessage: boolean;
+  /** Обзор: только если владелец открыл статистику. */
+  overview: ProfileOverview | null;
+}
+
+export interface ProfileOverview {
+  /** Лучшие досмотренные (оценки не показываются); только при открытых списках. */
+  favorites: ProfileListItem[];
+  genres: { name: string; n: number }[];
+  /** Серии по дням за последние 12 недель (YYYY-MM-DD → число). */
+  activity: Record<string, number>;
+  hours: number;
+  activeDays: number;
 }
 
 export interface CommunityReport {

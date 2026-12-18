@@ -1,7 +1,8 @@
+import type { AchievementSummary } from './achievements';
 import type { DmPolicy,ProfileExtra } from './community';
 export interface SocialIdentity {handle:string;displayName:string}
 export interface SocialSettings extends SocialIdentity {enabled:boolean;showStats:boolean;compareTaste:boolean;moderated:boolean;bio?:string;avatar?:string|null;showLists?:boolean;dmPolicy?:DmPolicy}
-export interface SocialStats {completed:number;episodes:number;rated:number;achievements:string[]}
+export interface SocialStats {completed:number;episodes:number;rated:number;achievements?:AchievementSummary}
 export interface PublicTopItem {id:number;url:string;title:string;poster:string|null}
 export interface PublicTop {name:string;items:PublicTopItem[]}
 export interface SocialMe {profile:SocialSettings|null;stats:SocialStats;published:number[];following:(SocialIdentity&{mutual:boolean;avatar?:string|null})[];blocked:(SocialIdentity&{blockKey:string})[]}

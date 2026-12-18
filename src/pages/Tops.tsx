@@ -221,7 +221,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
         <div className="empty dashed">Напиши запрос и нажми «Собрать топ»</div>
       ) : null}
       {items.length > 10 && !all ? <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => setAll(true)}>Показать все {items.length}</button> : null}
-      {paste ? <PasteModal top={top} prompt={prompt} onClose={() => setPaste(false)} onSaved={(t, missed) => { setPaste(false); onSaved(t); toast(missed.length ? `Сохранено. Не нашёл на Yummy: ${missed.slice(0, 3).join(', ')}${missed.length > 3 ? '…' : ''}` : 'Ответ Claude сохранён как топ'); }} /> : null}
+      {paste ? <PasteModal top={top} prompt={prompt} onClose={() => setPaste(false)} onSaved={(t, missed) => { setPaste(false); onSaved(t); toast(missed.length ? `Сохранено. Не нашёл в каталоге: ${missed.slice(0, 3).join(', ')}${missed.length > 3 ? '…' : ''}` : 'Ответ Claude сохранён как топ'); }} /> : null}
     </>
   );
 }
@@ -243,7 +243,7 @@ function PasteModal({ top, prompt, onClose, onSaved }: { top: Top | null; prompt
   return (
     <Modal onClose={onClose} label="Ответ Claude">
       <h2 className="h3">Вставь ответ Claude</h2>
-      <p className="muted" style={{ margin: 0, fontSize: 15 }}>Нужен пронумерованный список: «1. Название — почему». Тайтлы найдём на Yummy Anime.</p>
+      <p className="muted" style={{ margin: 0, fontSize: 15 }}>Нужен пронумерованный список: «1. Название — почему». Тайтлы найдём в каталоге.</p>
       <textarea className="field" rows={10} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={'1. Фрирен — спокойное путешествие…\n2. …'} style={{ resize: 'vertical' }} />
       {top ? (
         <div className="seg" role="radiogroup" aria-label="Куда сохранить" style={{ alignSelf: 'flex-start' }}>
@@ -255,7 +255,7 @@ function PasteModal({ top, prompt, onClose, onSaved }: { top: Top | null; prompt
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <span className="muted" style={{ marginRight: 'auto', fontSize: 14 }}>{n ? `Нашёл пунктов: ${n}` : ''}</span>
         <button className="btn ghost sm" onClick={onClose}>Отмена</button>
-        <button className="btn primary sm" disabled={!n || busy} onClick={save}>{busy ? 'Ищу на Yummy…' : 'Сохранить'}</button>
+        <button className="btn primary sm" disabled={!n || busy} onClick={save}>{busy ? 'Ищу в каталоге…' : 'Сохранить'}</button>
       </div>
     </Modal>
   );

@@ -10,23 +10,28 @@ import { useAuth } from '../lib/auth';
 import type { NotificationSettings, NotificationSettingsPatch } from '../../shared/platform';
 import { HOURS } from '../lib/platform';
 import './platform.css';
-import { PageHead } from '../components/layout';
+import { PageHead, SectionNav } from '../components/layout';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
   if (!user) return null;
   return (
-    <main className="wrap" style={{ paddingBottom: 64 }}>
+    <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
       <PageHead title="Настройки" />
-      <div style={{ columnCount: 2, columnGap: 16 }} className="settings-cols">
-      <Telegram user={user} setUser={setUser} />
-      <Extension />
-      <Profile user={user} setUser={setUser} />
-      <SpoilerSettings />
-      <Card title="Публичный профиль"><Link className="btn ghost" to="/community">Настройки сообщества</Link></Card>
-      <Data />
-      {user.role === 'admin' ? <><Admin /><CommunityModeration /><SocialModeration /></> : null}
-      </div>
+      <SectionNav items={[
+        { id: 's-tg', label: 'Telegram' },
+        { id: 's-account', label: 'Аккаунт' },
+        { id: 's-public', label: 'Публичный профиль' },
+        { id: 's-spoilers', label: 'Спойлеры' },
+        { id: 's-data', label: 'Данные' },
+        ...(user.role === 'admin' ? [{ id: 's-admin', label: 'Модерация' }] : []),
+      ]} />
+      <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
+      <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>
+      <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Имя, аватар, описание, открытые списки и кто может писать тебе"><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
+      <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
+      <div id="s-data" className="anchor"><Data /></div>
+      {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
     </main>
   );
 }
@@ -124,46 +129,6 @@ function NotifySchedule() {
         {!d.telegramLinked ? ' Сначала привяжи Telegram.' : ''}
       </span>
     </div>
-  );
-}
-
-function Extension() {
-  const toast = useToast();
-  const st = useLoad(() => api.get<{ active: boolean }>('/api/me/ext-token'), []);
-  const [token, setToken] = useState<string | null>(null);
-  const create = async () => {
-    if (st.data?.active && !confirm('Создать новый токен? Старый перестанет работать в расширении.')) return;
-    try { setToken((await api.post<{ token: string }>('/api/me/ext-token')).token); st.setData({ active: true }); } catch (e: any) { toast(e.message); }
-  };
-  const revoke = async () => {
-    if (!confirm('Отключить расширение? Панель на Yummy перестанет работать.')) return;
-    try { await api.del('/api/me/ext-token'); setToken(null); st.setData({ active: false }); toast('Токен отключён'); } catch (e: any) { toast(e.message); }
-  };
-  const copy = (t: string, msg: string) => navigator.clipboard.writeText(t).then(() => toast(msg), () => toast('Не скопировалось: выдели и скопируй вручную'));
-  const code = { background: '#0000004d', padding: '2px 8px', borderRadius: 8, fontWeight: 700 } as const;
-  return (
-    <Card title="Расширение для браузера" sub="Отмечать серии прямо на Yummy Anime">
-      <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.8, color: 'var(--text-2)' }}>
-        <li><a className="link" href="/nya-extension.zip" download>Скачай архив</a> и распакуй его.</li>
-        <li>Открой <code style={code}>chrome://extensions</code>, включи «Режим разработчика» справа сверху.</li>
-        <li>Нажми «Загрузить распакованное» и выбери папку <code style={code}>nya-extension</code>.</li>
-        <li>В открывшемся окне вставь адрес сайта и токен.</li>
-      </ol>
-      {token ? (
-        <div className="col" style={{ gap: 10 }}>
-          <div className="row" style={{ gap: 10 }}>
-            <input className="field grow" readOnly value={token} onFocus={(e) => e.currentTarget.select()} aria-label="Токен расширения" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }} />
-            <button className="btn primary sm" style={{ boxShadow: 'none' }} onClick={() => copy(token, 'Токен скопирован')}>Скопировать</button>
-          </div>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Токен показывается один раз. Адрес сайта: <button className="link" onClick={() => copy(location.origin, 'Адрес скопирован')}>{location.origin}</button></p>
-        </div>
-      ) : null}
-      <div className="row" style={{ gap: 10 }}>
-        {st.data?.active ? <span className="chip green">Подключено</span> : null}
-        <button className={st.data?.active ? 'btn ghost sm' : 'btn primary sm'} style={{ boxShadow: 'none' }} onClick={create}>{st.data?.active ? 'Новый токен' : 'Создать токен'}</button>
-        {st.data?.active ? <button className="btn ghost sm" onClick={revoke}>Отключить</button> : null}
-      </div>
-    </Card>
   );
 }
 

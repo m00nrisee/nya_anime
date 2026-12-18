@@ -11,12 +11,13 @@ import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MONTH_GEN, plural } from '../lib/format';
-import { SocialStatsPanel } from './Community';
+import { AchievementGrid, BadgeShelf } from '../components/Achievements';
+import type { ProfileOverview } from '../../shared/community';
 import { PersonCard } from './People';
 import './social.css';
 
 const REASONS: Record<ReportReason, string> = { spam: 'Спам', offensive: 'Оскорбительный контент', impersonation: 'Выдаёт себя за другого', other: 'Другое' };
-type Tab = 'lists' | 'comments' | 'tops' | 'followers' | 'following';
+type Tab = 'overview' | 'lists' | 'badges' | 'comments' | 'tops' | 'followers' | 'following';
 
 export default function PublicProfile() {
   const { handle } = useParams();
@@ -70,92 +71,220 @@ function ProfileBody({ handle }: { handle: string }) {
   if (!p) return <main className="wrap"><div style={{ height: 28 }} /><Skeleton h={220} r={14} /></main>;
   const x = p.extra;
   const lists = x?.lists;
-  const current: Tab = tab ?? (lists && Object.values(lists.counts).some(Boolean) ? 'lists' : 'comments');
+  const ov = x?.overview ?? null;
+  const ach = p.stats?.achievements ?? null;
+  const listTotal = lists ? Object.values(lists.counts).reduce((a, b) => a + (b || 0), 0) : 0;
+  const hasOverview = !!(ov || (lists && listTotal));
+  const current: Tab = tab ?? (hasOverview ? 'overview' : 'comments');
   const tabs: [Tab, string, number | null][] = [
-    ...(lists ? [['lists', 'Списки', Object.values(lists.counts).reduce((a, b) => a + (b || 0), 0)] as [Tab, string, number]] : []),
+    ...(hasOverview ? [['overview', 'Обзор', null] as [Tab, string, null]] : []),
+    ...(lists ? [['lists', 'Списки', listTotal] as [Tab, string, number]] : []),
+    ...(ach ? [['badges', 'Достижения', ach.unlocked] as [Tab, string, number]] : []),
     ['comments', 'Комментарии', x?.comments ?? null],
     ...(p.tops.length ? [['tops', 'Топы', p.tops.length] as [Tab, string, number]] : []),
     ['followers', 'Подписчики', x?.followers ?? null],
     ['following', 'Подписки', x?.following ?? null],
   ];
+  const cover = ov?.favorites[0]?.poster || lists?.watching?.[0]?.poster || x?.avatar || null;
+  const go = (t: Tab) => () => { setTab(t); document.getElementById('pf-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const nums: [string, number, Tab | null][] = [
+    ...(p.stats ? [['досмотрено', p.stats.completed, lists ? 'lists' : null] as [string, number, Tab | null], ['серий', p.stats.episodes, null] as [string, number, null]] : []),
+    ...(ov ? [['часов', ov.hours, null] as [string, number, null]] : []),
+    ['подписчиков', x?.followers ?? 0, 'followers'],
+    ['подписок', x?.following ?? 0, 'following'],
+  ];
   return (
-    <main className="wrap col" style={{ gap: 24, paddingTop: 28 }}>
-      <section className="profile-head card">
-        <Avatar a={{ displayName: p.displayName, avatar: x?.avatar ?? null }} size={104} />
-        <div className="grow col" style={{ gap: 6, minWidth: 0 }}>
-          <h1 className="h1" style={{ overflowWrap: 'anywhere' }}>{p.displayName}</h1>
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
-            <span className="muted">@{p.handle}</span>
-            {x?.joinedAt ? <span className="faint">{joined(x.joinedAt)}</span> : null}
-            {p.viewer.mutual ? <span className="chip">Взаимная подписка</span> : null}
-          </div>
-          {x?.bio ? <p className="profile-bio">{x.bio}</p> : null}
-        </div>
-        <div className="row" style={{ gap: 8, alignSelf: 'flex-start' }}>
-          {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (
-            <>
-              {x?.canMessage ? <Link className="btn ghost sm" to={'/messages/' + p.handle}><I.chat size={15} />Написать</Link> : null}
-              {p.viewer.canInteract || p.viewer.following ? (
-                <button className={'btn sm' + (p.viewer.following ? ' ghost' : ' primary')} disabled={busy} onClick={() => act('follow', p.viewer.following)}>{p.viewer.following ? 'Вы подписаны' : 'Подписаться'}</button>
-              ) : null}
-            </>
-          ) : <Link className="btn primary sm" to={'/login?next=' + encodeURIComponent('/u/' + p.handle)}>Подписаться</Link>}
-          <div className="cmt-more" ref={menuRef}>
-            <button className="icon-btn" aria-label="Ещё" aria-expanded={!!menu} onClick={() => setMenu(menu ? null : 'main')}><I.more size={16} /></button>
-            {menu === 'main' ? (
-              <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
-                <button role="menuitem" onClick={share}>Скопировать ссылку</button>
-                {p.viewer.canCompare ? <button role="menuitem" onClick={compare}>Сравнить вкусы</button> : null}
-                {user && !p.viewer.own ? <button role="menuitem" onClick={() => setMenu('report')}>Пожаловаться</button> : null}
-                {p.viewer.canBlock ? <button role="menuitem" onClick={() => { if (p.viewer.blocked || confirm('Заблокировать? Вы не сможете писать друг другу, подписка отменится, его комментарии скроются у тебя.')) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
-              </div>
-            ) : menu === 'report' ? (
-              <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
-                {(Object.keys(REASONS) as ReportReason[]).map((k) => <button key={k} role="menuitem" onClick={() => void report(k)}>{REASONS[k]}</button>)}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </section>
-
-      <div className="side-layout">
-        <section className="col" style={{ gap: 16, minWidth: 0 }}>
-          <div className="seg" role="tablist" aria-label="Разделы профиля" style={{ alignSelf: 'flex-start' }}>
-            {tabs.map(([k, l, n]) => (
-              <button key={k} role="tab" aria-selected={current === k} onClick={() => setTab(k)}>{l}{n !== null ? <span className="faint" style={{ fontWeight: 600 }}>{n}</span> : null}</button>
-            ))}
-          </div>
-          {current === 'lists' && lists ? <Lists lists={lists} /> : null}
-          {current === 'comments' ? <ProfileComments base={base} /> : null}
-          {current === 'tops' ? p.tops.map((top, i) => (
-            <div key={i} className="card col" style={{ padding: 18, gap: 12 }}>
-              <h3 className="h3">{top.name}</h3>
-              <div className="social-tops">
-                {top.items.map((a, n) => (
-                  <Link key={a.id} to={'/anime/' + a.url} className="row" style={{ gap: 10, minWidth: 0 }}>
-                    <span className="faint" style={{ minWidth: 20 }}>{n + 1}</span>
-                    <Poster src={a.poster} alt="" style={{ width: 40, borderRadius: 6, flexShrink: 0 }} />
-                    <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</strong>
-                  </Link>
-                ))}
+    <main className="wrap col" style={{ gap: 22, paddingTop: 24, paddingBottom: 64 }}>
+      <section className="pf-hero">
+        <div className="pf-cover" aria-hidden="true">{cover ? <img src={cover} alt="" /> : null}</div>
+        <div className="pf-hero-in">
+          <div className="pf-ava"><Avatar a={{ displayName: p.displayName, avatar: x?.avatar ?? null }} size={120} /></div>
+          <div className="grow col" style={{ gap: 8, minWidth: 0 }}>
+            <div className="col" style={{ gap: 2 }}>
+              <h1 className="pf-name">{p.displayName}</h1>
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
+                <span className="muted">@{p.handle}</span>
+                {x?.joinedAt ? <span className="faint">{joined(x.joinedAt)}</span> : null}
+                {p.viewer.mutual ? <span className="chip">Взаимная подписка</span> : null}
               </div>
             </div>
-          )) : null}
-          {current === 'followers' || current === 'following' ? <People url={base + '/' + current} empty={current === 'followers' ? 'Подписчиков пока нет' : 'Ни на кого не подписан'} /> : null}
+            {x?.bio ? <p className="profile-bio">{x.bio}</p> : null}
+            <div className="pf-nums">
+              {nums.map(([label, n, t]) => t ? (
+                <button key={label} onClick={go(t)}><b>{n.toLocaleString('ru-RU')}</b>{label}</button>
+              ) : <span key={label}><b>{n.toLocaleString('ru-RU')}</b>{label}</span>)}
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8, alignSelf: 'flex-start' }}>
+            {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (
+              <>
+                {x?.canMessage ? <Link className="btn ghost sm" to={'/messages/' + p.handle}><I.chat size={15} />Написать</Link> : null}
+                {p.viewer.canInteract || p.viewer.following ? (
+                  <button className={'btn sm' + (p.viewer.following ? ' ghost' : ' primary')} disabled={busy} onClick={() => act('follow', p.viewer.following)}>{p.viewer.following ? 'Вы подписаны' : 'Подписаться'}</button>
+                ) : null}
+              </>
+            ) : <Link className="btn primary sm" to={'/login?next=' + encodeURIComponent('/u/' + p.handle)}>Подписаться</Link>}
+            <div className="cmt-more" ref={menuRef}>
+              <button className="icon-btn" aria-label="Ещё" aria-expanded={!!menu} onClick={() => setMenu(menu ? null : 'main')}><I.more size={16} /></button>
+              {menu === 'main' ? (
+                <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
+                  <button role="menuitem" onClick={share}>Скопировать ссылку</button>
+                  {p.viewer.canCompare ? <button role="menuitem" onClick={compare}>Сравнить вкусы</button> : null}
+                  {user && !p.viewer.own ? <button role="menuitem" onClick={() => setMenu('report')}>Пожаловаться</button> : null}
+                  {p.viewer.canBlock ? <button role="menuitem" onClick={() => { if (p.viewer.blocked || confirm('Заблокировать? Вы не сможете писать друг другу, подписка отменится, его комментарии скроются у тебя.')) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
+                </div>
+              ) : menu === 'report' ? (
+                <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
+                  {(Object.keys(REASONS) as ReportReason[]).map((k) => <button key={k} role="menuitem" onClick={() => void report(k)}>{REASONS[k]}</button>)}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        {ach && ach.unlocked ? (
+          <button className="pf-shelf" onClick={go('badges')} aria-label="Открыть достижения">
+            <BadgeShelf s={ach} max={10} size={40} />
+            <span className="muted" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{ach.unlocked} из {ach.items.length} · все достижения</span>
+          </button>
+        ) : null}
+      </section>
+
+      {taste ? (
+        <section className="card row" style={{ padding: '14px 18px', gap: 14 }}>
+          <b>Совпадение вкусов:</b>
+          {taste.state === 'insufficient' ? <span className="muted" style={{ fontSize: 14 }}>нужно минимум 10 общих оценённых тайтлов</span> : (
+            <><span className="chip accent">{taste.band === 'high' ? 'Высокое' : taste.band === 'medium' ? 'Среднее' : 'Низкое'}</span><span className="muted" style={{ fontSize: 13 }}>общих оценок: {taste.shared}</span></>
+          )}
         </section>
-        <aside className="col" style={{ gap: 16 }}>
-          {taste ? (
-            <section className="card col" style={{ padding: 18, gap: 8 }}>
-              <h2 className="h3">Совпадение вкусов</h2>
-              {taste.state === 'insufficient' ? <p className="muted" style={{ margin: 0, fontSize: 14 }}>Нужно минимум 10 общих оценённых тайтлов.</p> : (
-                <><strong style={{ fontSize: 22 }}>{taste.band === 'high' ? 'Высокое' : taste.band === 'medium' ? 'Среднее' : 'Низкое'}</strong><span className="muted" style={{ fontSize: 13 }}>Общих оценённых тайтлов: {taste.shared}</span></>
-              )}
-            </section>
-          ) : null}
-          {p.stats ? <section className="card col" style={{ padding: 18, gap: 12 }}><h2 className="h3">Статистика</h2><SocialStatsPanel stats={p.stats} /></section> : null}
-        </aside>
-      </div>
+      ) : null}
+
+      <nav id="pf-tabs" className="sec-nav anchor" aria-label="Разделы профиля">
+        <div className="sec-nav-in" role="tablist">
+          {tabs.map(([k, l, n]) => (
+            <a key={k} href={'#' + k} role="tab" aria-selected={current === k} aria-current={current === k ? 'true' : undefined} onClick={(e) => { e.preventDefault(); setTab(k); }}>{l}{n !== null ? <span className="faint">{n}</span> : null}</a>
+          ))}
+        </div>
+      </nav>
+
+      {current === 'overview' ? <Overview ov={ov} lists={lists ?? null} ach={ach} onTab={(t) => go(t)()} /> : null}
+      {current === 'lists' && lists ? <Lists lists={lists} /> : null}
+      {current === 'badges' && ach ? <AchievementGrid s={ach} /> : null}
+      {current === 'comments' ? <ProfileComments base={base} /> : null}
+      {current === 'tops' ? <div className="col" style={{ gap: 16 }}>{p.tops.map((top, i) => (
+        <div key={i} className="card col" style={{ padding: 18, gap: 12 }}>
+          <h3 className="h3">{top.name}</h3>
+          <div className="social-tops">
+            {top.items.map((a, n) => (
+              <Link key={a.id} to={'/anime/' + a.url} className="row" style={{ gap: 10, minWidth: 0 }}>
+                <span className="faint" style={{ minWidth: 20 }}>{n + 1}</span>
+                <Poster src={a.poster} alt="" style={{ width: 40, borderRadius: 6, flexShrink: 0 }} />
+                <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</strong>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}</div> : null}
+      {current === 'followers' || current === 'following' ? <People url={base + '/' + current} empty={current === 'followers' ? 'Подписчиков пока нет' : 'Ни на кого не подписан'} /> : null}
     </main>
+  );
+}
+
+const STATUS_COLOR: Record<Status, string> = { watching: '#5aa9ff', planned: '#a78bfa', completed: '#4ade80', paused: '#e8b64a', dropped: '#ff5a6e' };
+
+function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists: NonNullable<Profile['extra']>['lists']; ach: NonNullable<Profile['stats']>['achievements'] | null; onTab: (t: Tab) => void }) {
+  const counts = lists?.counts ?? {};
+  const total = STATUS_ORDER.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const watching = lists?.watching ?? [];
+  const maxG = Math.max(1, ...(ov?.genres.map((g) => g.n) ?? [1]));
+  return (
+    <div className="pf-grid">
+      <div className="col" style={{ gap: 26, minWidth: 0 }}>
+        {watching.length ? (
+          <section className="col" style={{ gap: 12 }}>
+            <h2 className="h2">Сейчас смотрит</h2>
+            <div className="grid5">
+              {watching.slice(0, 5).map((a) => <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title} meta={`${a.episode}${a.total ? ' из ' + a.total : ''} ${plural(a.episode, 'серия', 'серии', 'серий')}`} progress={a.total ? a.episode / a.total : undefined} />)}
+            </div>
+          </section>
+        ) : null}
+        {ov?.favorites.length ? (
+          <section className="col" style={{ gap: 12 }}>
+            <h2 className="h2">Любимое</h2>
+            <div className="pf-favs">
+              {ov.favorites.map((a, i) => (
+                <Link key={a.id} to={'/anime/' + a.url} className={'pf-fav' + (i === 0 ? ' big' : '')}>
+                  <Poster src={a.poster} alt="" />
+                  <span>{a.title}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {ov ? <Activity days={ov.activity} activeDays={ov.activeDays} streak={ach?.items.find((i) => i.id === 'streak')?.value ?? null} binge={ach?.items.find((i) => i.id === 'binge')?.value ?? null} /> : null}
+      </div>
+      <aside className="col" style={{ gap: 16, minWidth: 0 }}>
+        {total ? (
+          <section className="card pad col" style={{ gap: 12 }}>
+            <h2 className="h3">Списки</h2>
+            <div className="pf-statusbar">{STATUS_ORDER.filter((s) => counts[s]).map((s) => <i key={s} style={{ flex: counts[s], background: STATUS_COLOR[s] }} />)}</div>
+            <div className="col" style={{ gap: 6 }}>
+              {STATUS_ORDER.filter((s) => counts[s]).map((s) => (
+                <button key={s} className="pf-status-row" onClick={() => onTab('lists')}><i style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}<b>{counts[s]}</b></button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {ov?.genres.length ? (
+          <section className="card pad col" style={{ gap: 10 }}>
+            <h2 className="h3">Любимые жанры</h2>
+            {ov.genres.map((g) => (
+              <div key={g.name} className="col" style={{ gap: 4 }}>
+                <div className="row" style={{ justifyContent: 'space-between', fontSize: 14 }}><span>{g.name}</span><span className="faint">{g.n}</span></div>
+                <span className="pf-gbar"><i style={{ width: Math.round((g.n / maxG) * 100) + '%' }} /></span>
+              </div>
+            ))}
+          </section>
+        ) : null}
+        {ach ? (
+          <section className="card pad col" style={{ gap: 12 }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="h3">Достижения</h2><span className="faint" style={{ fontSize: 13 }}>{ach.unlocked} / {ach.items.length}</span></div>
+            {ach.unlocked ? <BadgeShelf s={ach} max={8} size={46} /> : <span className="muted" style={{ fontSize: 14 }}>Пока ни одного</span>}
+            <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => onTab('badges')}>Все достижения</button>
+          </section>
+        ) : null}
+      </aside>
+    </div>
+  );
+}
+
+/** Тепловая карта: 12 недель, столбец — неделя, строка — день недели. */
+function Activity({ days, activeDays, streak, binge }: { days: Record<string, number>; activeDays: number; streak: number | null; binge: number | null }) {
+  const cells: { d: string; n: number }[] = [];
+  const today = new Date();
+  const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  const wd = (end.getUTCDay() + 6) % 7;
+  const start = new Date(end.getTime() - (11 * 7 + wd) * 86400000);
+  for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    cells.push({ d, n: days[d] ?? 0 });
+  }
+  const sum = cells.reduce((n, c) => n + c.n, 0);
+  const lvl = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 12 ? 3 : 4);
+  return (
+    <section className="col" style={{ gap: 12 }}>
+      <h2 className="h2">Активность</h2>
+      <div className="pf-act card">
+        <div className="pf-heat" role="img" aria-label={`${sum} серий за 12 недель`}>
+          {cells.map((c) => <i key={c.d} className={'l' + lvl(c.n)} title={`${c.d}: ${c.n}`} />)}
+        </div>
+        <div className="pf-act-stats">
+          <div><b>{sum}</b><span>{plural(sum, 'серия', 'серии', 'серий')} за 12 недель</span></div>
+          {streak !== null ? <div><b>{streak}</b><span>{plural(streak, 'день', 'дня', 'дней')} подряд — рекорд</span></div> : null}
+          {binge !== null ? <div><b>{binge}</b><span>{plural(binge, 'серия', 'серии', 'серий')} за день — рекорд</span></div> : null}
+          <div><b>{activeDays}</b><span>{plural(activeDays, 'день', 'дня', 'дней')} с просмотром</span></div>
+        </div>
+      </div>
+    </section>
   );
 }
 

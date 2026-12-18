@@ -268,7 +268,7 @@ function GuestHome() {
           <div className="shade" />
           <div className="col" style={{ gap: 14, maxWidth: 600 }}>
             <h1 className="h1" style={{ fontSize: 38 }}>Где ты остановился и что смотреть дальше</h1>
-            <p style={{ fontSize: 15, color: 'var(--text-2)', margin: 0 }}>Трекер серий, топы, гайды и расписание. Смотришь на Yummy Anime, здесь всё помнится.</p>
+            <p style={{ fontSize: 15, color: 'var(--text-2)', margin: 0 }}>Трекер серий, подборки, гайды по франшизам, расписание и сообщество — всё в одном месте.</p>
             <div className="row" style={{ marginTop: 4 }}>
               <Link className="btn primary" to="/register">Создать аккаунт</Link>
               <Link className="btn" to="/login" style={{ background: '#ffffff26', backdropFilter: 'blur(10px)' }}>Войти</Link>

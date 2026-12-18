@@ -6,7 +6,7 @@ import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
@@ -16,7 +16,6 @@ import { COLLECTION_LIMIT, COLLECTION_ITEM_LIMIT } from '../shared/platform';
 import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
 import { validateImportRequest, importMismatch } from '../shared/externalImport';
 import { storyTerms, mergeStoryResults } from './lib/storySearch';
-import { loadEncyclopedia } from './lib/wikidata';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
@@ -127,25 +126,6 @@ router.del('/api/me/telegram', async (req, { env }) => {
   const u = await requireUser(req, env);
   await env.DB.prepare('UPDATE users SET tg_chat_id = NULL, tg_username = NULL WHERE id = ?').bind(u.id).run();
   return json({ user: toUser((await userById(env, u.id))!) });
-});
-
-// Токен для расширения браузера. Показываем один раз, в базе только хеш.
-router.get('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  return json({ active: await hasExtToken(env, u.id) });
-});
-
-router.post('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  const token = 'nya_' + randomToken(24);
-  await env.DB.prepare('UPDATE users SET ext_token_hash = ? WHERE id = ?').bind(await sha256(token), u.id).run();
-  return json({ token });
-});
-
-router.del('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  await env.DB.prepare('UPDATE users SET ext_token_hash = NULL WHERE id = ?').bind(u.id).run();
-  return json({ ok: true });
 });
 
 router.get('/api/me/export', async (req, { env }) => {
@@ -333,21 +313,13 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .run();
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
-  return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+  return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
 });
 
 /** Похожие тайтлы по рекомендациям Yummy. */
 router.get('/api/anime/:id/similar', async (_req, _ctx, { id }) => {
   if (!/^\d{1,10}$/.test(id)) throw bad('Некорректный тайтл');
   return json({ items: (await recommendations(Number(id))).slice(0, 12) }, { headers: { 'cache-control': 'public, max-age=3600' } });
-});
-
-router.get('/api/anime/:id/encyclopedia',async(req,{env},{id})=>{
-  await requireUser(req,env);
-  if(!/^\d{1,10}$/.test(id))throw bad('Некорректный тайтл');
-  const a=await getAnime(id).catch(()=>null);
-  if(!a)throw notFound('Тайтл не найден');
-  return json(a.malId?await loadEncyclopedia(a.malId):{state:'no_data',workId:null,facts:[]});
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
@@ -448,97 +420,6 @@ router.del('/api/entries/:id', async (req, { env }, { id }) => {
   return json({ ok: true });
 });
 
-// ---------- Расширение для браузера (панель на страницах Yummy Anime) ----------
-// Только токен в заголовке, без кук: поэтому запросы с чужих источников здесь безопасны.
-
-const extAnime = (a: AnimeFull) => ({ id: a.id, url: a.url, title: a.title, poster: a.poster, kind: a.kind, kindAlias: a.kindAlias, episodes: a.episodes, statusAlias: a.statusAlias, durationMin: a.durationMin });
-
-router.get('/api/ext/me', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  return json({ name: u.name });
-});
-
-type ProgressRow = { episode: number; pos: number; dur: number; updated_at: number };
-async function progressOf(env: Env, userId: number, animeId: number) {
-  const r = await env.DB.prepare('SELECT episode, pos, dur, updated_at FROM progress WHERE user_id = ? AND anime_id = ? ORDER BY episode')
-    .bind(userId, animeId).all<ProgressRow>();
-  return r.results.map((x) => ({ episode: x.episode, pos: x.pos, dur: x.dur, updatedAt: x.updated_at }));
-}
-
-// Плеер на Yummy сообщает, на какой секунде серии ты сейчас
-router.put('/api/ext/progress', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  const b = await body<{ animeId?: number; episode?: number; pos?: number; dur?: number }>(req);
-  const animeId = Number(b.animeId) | 0, episode = Number(b.episode) | 0, pos = Math.round(Number(b.pos)), dur = Math.round(Number(b.dur));
-  if (animeId <= 0 || episode <= 0 || episode > 5000 || !(dur > 0 && dur < 6 * 3600) || !(pos >= 0 && pos <= dur)) throw bad('Неверный прогресс');
-  await env.DB.prepare(
-    'INSERT INTO progress (user_id, anime_id, episode, pos, dur, updated_at) VALUES (?, ?, ?, ?, ?, ?) ' +
-      'ON CONFLICT (user_id, anime_id, episode) DO UPDATE SET pos = excluded.pos, dur = excluded.dur, updated_at = excluded.updated_at',
-  ).bind(u.id, animeId, episode, pos, dur, now()).run();
-  return json({ ok: true });
-});
-
-// Для кнопки расширения: что смотрю и какая серия следующая
-router.get('/api/ext/list', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  const rows = (await listEntries(env, u.id)).filter((r) => r.status === 'watching' || r.status === 'paused');
-  // Последняя недосмотренная серия по каждому тайтлу — «остановился на 12:40»
-  const prog = (await env.DB.prepare('SELECT anime_id, episode, pos, dur, updated_at FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200')
-    .bind(u.id).all<ProgressRow & { anime_id: number }>()).results;
-  const last = new Map<number, ProgressRow>();
-  for (const p of prog) if (!last.has(p.anime_id)) last.set(p.anime_id, p);
-  return json({
-    items: rows.slice(0, 30).map((r) => {
-      const p = last.get(r.anime_id);
-      const open = p && p.episode > r.episode && p.pos > 30 && p.pos < p.dur * 0.9 ? { episode: p.episode, pos: p.pos, dur: p.dur } : null;
-      return {
-        id: r.anime_id, url: r.url, title: r.title, poster: r.poster, status: r.status, episode: r.episode,
-        total: r.episodes_total, aired: r.episodes_aired, updatedAt: Math.max(r.updated_at, p?.updated_at ?? 0), resume: open,
-      };
-    }),
-  });
-});
-
-router.get('/api/ext/item/:url', async (req, { env }, { url }) => {
-  const u = await requireExtUser(req, env);
-  const a = await getAnime(url).catch(() => null);
-  if (!a) throw notFound('Тайтл не найден');
-  const e = await getEntry(env, u.id, a.id);
-  if (e) {
-    await env.DB.prepare('UPDATE entries SET episodes_total = ?, episodes_aired = ?, poster = ?, title = ? WHERE user_id = ? AND anime_id = ?')
-      .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u.id, a.id)
-      .run();
-  }
-  return json({ anime: extAnime(a), entry: e ? toEntry((await getEntry(env, u.id, a.id))!) : null, progress: await progressOf(env, u.id, a.id) });
-});
-
-router.post('/api/ext/item/:id/plus', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
-  return json({ entry: await plusOne(env, u.id, id) });
-});
-
-router.put('/api/ext/item/:id', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
-  const b = await body<{ status?: Status; episode?: number; score?: number | null }>(req);
-  if (b.status && !STATUSES.has(b.status)) throw bad('status');
-  if (b.score !== undefined && b.score !== null && !(b.score >= 1 && b.score <= 10)) throw bad('Оценка от 1 до 10');
-  const row = await getEntry(env, u.id, Number(id));
-  const a = row ? (entryAsAnime(row) as any) : await getAnime(id).catch(() => null);
-  if (!a) throw notFound('Тайтл не найден');
-  const e = await upsertEntry(env, u.id, a, {
-    status: b.status,
-    episode: b.episode === undefined ? undefined : Math.max(0, b.episode | 0),
-    score: b.score === undefined ? undefined : b.score === null ? null : Math.round(b.score),
-  });
-  return json({ entry: e });
-});
-
-router.del('/api/ext/item/:id', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
-  await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
-  return json({ ok: true });
-});
-
 router.get('/api/stats', async (req, { env }) => {
   const u = await requireUser(req, env);
   const [counts, totals, months, genres] = await Promise.all([
@@ -618,12 +499,22 @@ router.get('/api/personal/wrapped', async (req,{env,url}) => {
   const [history,completed]=await Promise.all([
     env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,MIN(w.filler_skipped) AS filler,
       strftime('%Y-%m-%d',MIN(w.at)+18000,'unixepoch') AS day,
+      CAST(strftime('%H',MIN(w.at)+18000,'unixepoch') AS INTEGER) AS hour,
       e.title,e.url,e.poster,e.score,e.genres
       FROM watch_log w LEFT JOIN entries e ON e.user_id=w.user_id AND e.anime_id=w.anime_id
       WHERE w.user_id=? AND w.at>=? AND w.at<? GROUP BY w.anime_id,w.episode ORDER BY day`).bind(u.id,start,end).all<WrappedRow>(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE user_id=? AND status='completed' AND completed_at>=? AND completed_at<?").bind(u.id,start,end).first<{n:number}>()
   ]);
-  return json(summarizeYear(year,history.results,completed?.n??0));
+  const rows=history.results;
+  // Тайтл убрали из трекера: подтягиваем название из каталога для самых просматриваемых (не больше 8)
+  const counts=new Map<number,number>();
+  for(const r of rows) if(!r.url) counts.set(r.anime_id,(counts.get(r.anime_id)??0)+1);
+  const missing=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id])=>id);
+  if(missing.length){
+    const found=new Map((await Promise.all(missing.map(id=>getAnime(id).catch(()=>null)))).filter((a):a is AnimeFull=>!!a).map(a=>[a.id,a]));
+    for(const r of rows){const a=!r.url?found.get(r.anime_id):undefined;if(a){r.title=a.title;r.url=a.url;r.poster=a.poster;r.genres=JSON.stringify(a.genres);}}
+  }
+  return json(summarizeYear(year,rows,completed?.n??0));
 });
 
 /** «Что посмотреть сегодня»: время вечером и настроение → 1–3 варианта из своих списков. */

@@ -1,13 +1,15 @@
 // Расширенные данные публичного профиля: «о себе», аватар, подписчики, открытые списки, можно ли написать.
 import type { Env } from '../env';
-import type { DmPolicy, ProfileExtra, ProfileListItem, ProfileLists } from '../../shared/community';
+import type { DmPolicy, ProfileExtra, ProfileListItem, ProfileLists, ProfileOverview } from '../../shared/community';
+import { BANNED_GENRES } from './yani';
+import { dayOf, TZ } from './history';
 import type { Status } from '../../shared/types';
 import { STATUS_ORDER } from '../../shared/types';
 import { pair, policyAllows } from './community';
 
 const LIST_LIMIT = 30;
 
-type P = { user_id: number; bio?: string | null; avatar?: string | null; show_lists?: number | null; dm_policy?: DmPolicy | null };
+type P = { user_id: number; bio?: string | null; avatar?: string | null; show_lists?: number | null; show_stats?: number | null; dm_policy?: DmPolicy | null };
 
 export async function profileExtra(env: Env, p: P, viewer: number | null, mayInteract: boolean): Promise<ProfileExtra> {
   const id = p.user_id;
@@ -38,7 +40,9 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
       EXISTS (SELECT 1 FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id WHERE t.user_lo = ?3 AND t.user_hi = ?4 AND m.sender_id = ?2) AS wrote`).bind(viewer, id, lo, hi).first<{ mutual: number; wrote: number }>();
     canMessage = policyAllows(p.dm_policy ?? 'mutual', !!r?.mutual, !!r?.wrote);
   }
+  const overview = p.show_stats ? await profileOverview(env, id, !!p.show_lists) : null;
   return {
+    overview,
     bio: p.bio ?? '',
     avatar: p.avatar ?? null,
     joinedAt: user?.created_at ?? null,
@@ -47,5 +51,37 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
     comments: comments?.n ?? 0,
     lists,
     canMessage,
+  };
+}
+
+const WEEKS = 12;
+
+async function profileOverview(env: Env, id: number, withFavorites: boolean): Promise<ProfileOverview> {
+  const since = Math.floor(Date.now() / 1000) - WEEKS * 7 * 86400 - 86400;
+  const [rows, days, total] = await Promise.all([
+    env.DB.prepare("SELECT anime_id, url, title, poster, status, episode, episodes_total, score, genres, duration_min FROM entries WHERE user_id = ? AND status IN ('completed', 'watching', 'paused')").bind(id).all<any>(),
+    env.DB.prepare(`SELECT (at + ${TZ}) / 86400 AS d, COUNT(*) AS n FROM watch_log WHERE user_id = ? AND at >= ? AND filler_skipped = 0 GROUP BY d`).bind(id, since).all<{ d: number; n: number }>(),
+    env.DB.prepare('SELECT COUNT(DISTINCT (at + ' + TZ + ') / 86400) AS n FROM watch_log WHERE user_id = ? AND filler_skipped = 0').bind(id).first<{ n: number }>(),
+  ]);
+  const genres = new Map<string, number>();
+  let minutes = 0;
+  for (const r of rows.results) {
+    minutes += Math.max(0, r.episode || 0) * (r.duration_min || 24);
+    if (r.status !== 'completed') continue;
+    try { for (const g of JSON.parse(r.genres || '[]')) if (typeof g === 'string' && !BANNED_GENRES.has(g)) genres.set(g, (genres.get(g) ?? 0) + 1); } catch { /* пропускаем */ }
+  }
+  // Любимые: досмотренные с самыми высокими личными оценками (саму оценку не отдаём)
+  const favorites: ProfileListItem[] = withFavorites
+    ? rows.results.filter((r) => r.status === 'completed' && r.score >= 8).sort((a, b) => b.score - a.score).slice(0, 6)
+      .map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total }))
+    : [];
+  const activity: Record<string, number> = {};
+  for (const d of days.results) activity[dayOf(d.d * 86400 - TZ)] = d.n;
+  return {
+    favorites,
+    genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n })),
+    activity,
+    hours: Math.round(minutes / 60),
+    activeDays: total?.n ?? 0,
   };
 }

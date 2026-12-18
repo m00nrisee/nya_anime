@@ -56,6 +56,15 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
        WHERE ${where.join(' AND ')} ORDER BY w.at ${dir}, w.rowid ${dir} LIMIT ?`,
     ).bind(...args, limit + 1).all<HistoryRow>()).results;
     const page = rows.slice(0, limit);
+    // Тайтл убрали из трекера, а история осталась: подтягиваем название из каталога (кэш 6 ч), не больше 12 тайтлов за запрос
+    const missing = [...new Set(page.filter((r) => !r.url).map((r) => r.anime_id))].slice(0, 12);
+    if (missing.length) {
+      const found = new Map((await Promise.all(missing.map((id) => getAnime(id).catch(() => null)))).filter((a): a is NonNullable<typeof a> => !!a).map((a) => [a.id, a]));
+      for (const r of page) {
+        const a = !r.url ? found.get(r.anime_id) : undefined;
+        if (a) { r.title = a.title; r.url = a.url; r.poster = a.poster; }
+      }
+    }
     const last = page[page.length - 1];
     const res: HistoryPage = { items: page.map(toHistoryItem), nextCursor: rows.length > limit && last ? encodeCursor(last.at, last.id) : null };
     return json(res);

@@ -22,7 +22,6 @@ describe('worker API smoke', () => {
     expect((await request('/api/personal/wrapped')).status).toBe(401);
   });
   it('protects enrichment and file import',async()=>{
-    expect((await request('/api/anime/111/encyclopedia')).status).toBe(401);
     expect((await request('/api/personal/import-entry',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
     expect((await request('/api/personal/story-search',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
   });
@@ -42,9 +41,7 @@ describe('worker API smoke', () => {
   it('rejects cross-origin mutation', async () => {
     expect((await request('/api/auth/login', { method: 'POST', headers: { origin: 'https://other.test' } })).status).toBe(403);
   });
-  it('preserves extension preflight', async () => {
-    const res = await request('/api/ext/me', { method: 'OPTIONS' });
-    expect(res.status).toBe(204);
-    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+  it('no longer serves the removed browser extension API', async () => {
+    expect((await request('/api/ext/me')).status).toBe(404);
   });
 });

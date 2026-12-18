@@ -18,19 +18,12 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/tg/')) return env.ASSETS.fetch(req);
-    // Расширение браузера ходит с чужого источника, но только с токеном в заголовке (без кук)
-    const ext = url.pathname.startsWith('/api/ext/');
-    if (ext && req.method === 'OPTIONS') return new Response(null, { status: 204, headers: EXT_CORS });
     // Защита от CSRF: изменяющие запросы только со своего сайта
-    if (!ext && req.method !== 'GET' && url.pathname.startsWith('/api/')) {
+    if (req.method !== 'GET' && url.pathname.startsWith('/api/')) {
       const origin = req.headers.get('origin');
       if ((origin && origin !== url.origin) || req.headers.get('sec-fetch-site') === 'cross-site') return protectApi(json({ error: 'Чужой источник запроса' }, { status: 403 }));
     }
-    const res = await handle(req, env, url, exec);
-    if (!ext) return protectApi(res);
-    const h = new Headers(res.headers);
-    for (const [k, v] of Object.entries(EXT_CORS)) h.set(k, v);
-    return protectApi(new Response(res.body, { status: res.status, headers: h }));
+    return protectApi(await handle(req, env, url, exec));
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
@@ -40,13 +33,6 @@ export default {
     else exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
   },
 } satisfies ExportedHandler<Env>;
-
-const EXT_CORS: Record<string, string> = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type',
-  'access-control-max-age': '86400',
-};
 
 export function protectApi(res: Response): Response {
   const headers = new Headers(res.headers);

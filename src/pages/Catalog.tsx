@@ -207,7 +207,7 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
             {STATUS.map(([v, l]) => <button key={v} className="pill-toggle" aria-pressed={f.status.includes(v)} onClick={() => toggle('status', v)}>{l}</button>)}
           </div>
         </Group>}
-        <Group title="Оценка на Yummy">
+        <Group title="Оценка">
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {RATINGS.map((v) => <button key={v} className="pill-toggle" aria-pressed={f.min === v} onClick={() => set('min_rating', v)}>{v ? 'от ' + v : 'Любая'}</button>)}
           </div>

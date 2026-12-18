@@ -104,7 +104,8 @@ export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, '
     const mins = a.durationMin || 24;
     const stmts = [];
     for (let e = prevEp + 1; e <= episode && e - prevEp <= 500; e++) {
-      stmts.push(env.DB.prepare('INSERT INTO watch_log (user_id, anime_id, episode, minutes, at) VALUES (?, ?, ?, ?, ?)').bind(userId, a.id, e, mins, t));
+      // Уже зачтённая серия (откат и повторная отметка, пропущенный филлер) второй раз не пишется
+      stmts.push(env.DB.prepare('INSERT INTO watch_log (user_id, anime_id, episode, minutes, at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM watch_log WHERE user_id = ?1 AND anime_id = ?2 AND episode = ?3)').bind(userId, a.id, e, mins, t));
     }
     if (stmts.length) await env.DB.batch(stmts);
   }

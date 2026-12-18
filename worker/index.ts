@@ -2,7 +2,8 @@ import type { Env } from './env';
 import { router } from './routes';
 import { HttpError, json, now } from './lib/http';
 import { schedule, setYaniBase } from './lib/yani';
-import { notifyEpisode, sendCard, tg } from './lib/telegram';
+import { sendCard, tg } from './lib/telegram';
+import { deliver, enqueue } from './lib/notifyQueue';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import type { EntryRow } from './lib/entries';
 import { sendReport } from './lib/notify';
@@ -36,7 +37,7 @@ export default {
     setYaniBase(env.YANI_BASE);
     exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
     if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env));
-    else exec.waitUntil(checkEpisodes(env));
+    else exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -103,11 +104,16 @@ export async function checkEpisodes(env: Env) {
         .bind(...chunk)
         .all<EntryRow & { tg_chat_id: number; user_id: number }>()
     ).results;
+    const st: D1PreparedStatement[] = [];
+    const queue: { userId: number; animeId: number; episode: number }[] = [];
     for (const e of rows) {
       const a = aired.get(e.anime_id)!;
-      await env.DB.prepare('UPDATE entries SET episodes_aired = ? WHERE user_id = ? AND anime_id = ?').bind(a.aired, e.user_id, e.anime_id).run();
-      await notifyEpisode(env, e.tg_chat_id, e, { episode: a.aired }).catch(() => null);
+      st.push(env.DB.prepare('UPDATE entries SET episodes_aired = ? WHERE user_id = ? AND anime_id = ?').bind(a.aired, e.user_id, e.anime_id));
+      // Отправка — через очередь: без дублей, с повторами и с учётом режима «сводка раз в день»
+      if (a.aired > e.episode) queue.push({ userId: e.user_id, animeId: e.anime_id, episode: a.aired });
     }
+    for (let j = 0; j < st.length; j += 100) await env.DB.batch(st.slice(j, j + 100));
+    await enqueue(env, queue, t);
   }
 }
 

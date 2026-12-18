@@ -1,4 +1,6 @@
 import { registerSocialRoutes } from './lib/socialRoutes';
+import { registerPlatformRoutes } from './lib/platformRoutes';
+import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
@@ -8,6 +10,8 @@ import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
+import { nameKey } from './lib/collections';
+import { COLLECTION_LIMIT, COLLECTION_ITEM_LIMIT } from '../shared/platform';
 import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
 import { validateImportRequest, importMismatch } from '../shared/externalImport';
 import { storyTerms, mergeStoryResults } from './lib/storySearch';
@@ -29,6 +33,7 @@ export interface Ctx {
 
 export const router = new Router<Ctx>();
 registerSocialRoutes(router);
+registerPlatformRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -142,14 +147,18 @@ router.del('/api/me/ext-token', async (req, { env }) => {
 
 router.get('/api/me/export', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const [entries, tops, dismissed, decisions, history] = await Promise.all([
+  const [entries, tops, dismissed, decisions, history, collections, collectionItems] = await Promise.all([
     env.DB.prepare('SELECT * FROM entries WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT name, prompt, rules, items, source, created_at, updated_at FROM tops WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT anime_id, kind, title, poster, created_at FROM dismissed WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT anime_id, decision, created_at FROM decisions WHERE user_id = ?').bind(u.id).all(),
-    env.DB.prepare('SELECT anime_id, episode, minutes, at FROM watch_log WHERE user_id = ? ORDER BY at').bind(u.id).all(),
+    env.DB.prepare('SELECT anime_id, episode, minutes, at, filler_skipped FROM watch_log WHERE user_id = ? ORDER BY at').bind(u.id).all(),
+    env.DB.prepare('SELECT id, name, note, created_at, updated_at FROM collections WHERE user_id = ? ORDER BY id').bind(u.id).all<any>(),
+    env.DB.prepare('SELECT i.collection_id, i.anime_id, i.position, i.title, i.url, i.poster, i.added_at FROM collection_items i JOIN collections c ON c.id = i.collection_id WHERE c.user_id = ? ORDER BY i.collection_id, i.position').bind(u.id).all<any>(),
   ]);
-  const data = { format: 'nya-anime-export', version: 1, exportedAt: new Date().toISOString(), login: u.login, entries: entries.results, tops: tops.results, dismissed: dismissed.results, decisions: decisions.results, watchLog: history.results };
+  const exportedCollections = collections.results.map((c: any) => ({ name: c.name, note: c.note, created_at: c.created_at, updated_at: c.updated_at,
+    items: collectionItems.results.filter((i: any) => i.collection_id === c.id).map(({ collection_id, ...i }: any) => i) }));
+  const data = { format: 'nya-anime-export', version: 1, exportedAt: new Date().toISOString(), login: u.login, entries: entries.results, tops: tops.results, dismissed: dismissed.results, decisions: decisions.results, watchLog: history.results, collections: exportedCollections };
   return new Response(JSON.stringify(data, null, 1), {
     headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="nya-anime-${u.login}.json"` },
   });
@@ -161,7 +170,7 @@ router.post('/api/me/import', async (req, { env }) => {
   if (d?.format !== 'nya-anime-export') throw bad('Это не файл экспорта Nya Anime');
   const history = validateBackupHistory(d.watchLog,now());
   if(history===null)throw bad('Некорректная история просмотра в резервной копии');
-  for(const key of ['entries','tops','dismissed','decisions'])if(d[key]!==undefined&&!Array.isArray(d[key]))throw bad('Некорректный формат резервной копии');
+  for(const key of ['entries','tops','dismissed','decisions','collections'])if(d[key]!==undefined&&!Array.isArray(d[key]))throw bad('Некорректный формат резервной копии');
   const st: D1PreparedStatement[] = [];
   for (const e of (d.entries || []).slice(0, 5000)) {
     if (!e || !STATUSES.has(e.status) || !posInt(e.anime_id) || typeof e.title !== 'string' || !e.title || typeof e.url !== 'string' || !e.url) continue;
@@ -188,8 +197,28 @@ router.post('/api/me/import', async (req, { env }) => {
     st.push(env.DB.prepare('INSERT OR REPLACE INTO decisions (user_id, anime_id, decision, created_at) VALUES (?, ?, ?, ?)').bind(u.id, x.anime_id, x.decision, x.created_at ?? now()));
   }
   for (const h of history) st.push(env.DB.prepare(
-    'INSERT INTO watch_log (user_id,anime_id,episode,minutes,at) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM watch_log WHERE user_id=?1 AND anime_id=?2 AND episode=?3 AND at=?5)'
-  ).bind(u.id,h.anime_id,h.episode,h.minutes,h.at));
+    'INSERT INTO watch_log (user_id,anime_id,episode,minutes,at,filler_skipped) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS (SELECT 1 FROM watch_log WHERE user_id=?1 AND anime_id=?2 AND episode=?3 AND at=?5)'
+  ).bind(u.id,h.anime_id,h.episode,h.minutes,h.at,h.filler_skipped));
+  // Коллекции объединяются по названию: повторный импорт не создаёт дублей; публикации нет.
+  for (const c of (d.collections || []).slice(0, COLLECTION_LIMIT)) {
+    if (!c || typeof c !== 'object' || typeof c.name !== 'string') continue;
+    const name = c.name.trim().replace(/\s+/g, ' ');
+    if (!name || [...name].length > 60) continue;
+    const key = nameKey(name);
+    const created = posInt(c.created_at) ? c.created_at : now();
+    st.push(env.DB.prepare(`INSERT INTO collections (user_id, name, name_key, note, created_at, updated_at)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM collections WHERE user_id = ?1) < ?7 ON CONFLICT(user_id, name_key) DO NOTHING`)
+      .bind(u.id, name, key, typeof c.note === 'string' ? c.note.slice(0, 500) : '', created, posInt(c.updated_at) ? c.updated_at : created, COLLECTION_LIMIT));
+    const items = Array.isArray(c.items) ? c.items.slice(0, COLLECTION_ITEM_LIMIT) : [];
+    items.forEach((i: any, n: number) => {
+      if (!i || !posInt(i.anime_id) || typeof i.title !== 'string' || !i.title || typeof i.url !== 'string' || !i.url) return;
+      st.push(env.DB.prepare(`INSERT INTO collection_items (collection_id, anime_id, position, title, url, poster, added_at)
+        SELECT c.id, ?3, ?4, ?5, ?6, ?7, ?8 FROM collections c WHERE c.user_id = ?1 AND c.name_key = ?2
+          AND (SELECT COUNT(*) FROM collection_items x WHERE x.collection_id = c.id) < ?9
+        ON CONFLICT(collection_id, anime_id) DO NOTHING`)
+        .bind(u.id, key, i.anime_id, n, i.title.slice(0, 300), i.url.slice(0, 300), typeof i.poster === 'string' ? i.poster.slice(0, 500) : null, posInt(i.added_at) ? i.added_at : now(), COLLECTION_ITEM_LIMIT));
+    });
+  }
   let imported=0;
   for (let i = 0; i < st.length; i += 100) {
     const results=await env.DB.batch(st.slice(i,i+100));
@@ -503,16 +532,19 @@ router.post('/api/personal/story-search',async(req,{env})=>{
 
 router.get('/api/personal/recommendations', async (req,{env}) => {
   const u = await requireUser(req,env);
-  const [taste,entries] = await Promise.all([loadTaste(env,u.id),listEntries(env,u.id)]);
-  const excluded = new Set([...entries.map(e=>e.anime_id),...taste.dismissed]);
+  const [taste,entries,hidden,community] = await Promise.all([loadTaste(env,u.id),listEntries(env,u.id),
+    env.DB.prepare("SELECT anime_id FROM dismissed WHERE user_id=? UNION SELECT anime_id FROM decisions WHERE user_id=? AND decision='skip'").bind(u.id,u.id).all<{anime_id:number}>(),
+    communityRows(env,u.id).catch(()=>[])]);
+  const excluded = new Set([...entries.map(e=>e.anime_id),...taste.dismissed,...hidden.results.map(r=>r.anime_id)]);
   const genres = GENRES.filter(g=>(taste.genreWeight.get(g.title)??0)>0 && !['Сёнэн','Сэйнэн'].includes(g.title))
     .sort((a,b)=>(taste.genreWeight.get(b.title)??0)-(taste.genreWeight.get(a.title)??0));
   const queries=[new URLSearchParams({sort:'top',limit:'100'})];
   if(genres[0]) { const p=new URLSearchParams(queries[0]); p.append('genres',String(genres[0].id)); queries.push(p); }
   const results=await Promise.allSettled(queries.map(p=>catalog(p)));
-  if(results.every(r=>r.status==='rejected')) throw new HttpError(503,'Каталог временно недоступен');
+  if(results.every(r=>r.status==='rejected')&&!community.length) throw new HttpError(503,'Каталог временно недоступен');
   const cards=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
-  return json({items:rankPersonal(cards,excluded,taste.genreWeight),personalized:genres.length>0});
+  const items=mergeRecommendations(rankPersonal(cards,excluded,taste.genreWeight),community,excluded);
+  return json({items,personalized:genres.length>0||items.some(i=>i.signals.includes('community')),community:items.some(i=>i.signals.includes('community'))});
 });
 
 /** Imports only an explicitly selected, exact external ID; never overwrites a tracker entry or fabricates dated view history. */
@@ -537,7 +569,7 @@ router.get('/api/personal/wrapped', async (req,{env,url}) => {
   if(!Number.isInteger(year)||year<2000||year>currentYear) throw bad('Некорректный год');
   const {start,end}=yearBounds(year);
   const [history,completed]=await Promise.all([
-    env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,
+    env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,MIN(w.filler_skipped) AS filler,
       strftime('%Y-%m-%d',MIN(w.at)+18000,'unixepoch') AS day,
       e.title,e.url,e.poster,e.score,e.genres
       FROM watch_log w LEFT JOIN entries e ON e.user_id=w.user_id AND e.anime_id=w.anime_id

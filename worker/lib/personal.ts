@@ -20,12 +20,12 @@ export function rankPersonal(cards: AnimeCard[], excluded: ReadonlySet<number>, 
 export function yearBounds(year: number) {
   return { start: Date.UTC(year,0,1)/1000-18000, end: Date.UTC(year+1,0,1)/1000-18000 };
 }
-export interface WrappedRow { anime_id: number; episode: number; minutes: number; day: string; title: string | null; url: string | null; poster: string | null; score: number | null; genres: string | null }
+export interface WrappedRow { anime_id: number; episode: number; minutes: number; day: string; title: string | null; url: string | null; poster: string | null; score: number | null; genres: string | null; filler?: number | null }
 export function summarizeYear(year: number, rows: WrappedRow[], completed: number): WrappedResult {
   const days = new Map<string,number>(), titles = new Map<number,WrappedTitle>(), genres = new Map<string,number>();
   const months = Array.from({length:12},(_,i)=>({month:i+1,episodes:0,minutes:0}));
   const seen = new Set<string>();
-  let episodes=0, minutes=0;
+  let episodes=0, minutes=0, fillers=0;
   for (const row of [...rows].sort((a,b)=>a.day.localeCompare(b.day))) {
     const month = Number(row.day.slice(5,7));
     if (!row.day.startsWith(String(year)+'-') || !months[month-1] || !Number.isSafeInteger(row.episode) || row.episode<1) continue;
@@ -33,7 +33,7 @@ export function summarizeYear(year: number, rows: WrappedRow[], completed: numbe
     if (seen.has(key)) continue;
     seen.add(key);
     const mins = Number.isFinite(row.minutes) ? Math.max(0,row.minutes) : 0;
-    episodes++; minutes+=mins;
+    episodes++; minutes+=mins; if (row.filler) fillers++;
     months[month-1].episodes++; months[month-1].minutes+=mins;
     days.set(row.day,(days.get(row.day) ?? 0)+1);
     let title=titles.get(row.anime_id);
@@ -48,5 +48,5 @@ export function summarizeYear(year: number, rows: WrappedRow[], completed: numbe
   const scored=list.filter(t=>typeof t.score==='number'&&t.score>=1&&t.score<=10);
   const favorite=scored.filter(t=>t.title&&t.url).sort((a,b)=>(b.score??0)-(a.score??0)||b.episodes-a.episodes||a.animeId-b.animeId)[0]??null;
   return {year,episodes,minutes,titles:titles.size,completed,averageScore:scored.length?Math.round(scored.reduce((n,t)=>n+(t.score??0),0)/scored.length*10)/10:null,activeDays:days.size,
-    days:[...days].map(([day,episodes])=>({day,episodes})),months,genres:[...genres].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru')).slice(0,8).map(([name,count])=>({name,count})),favorite,skippedFillers:null};
+    days:[...days].map(([day,episodes])=>({day,episodes})),months,genres:[...genres].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru')).slice(0,8).map(([name,count])=>({name,count})),favorite,skippedFillers:episodes?fillers:null};
 }

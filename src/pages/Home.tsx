@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
+import { readStrictSpoilers } from '../lib/spoilerSettings';
 import { countdown, hhmm } from '../lib/format';
 
 type Sched = { now: number; items: (ScheduleItem & { mine: { status: string; episode: number } | null })[] };
@@ -148,7 +149,7 @@ function MyHome() {
 
 function Hero({ e, guide, state, onPlus }: { e: Entry; guide: Guide | null; state: ReturnType<typeof epState>; onPlus: () => void }) {
   const total = e.episodesTotal || e.episodesAired || 0;
-  const line = arcLine(guide, e.episode);
+  const line = arcLine(guide, e.episode, readStrictSpoilers());
   return (
     <article className="hero-card">
       <Poster src={fullPoster(e.poster)} alt="" className="art" />

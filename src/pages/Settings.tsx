@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
 import { I, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
+import { readStrictSpoilers,saveStrictSpoilers } from '../lib/spoilerSettings';
 import { useAuth } from '../lib/auth';
 
 export default function Settings() {
@@ -14,6 +15,7 @@ export default function Settings() {
       <Telegram user={user} setUser={setUser} />
       <Extension />
       <Profile user={user} setUser={setUser} />
+      <SpoilerSettings />
       <Data />
       {user.role === 'admin' ? <Admin /> : null}
     </main>
@@ -150,6 +152,12 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
       </form>
     </Card>
   );
+}
+
+function SpoilerSettings(){
+  const [strict,setStrict]=useState(()=>readStrictSpoilers());
+  const toast=useToast();
+  return <Card title="Защита от спойлеров" sub="Настройка этого браузера. Строгий режим скрывает описание тайтла, сюжетные комментарии, названия незаконченных арок и порядок просмотра до явного открытия."><button className="switch-btn" aria-pressed={strict} onClick={()=>{const next=!strict;if(saveStrictSpoilers(next))setStrict(next);else toast('Браузер не позволил сохранить настройку');}}><Switch on={strict}/>Строгий режим</button></Card>;
 }
 
 function Data() {

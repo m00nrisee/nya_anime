@@ -23,10 +23,10 @@ export function ArcBar({ guide, episode, height = 10 }: { guide: Pick<Guide, 'ar
 }
 
 /** Подпись под полосой: текущая арка и сколько до её конца. */
-export function arcLine(guide: Pick<Guide, 'arcs'> | null, episode: number) {
+export function arcLine(guide: Pick<Guide, 'arcs'> | null, episode: number, hideName = false) {
   if (!guide?.arcs.length) return null;
   const a = guide.arcs.find((x) => episode + 1 >= x.from && episode + 1 <= x.to);
   if (!a) return null;
   const left = a.to - episode;
-  return `Арка «${a.name}» · до её конца ${left} ${left % 10 === 1 && left % 100 !== 11 ? 'серия' : left % 10 >= 2 && left % 10 <= 4 && (left % 100 < 10 || left % 100 >= 20) ? 'серии' : 'серий'}`;
+  return `${hideName ? 'Текущая арка' : 'Арка «'+a.name+'»'} · до её конца ${left} ${left % 10 === 1 && left % 100 !== 11 ? 'серия' : left % 10 >= 2 && left % 10 <= 4 && (left % 100 < 10 || left % 100 >= 20) ? 'серии' : 'серий'}`;
 }

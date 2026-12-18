@@ -17,6 +17,10 @@ describe('worker API smoke', () => {
   it('rejects unauthenticated admin requests', async () => {
     expect((await request('/api/admin/users')).status).toBe(401);
   });
+  it('protects personal recommendations and annual statistics', async () => {
+    expect((await request('/api/personal/recommendations')).status).toBe(401);
+    expect((await request('/api/personal/wrapped')).status).toBe(401);
+  });
   it('rejects unauthenticated tracker requests', async () => {
     expect((await request('/api/entries')).status).toBe(401);
   });

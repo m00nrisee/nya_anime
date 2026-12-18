@@ -7,6 +7,7 @@ import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../co
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
+import { PersonalHome } from '../components/PersonalHome';
 import { countdown, hhmm } from '../lib/format';
 
 type Sched = { now: number; items: (ScheduleItem & { mine: { status: string; episode: number } | null })[] };
@@ -139,6 +140,7 @@ function MyHome() {
             </div>
           </section>
         </div>
+        <PersonalHome />
       </main>
     </div>
   );

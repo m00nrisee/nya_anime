@@ -89,6 +89,7 @@ export default function Tracker() {
       <aside className="col" style={{ gap: 20, position: 'sticky', top: 16 }}>
         <TodayBox />
         <StatsBox s={stats.data} />
+        <Link className="btn ghost" to="/wrapped">Nya Wrapped · итоги года</Link>
       </aside>
     </main>
   );

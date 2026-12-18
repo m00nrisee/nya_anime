@@ -6,6 +6,7 @@ import { createSession, currentUser, destroySession, hashPassword, randomToken, 
 import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
 import { buildTop, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
+import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
 import { buildReport, fetchAnnouncements } from './lib/report';
@@ -448,6 +449,39 @@ router.get('/api/stats', async (req, { env }) => {
     months: months.results,
     genres: [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, n]) => ({ name, n })),
   });
+});
+
+/** Персональная главная: два ограниченных запроса к существующему каталогу, без ИИ. */
+router.get('/api/personal/recommendations', async (req,{env}) => {
+  const u = await requireUser(req,env);
+  const [taste,entries] = await Promise.all([loadTaste(env,u.id),listEntries(env,u.id)]);
+  const excluded = new Set([...entries.map(e=>e.anime_id),...taste.dismissed]);
+  const genres = GENRES.filter(g=>(taste.genreWeight.get(g.title)??0)>0 && !['Сёнэн','Сэйнэн'].includes(g.title))
+    .sort((a,b)=>(taste.genreWeight.get(b.title)??0)-(taste.genreWeight.get(a.title)??0));
+  const queries=[new URLSearchParams({sort:'top',limit:'100'})];
+  if(genres[0]) { const p=new URLSearchParams(queries[0]); p.append('genres',String(genres[0].id)); queries.push(p); }
+  const results=await Promise.allSettled(queries.map(p=>catalog(p)));
+  if(results.every(r=>r.status==='rejected')) throw new HttpError(503,'Каталог временно недоступен');
+  const cards=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  return json({items:rankPersonal(cards,excluded,taste.genreWeight),personalized:genres.length>0});
+});
+
+router.get('/api/personal/wrapped', async (req,{env,url}) => {
+  const u=await requireUser(req,env);
+  const currentYear=new Date((now()+18000)*1000).getUTCFullYear();
+  const raw=url.searchParams.get('year');
+  const year=raw===null?currentYear:Number(raw);
+  if(!Number.isInteger(year)||year<2000||year>currentYear) throw bad('Некорректный год');
+  const {start,end}=yearBounds(year);
+  const [history,completed]=await Promise.all([
+    env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,
+      strftime('%Y-%m-%d',MIN(w.at)+18000,'unixepoch') AS day,
+      e.title,e.url,e.poster,e.score,e.genres
+      FROM watch_log w LEFT JOIN entries e ON e.user_id=w.user_id AND e.anime_id=w.anime_id
+      WHERE w.user_id=? AND w.at>=? AND w.at<? GROUP BY w.anime_id,w.episode ORDER BY day`).bind(u.id,start,end).all<WrappedRow>(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE user_id=? AND status='completed' AND completed_at>=? AND completed_at<?").bind(u.id,start,end).first<{n:number}>()
+  ]);
+  return json(summarizeYear(year,history.results,completed?.n??0));
 });
 
 /** «Что посмотреть сегодня»: время вечером и настроение → 1–3 варианта из своих списков. */

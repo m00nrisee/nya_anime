@@ -66,13 +66,13 @@ function Telegram({ user, setUser }: { user: User; setUser: (u: User) => void })
           {!code.configured ? <div className="err" style={{ fontSize: 15 }}>Бот ещё не настроен владельцем сайта: нет токена. Код сработает, когда бот появится.</div> : null}
           <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.8, color: 'var(--text-2)' }}>
             <li>Открой бота {code.bot ? <a className="link" href={`https://t.me/${code.bot}?start=${code.code}`} target="_blank" rel="noreferrer">@{code.bot}</a> : 'в Telegram'}</li>
-            <li>Нажми «Запустить» или отправь: <code style={{ background: 'var(--bg)', padding: '2px 8px', borderRadius: 8, fontWeight: 700 }}>/start {code.code}</code></li>
+            <li>Нажми «Запустить» или отправь: <code style={{ background: '#0000004d', padding: '2px 8px', borderRadius: 8, fontWeight: 700 }}>/start {code.code}</code></li>
             <li>Обнови эту страницу. Код действует 15 минут.</li>
           </ol>
-          {code.bot ? <a className="btn primary sm" style={{ alignSelf: 'flex-start' }} href={`https://t.me/${code.bot}?start=${code.code}`} target="_blank" rel="noreferrer"><I.send size={14} />Открыть бота</a> : null}
+          {code.bot ? <a className="btn primary sm" style={{ alignSelf: 'flex-start', boxShadow: 'none' }} href={`https://t.me/${code.bot}?start=${code.code}`} target="_blank" rel="noreferrer"><I.send size={14} />Открыть бота</a> : null}
         </div>
       ) : (
-        <button className="btn primary sm" style={{ alignSelf: 'flex-start' }} onClick={getCode}>Привязать Telegram</button>
+        <button className="btn primary sm" style={{ alignSelf: 'flex-start', boxShadow: 'none' }} onClick={getCode}>Привязать Telegram</button>
       )}
       <div className="col" style={{ gap: 10, paddingTop: 4 }}>
         <Toggle on={user.notifyEpisodes} label="Новые серии" sub="Для тайтлов в «Смотрю» и «В планах», кроме скрытых из календаря" onClick={() => put({ notifyEpisodes: !user.notifyEpisodes })} />
@@ -136,7 +136,7 @@ function Extension() {
     try { await api.del('/api/me/ext-token'); setToken(null); st.setData({ active: false }); toast('Токен отключён'); } catch (e: any) { toast(e.message); }
   };
   const copy = (t: string, msg: string) => navigator.clipboard.writeText(t).then(() => toast(msg), () => toast('Не скопировалось: выдели и скопируй вручную'));
-  const code = { background: 'var(--bg)', padding: '2px 8px', borderRadius: 8, fontWeight: 700 } as const;
+  const code = { background: '#0000004d', padding: '2px 8px', borderRadius: 8, fontWeight: 700 } as const;
   return (
     <Card title="Расширение для браузера" sub="Панель трекера прямо на странице тайтла Yummy Anime: отметить серию и сменить статус, не уходя от плеера.">
       <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.8, color: 'var(--text-2)' }}>
@@ -149,14 +149,14 @@ function Extension() {
         <div className="col" style={{ gap: 10 }}>
           <div className="row" style={{ gap: 10 }}>
             <input className="field grow" readOnly value={token} onFocus={(e) => e.currentTarget.select()} aria-label="Токен расширения" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }} />
-            <button className="btn primary sm" onClick={() => copy(token, 'Токен скопирован')}>Скопировать</button>
+            <button className="btn primary sm" style={{ boxShadow: 'none' }} onClick={() => copy(token, 'Токен скопирован')}>Скопировать</button>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>Токен показывается один раз. Адрес сайта: <button className="link" onClick={() => copy(location.origin, 'Адрес скопирован')}>{location.origin}</button></p>
         </div>
       ) : null}
       <div className="row" style={{ gap: 10 }}>
         {st.data?.active ? <span className="chip green">Подключено</span> : null}
-        <button className={st.data?.active ? 'btn ghost sm' : 'btn primary sm'} onClick={create}>{st.data?.active ? 'Новый токен' : 'Создать токен'}</button>
+        <button className={st.data?.active ? 'btn ghost sm' : 'btn primary sm'} style={{ boxShadow: 'none' }} onClick={create}>{st.data?.active ? 'Новый токен' : 'Создать токен'}</button>
         {st.data?.active ? <button className="btn ghost sm" onClick={revoke}>Отключить</button> : null}
       </div>
     </Card>
@@ -235,7 +235,7 @@ function Data() {
         <button className="btn ghost sm" disabled={importing} onClick={() => file.current?.click()}>Загрузить из файла</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {const f=e.target.files?.[0];e.target.value="";if(f)void imp(f);}} />
       </div>
-      {preview?<div className="col" style={{gap:10,padding:14,borderRadius:12,background:'var(--pill)'}}><strong>Предпросмотр: {preview.name}</strong><span className="muted">Трекер: {preview.counts[0]} · топы: {preview.counts[1]} · история серий: {preview.counts[2]}</span><span className="muted">Совпадающие тайтлы будут заменены данными файла. Перед восстановлением скачай текущую копию. История с одинаковой отметкой времени повторно не добавляется.</span><div className="row" style={{gap:8}}><button className="btn primary sm" disabled={importing} onClick={restore}>{importing?'Восстанавливаю…':'Восстановить'}</button><button className="btn ghost sm" disabled={importing} onClick={()=>setPreview(null)}>Отмена</button></div></div>:null}
+      {preview?<div className="col" style={{gap:10,padding:14,borderRadius:12,background:'#ffffff08'}}><strong>Предпросмотр: {preview.name}</strong><span className="muted">Трекер: {preview.counts[0]} · топы: {preview.counts[1]} · история серий: {preview.counts[2]}</span><span className="muted">Совпадающие тайтлы будут заменены данными файла. Перед восстановлением скачай текущую копию. История с одинаковой отметкой времени повторно не добавляется.</span><div className="row" style={{gap:8}}><button className="btn primary sm" disabled={importing} onClick={restore}>{importing?'Восстанавливаю…':'Восстановить'}</button><button className="btn ghost sm" disabled={importing} onClick={()=>setPreview(null)}>Отмена</button></div></div>:null}
     </Card>
   );
 }
@@ -259,7 +259,7 @@ function Admin() {
       <div className="col" style={{ gap: 6 }}>
         <span style={{ fontWeight: 700, fontSize: 15 }}>Пользователи: {users.data?.items.length ?? '…'}</span>
         {users.data?.items.map((u) => (
-          <div key={u.id} className="row" style={{ gap: 12, fontSize: 14, padding: '8px 12px', borderRadius: 8, background: 'var(--pill)' }}>
+          <div key={u.id} className="row" style={{ gap: 12, fontSize: 14, padding: '8px 12px', borderRadius: 12, background: '#ffffff08' }}>
             <span style={{ fontWeight: 600, width: 160 }} className="ellipsis">{u.login}</span>
             <span className="muted grow ellipsis">{u.name}</span>
             {u.role === 'admin' ? <span className="chip accent" style={{ height: 24, fontSize: 12 }}>админ</span> : null}

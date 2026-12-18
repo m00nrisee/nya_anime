@@ -118,7 +118,7 @@ export default function Catalog() {
           <h2 className="h3" style={{ fontSize: 22 }}>Фильтры</h2>
           {active.length ? <button className="link" style={{ marginLeft: 'auto' }} onClick={() => setSp(new URLSearchParams(f.sort !== 'top' ? { sort: f.sort } : {}), { replace: true })}>Сбросить</button> : null}
         </div>
-        <button className="row" aria-pressed={f.hooks} onClick={() => set('hooks', !f.hooks)} style={{ gap: 12, padding: 14, borderRadius: 10, border: 0, background: f.hooks ? 'var(--accent-bg)' : 'var(--card)', boxShadow: f.hooks ? 'inset 0 0 0 1px #ff6a3d66' : 'inset 0 0 0 1px var(--line)', cursor: 'pointer', textAlign: 'left' }}>
+        <button className="row" aria-pressed={f.hooks} onClick={() => set('hooks', !f.hooks)} style={{ gap: 12, padding: 14, borderRadius: 16, border: 0, background: f.hooks ? 'var(--accent-bg)' : '#ffffff0d', cursor: 'pointer', textAlign: 'left' }}>
           <Switch on={f.hooks} />
           <span className="col" style={{ gap: 2 }}>
             <span style={{ fontWeight: 700 }}>Цепляет с 1-й серии</span>
@@ -167,7 +167,7 @@ export default function Catalog() {
       <section className="col" style={{ gap: 22, minWidth: 0 }}>
         <div className="row" style={{ gap: 14 }}>
           <h1 className="h1">Каталог</h1>
-          <select className="field" aria-label="Сортировка" value={f.sort} onChange={(e) => set('sort', e.target.value === 'top' ? '' : e.target.value)} style={{ marginLeft: 'auto', width: 'auto', height: 44, borderRadius: 8, padding: '0 16px', background: 'var(--pill)', border: 0, fontWeight: 600, fontSize: 15 }}>
+          <select className="field" aria-label="Сортировка" value={f.sort} onChange={(e) => set('sort', e.target.value === 'top' ? '' : e.target.value)} style={{ marginLeft: 'auto', width: 'auto', height: 44, borderRadius: 999, padding: '0 16px', background: 'var(--pill)', border: 0, fontWeight: 600, fontSize: 15 }}>
             {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <div className="seg" role="radiogroup" aria-label="Вид">
@@ -192,12 +192,12 @@ export default function Catalog() {
         {view === 'grid' ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '28px 22px' }}>
             {items.map((a) => <AnimeTile key={a.id} a={a} mine={a.mine} />)}
-            {loading ? Array.from({ length: 8 }, (_, i) => <Skeleton key={'s' + i} h={340} r={10} />) : null}
+            {loading ? Array.from({ length: 8 }, (_, i) => <Skeleton key={'s' + i} h={340} r={16} />) : null}
           </div>
         ) : (
           <div className="col" style={{ gap: 8 }}>
             {items.map((a) => <AnimeRow key={a.id} a={a} mine={a.mine} />)}
-            {loading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={'s' + i} h={116} r={12} />) : null}
+            {loading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={'s' + i} h={116} r={18} />) : null}
           </div>
         )}
         {more && items.length && !loading ? <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={loadMore}>Показать ещё</button> : null}

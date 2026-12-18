@@ -77,13 +77,13 @@ export function WatchReturn() {
   };
   return (
     <div className="watch-return" role="dialog" aria-label="Досмотрел серию?">
-      <Poster src={a.poster} alt="" style={{ width: 54, height: 76, borderRadius: 8, flexShrink: 0 }} />
+      <Poster src={a.poster} alt="" style={{ width: 54, height: 76, borderRadius: 10, flexShrink: 0 }} />
       <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
         <span className="muted" style={{ fontSize: 13 }}>С возвращением!</span>
         <b style={{ fontSize: 16, lineHeight: 1.3 }}>{ask.single ? 'Посмотрел' : `Досмотрел ${ask.next}-ю серию`}?</b>
         <span className="ellipsis" style={{ fontSize: 14, color: 'var(--text-2)' }}>{a.title}</span>
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
-          <button className="btn primary sm" disabled={busy} onClick={yes}><I.check size={14} />{ask.single ? 'Да' : `Да, +1`}</button>
+          <button className="btn primary sm" style={{ boxShadow: 'none' }} disabled={busy} onClick={yes}><I.check size={14} />{ask.single ? 'Да' : `Да, +1`}</button>
           <button className="btn ghost sm" onClick={() => setAsk(null)}>Ещё нет</button>
         </div>
       </div>

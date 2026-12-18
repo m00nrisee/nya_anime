@@ -12,9 +12,9 @@ export function ArcBar({ guide, episode, height = 10 }: { guide: Pick<Guide, 'ar
         const done = Math.max(0, Math.min(len, episode - s.from + 1));
         const skip = s.kind === 'filler' || s.kind === 'recap';
         return (
-          <div key={s.from} title={`${skip ? s.kind === 'recap' ? 'Пересказ' : 'Филлеры' : 'Серии'} · ${episodeRange(s.from, s.to)}`} style={{ flex: len, minWidth: 0, position: 'relative', background: skip ? '#eec2474d' : 'var(--line-2)' }}>
+          <div key={s.from} title={`${skip ? s.kind === 'recap' ? 'Пересказ' : 'Филлеры' : 'Серии'} · ${episodeRange(s.from, s.to)}`} style={{ flex: len, minWidth: 0, position: 'relative', background: skip ? '#e8b64a55' : '#ffffff25' }}>
             <div style={{ position: 'absolute', inset: 0, width: `${done / len * 100}%`, background: skip ? 'var(--yellow)' : 'var(--accent)' }} />
-            <div style={{ position: 'absolute', inset: 0, boxShadow: 'inset -2px 0 var(--card)', pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', inset: 0, boxShadow: 'inset -1px 0 #15121f65', pointerEvents: 'none' }} />
           </div>
         );
       })}

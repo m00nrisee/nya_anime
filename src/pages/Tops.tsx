@@ -34,28 +34,28 @@ export default function Tops() {
         <h1 className="h1" style={{ fontSize: 40 }}>Мои топы</h1>
         {tops.error ? <ErrorBox text={tops.error} retry={tops.reload} /> : null}
         <div role="tablist" aria-label="Сохранённые топы" className="col" style={{ gap: 8 }}>
-          {tops.loading && !tops.data ? [0, 1].map((i) => <Skeleton key={i} h={76} r={12} />) : null}
+          {tops.loading && !tops.data ? [0, 1].map((i) => <Skeleton key={i} h={76} r={18} />) : null}
           {list.map((t) => {
             const on = !isNew && t.id === sel?.id;
             return (
-              <button key={t.id} role="tab" aria-selected={on} onClick={() => pick(t.id)} className="row" style={{ gap: 12, padding: 12, borderRadius: 12, border: 0, cursor: 'pointer', textAlign: 'left', background: on ? 'var(--raised)' : 'var(--card)', color: 'var(--text)', boxShadow: on ? 'inset 0 0 0 1px var(--sel)' : 'inset 0 0 0 1px var(--line)' }}>
+              <button key={t.id} role="tab" aria-selected={on} onClick={() => pick(t.id)} className="row" style={{ gap: 12, padding: 12, borderRadius: 18, border: 0, cursor: 'pointer', textAlign: 'left', background: on ? '#fff' : 'var(--card)', color: on ? 'var(--bg)' : 'var(--text)' }}>
                 <span className="row" style={{ gap: 0, marginRight: 4 }}>
                   {t.items.slice(0, 3).map((c, i) => (
-                    <Poster key={c.id} src={c.poster} alt="" style={{ width: 34, borderRadius: 6, marginLeft: i ? -14 : 0, border: `2px solid ${on ? 'var(--raised)' : 'var(--card)'}` }} />
+                    <Poster key={c.id} src={c.poster} alt="" style={{ width: 34, borderRadius: 6, marginLeft: i ? -14 : 0, boxShadow: '0 4px 10px #00000066', border: `2px solid ${on ? '#fff' : '#2a2433'}` }} />
                   ))}
                 </span>
                 <span className="col grow" style={{ gap: 2 }}>
                   <span className="ellipsis" style={{ fontWeight: 700, fontSize: 16 }}>{t.name}</span>
-                  <span style={{ fontSize: 14, color: 'var(--muted)' }}>{t.items.length} {plural(t.items.length, 'тайтл', 'тайтла', 'тайтлов')}{t.source === 'archive' ? ' · из архива' : t.source === 'manual' ? ' · от Claude' : ''}</span>
+                  <span style={{ fontSize: 14, color: on ? '#5b5468' : 'var(--muted)' }}>{t.items.length} {plural(t.items.length, 'тайтл', 'тайтла', 'тайтлов')}{t.source === 'archive' ? ' · из архива' : t.source === 'manual' ? ' · от Claude' : ''}</span>
                 </span>
               </button>
             );
           })}
         </div>
-        <button className="btn ghost" onClick={() => pick(NEW)} style={isNew ? { background: 'var(--raised)', borderColor: 'var(--line-2)' } : undefined}><I.plus size={16} />Новый топ</button>
+        <button className="btn ghost" onClick={() => pick(NEW)} style={{ background: isNew ? 'var(--accent-bg)' : undefined }}><I.plus size={16} />Новый топ</button>
         {taste.data ? (
           <section className="card col" style={{ padding: 18, gap: 10 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700 }}>На что опирается</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 800 }}>На что опирается</h2>
             <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
               {taste.data.liked.length
                 ? `${taste.data.liked.length} ${plural(taste.data.liked.length, 'тайтл, который', 'тайтла, которые', 'тайтлов, которые')} тебе понравились. Оценки из трекера весят больше.`
@@ -63,7 +63,7 @@ export default function Tops() {
               {taste.data.dismissed ? ` Убранное кнопкой × больше не предлагается (${taste.data.dismissed}).` : ''}
             </p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 6, fontSize: 13, fontWeight: 600 }}>
-              {taste.data.liked.slice(0, 8).map((l) => <span key={l.id} style={{ padding: '5px 10px', borderRadius: 8, background: 'var(--pill-2)' }}>{l.title.length > 22 ? l.title.slice(0, 20) + '…' : l.title}</span>)}
+              {taste.data.liked.slice(0, 8).map((l) => <span key={l.id} style={{ padding: '5px 10px', borderRadius: 999, background: '#ffffff14' }}>{l.title.length > 22 ? l.title.slice(0, 20) + '…' : l.title}</span>)}
               {taste.data.liked.length > 8 ? <Link to="/tracker?tab=completed" style={{ padding: '5px 10px', color: 'var(--accent-soft)' }}>ещё {taste.data.liked.length - 8}</Link> : null}
             </div>
           </section>
@@ -76,7 +76,7 @@ export default function Tops() {
           <Editor key="new" top={null} onSaved={(t) => { replace(t); pick(t.id); }} />
         ) : sel ? (
           <Editor key={sel.id} top={sel} mine={mine} setMine={setMine} onSaved={replace} onDeleted={() => { tops.setData((d) => d && { items: d.items.filter((x) => x.id !== sel.id) }); setSp({}, { replace: true }); toast('Топ удалён'); }} />
-        ) : tops.loading ? <Skeleton h={400} r={12} /> : null}
+        ) : tops.loading ? <Skeleton h={400} r={22} /> : null}
       </section>
     </main>
   );
@@ -150,16 +150,16 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
   const shown = all ? items : items.slice(0, 10);
   const requested = top?.requestedCount;
   const shortfall = top ? shortfallText(items.length, requested) : null;
-  const meta = top ? `${items.length} ${plural(items.length, 'тайтл', 'тайтла', 'тайтлов')} · обновлён ${new Date(top.updatedAt * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : '';
+  const meta = top ? `${items.length} ${plural(items.length, 'тайтл', 'тайтла', 'тайтлов')} · обновлён ${new Date(top.updatedAt * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : 'Новый';
 
   return (
     <>
       <div className="card col" style={{ padding: 24, gap: 16 }}>
         <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
           {renaming ? (
-            <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === 'Enter' && rename()} maxLength={80} aria-label="Название топа" style={{ fontSize: 24, fontWeight: 700, maxWidth: 520 }} />
+            <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === 'Enter' && rename()} maxLength={80} aria-label="Название топа" style={{ fontSize: 24, fontWeight: 800, maxWidth: 520 }} />
           ) : (
-            <h2 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em' }}>{top ? top.name : 'Новый топ'}</h2>
+            <h2 style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em' }}>{top ? top.name : 'Новый топ'}</h2>
           )}
           <span className="muted" style={{ fontSize: 15 }}>{meta}</span>
           {top ? (
@@ -179,7 +179,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
           <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>Сколько тайтлов</span>
           {(['auto', ...COUNT_CHOICES] as CountChoice[]).map((c) => (
             <button key={c} type="button" role="radio" aria-checked={count === c} className="chip" disabled={!!busy} onClick={() => setCount(c)}
-              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ height: 30, fontSize: 13, cursor: 'pointer', ...(count === c ? { background: 'var(--raised)', color: 'var(--text)', boxShadow: 'inset 0 0 0 1px var(--sel)' } : null) }}>
+              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ height: 30, fontSize: 13, cursor: 'pointer', ...(count === c ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' } : null) }}>
               {c === 'auto' ? (top && requested ? `Как было (${requested})` : 'Авто') : c}
             </button>
           ))}
@@ -200,15 +200,15 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
       </div>
 
       {shortfall && busy !== 'build' ? <div className="muted" role="status" style={{ fontSize: 14 }}>{shortfall}</div> : null}
-      {busy === 'build' && !items.length ? Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={120} r={12} />) : null}
+      {busy === 'build' && !items.length ? Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={120} r={20} />) : null}
       {items.length ? (
         <ol className="col" style={{ gap: 10, listStyle: 'none', margin: 0, padding: 0, opacity: busy === 'build' ? 0.5 : 1, transition: 'opacity .2s' }}>
           {shown.map((it, i) => {
             const st = mine[it.id];
             return (
-              <li key={it.id} className="lift" style={{ display: 'grid', gridTemplateColumns: '44px 72px minmax(0, 1fr) auto', gap: 18, alignItems: 'center', padding: '12px 16px 12px 12px', borderRadius: 12, background: 'var(--card)' }}>
-                <span style={{ fontSize: 26, fontWeight: 700, textAlign: 'center', color: i < 3 ? 'var(--accent-soft)' : 'var(--muted-2)' }}>{i + 1}</span>
-                <Link to={'/anime/' + it.url} className="pz" style={{ borderRadius: 8 }}><Poster src={it.poster} alt={'Постер «' + it.title + '»'} /></Link>
+              <li key={it.id} className="lift" style={{ display: 'grid', gridTemplateColumns: '44px 72px minmax(0, 1fr) auto', gap: 18, alignItems: 'center', padding: '12px 16px 12px 12px', borderRadius: 20, background: 'var(--card)' }}>
+                <span style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', color: i < 3 ? 'var(--accent-soft)' : 'var(--muted-2)' }}>{i + 1}</span>
+                <Link to={'/anime/' + it.url} className="pz" style={{ borderRadius: 12 }}><Poster src={it.poster} alt={'Постер «' + it.title + '»'} /></Link>
                 <span className="col" style={{ gap: 6, minWidth: 0 }}>
                   <Link to={'/anime/' + it.url} style={{ fontWeight: 700, fontSize: 18, lineHeight: 1.25 }}>{it.title}</Link>
                   <span style={{ fontSize: 15, color: 'var(--text-2)', lineHeight: 1.4 }}>{it.why}</span>
@@ -220,9 +220,9 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
                 </span>
                 <span className="row" style={{ gap: 8 }}>
                   {st && st !== 'planned' ? (
-                    <span className={'sticker s-' + st}>{STATUS_LABEL[st]}</span>
+                    <span className="chip outline" style={{ height: 38, fontSize: 14 }}>{STATUS_LABEL[st]}</span>
                   ) : (
-                    <button aria-pressed={st === 'planned'} onClick={() => plan(it)} className="btn sm" style={st ? { background: 'var(--st-planned)', borderColor: 'var(--st-planned)', color: 'var(--ink)' } : undefined}>
+                    <button aria-pressed={st === 'planned'} onClick={() => plan(it)} className="row" style={{ height: 38, padding: '0 14px', borderRadius: 999, border: 0, gap: 6, fontSize: 14, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', background: st ? 'var(--green)' : '#ffffff14', color: st ? 'var(--green-bg)' : 'var(--text-2)' }}>
                       {st ? <I.check size={14} /> : <I.plus size={14} />}{st ? 'В планах' : 'В планы'}
                     </button>
                   )}

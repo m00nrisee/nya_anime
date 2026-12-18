@@ -62,7 +62,7 @@ export default function Reports() {
         </div>
       ) : null}
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
-      {r.loading && !r.data ? <Skeleton h={400} r={12} /> : null}
+      {r.loading && !r.data ? <Skeleton h={400} r={22} /> : null}
       {r.data && !rep ? (
         <div className="empty">
           Отчётов ещё не было. Первый придёт в понедельник, а можно собрать прямо сейчас.
@@ -82,8 +82,8 @@ export default function Reports() {
               {list.map((a) => {
                 const v = decisions[a.id];
                 return (
-                  <article key={a.id} className="card row" style={{ gap: 16, padding: 14, borderRadius: 12, alignItems: 'flex-start', opacity: v === 'skip' ? 0.55 : 1 }}>
-                    <Link to={'/anime/' + a.url} className="pz" style={{ borderRadius: 8, flexShrink: 0, width: 84 }}><Poster src={a.poster} alt={'Постер «' + a.title + '»'} /></Link>
+                  <article key={a.id} className="card row" style={{ gap: 16, padding: 14, borderRadius: 20, alignItems: 'flex-start', opacity: v === 'skip' ? 0.55 : 1 }}>
+                    <Link to={'/anime/' + a.url} className="pz" style={{ borderRadius: 12, flexShrink: 0, width: 84 }}><Poster src={a.poster} alt={'Постер «' + a.title + '»'} /></Link>
                     <div className="col grow" style={{ gap: 6 }}>
                       <Link to={'/anime/' + a.url} className="clamp2" style={{ fontWeight: 700, fontSize: 17, lineHeight: 1.3 }}>{a.title}</Link>
                       <span style={{ fontSize: 14, color: 'var(--muted)' }}>{[a.kind, a.year, a.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</span>
@@ -96,7 +96,7 @@ export default function Reports() {
                           </>
                         ) : (
                           <>
-                            <button className="btn primary xs" onClick={() => decide(a.id, 'track')}>Отслеживать</button>
+                            <button className="btn primary xs" style={{ boxShadow: 'none' }} onClick={() => decide(a.id, 'track')}>Отслеживать</button>
                             <button className="btn ghost xs" onClick={() => decide(a.id, 'skip')}>Пропустить</button>
                           </>
                         )}

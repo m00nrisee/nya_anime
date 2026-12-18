@@ -4,9 +4,10 @@ import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
 import { AnimeEncyclopedia } from '../components/AnimeEncyclopedia';
 import { ArcBar } from '../components/ArcBar';
-import { ErrorBox, glowStyle, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
+import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { fullPoster } from '../lib/entry';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
@@ -49,7 +50,7 @@ export default function Title() {
   if (r.error) return <main className="wrap"><ErrorBox text={r.error} retry={r.reload} /></main>;
   if (!r.data || (r.loading && r.data.anime.url !== id && String(r.data.anime.id) !== id)) return (
     <main className="wrap row" style={{ gap: 40, alignItems: 'flex-start', paddingTop: 36 }}>
-      <Skeleton w={270} h={405} r={12} />
+      <Skeleton w={270} h={405} r={18} />
       <div className="grow col" style={{ gap: 18 }}><Skeleton h={30} w="40%" /><Skeleton h={60} w="70%" /><Skeleton h={40} w="50%" /><Skeleton h={54} w="60%" /></div>
     </main>
   );
@@ -99,28 +100,30 @@ export default function Title() {
 
   return (
     <div className="page">
+      <Ambient src={a.posterFull || fullPoster(a.poster)} />
       <main className="wrap col" style={{ gap: 36, paddingTop: 36 }}>
-        <section className="row glow" style={{ ...glowStyle(a.id), gap: 40, alignItems: 'flex-start', padding: 32 }}>
-          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 260, borderRadius: 8, flexShrink: 0, boxShadow: '0 20px 40px #00000040' }} />
+        <section className="row" style={{ gap: 40, alignItems: 'flex-start' }}>
+          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 270, borderRadius: 18, boxShadow: '0 28px 60px #00000080', flexShrink: 0 }} />
           <div className="grow col" style={{ gap: 18, paddingTop: 6 }}>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               {meta.map((m, i) => <span key={i} className="chip" style={{ height: 30, fontSize: 14 }}>{m}</span>)}
               {r.data.archive ? <span className="chip accent" style={{ height: 30, fontSize: 14 }}>#{r.data.archive.rank} в Топ-100</span> : null}
             </div>
-            <h1 style={{ fontSize: a.title.length > 40 ? 30 : 38, fontWeight: 750, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{a.title}</h1>
+            <h1 style={{ fontSize: a.title.length > 40 ? 42 : 54, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.02, textShadow: '0 2px 24px #00000080' }}>{a.title}</h1>
+            {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div style={{ fontSize: 17, color: 'var(--muted)', marginTop: -10 }}>{a.otherTitles[0]}</div> : null}
             <div className="row" style={{ gap: 28, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               {([['MyAnimeList', a.ratings.mal], ['Shikimori', a.ratings.shikimori], ['Yummy Anime', a.ratings.yummy]] as const).filter(([, v]) => v).map(([k, v]) => (
-                <div key={k}><div style={{ fontSize: 30, fontWeight: 700, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
+                <div key={k}><div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
               ))}
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 14, fontWeight: 500, color: 'var(--text-2)' }}>
-                <span>{a.genres.join(' · ')}</span>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 14, fontWeight: 600, color: 'var(--accent-pale)' }}>
+                {a.genres.map((g, i) => <span key={g}>{i ? '· ' : ''}{g}</span>)}
               </div>
             </div>
             <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
               <a className="btn primary lg" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
                 <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю на Yummy Anime` : 'Смотреть на Yummy Anime'}
               </a>
-              {!single ? <button className="btn lg" onClick={plus}>+1 серия</button> : null}
+              {!single ? <button className="btn lg" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
               <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
                 <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}
               </button>
@@ -139,9 +142,9 @@ export default function Title() {
               );
             })()}
             <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-              <div className="seg status-seg" role="radiogroup" aria-label="Статус в трекере">
+              <div className="seg" role="radiogroup" aria-label="Статус в трекере" style={{ padding: 5 }}>
                 {STATUS_ORDER.map((s) => (
-                  <button key={s} role="radio" data-s={s} aria-checked={entry?.status === s} onClick={() => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))}>
+                  <button key={s} role="radio" aria-checked={entry?.status === s} onClick={() => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))}>
                     {STATUS_LABEL[s]}
                   </button>
                 ))}
@@ -178,9 +181,9 @@ function EpisodeInput({ value, max, onSave }: { value: number; max: number; onSa
     else setV(String(value));
   };
   return (
-    <label className="row" style={{ gap: 8, height: 50, padding: '0 8px 0 16px', borderRadius: 8, background: 'var(--pill)', fontSize: 15, fontWeight: 600 }}>
+    <label className="row" style={{ gap: 8, height: 50, padding: '0 8px 0 16px', borderRadius: 999, background: 'var(--pill)', fontSize: 15, fontWeight: 600 }}>
       Серия
-      <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 8 }} />
+      <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
       <span className="muted">из {max || '?'}</span>
     </label>
   );
@@ -269,7 +272,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
   const strict=readStrictSpoilers();
   const [spoil, setSpoil] = useState(() => strict || readGuideSpoilers());
   const guide = g.data?.guide;
-  if (g.loading && !guide) return <Skeleton h={260} r={12} />;
+  if (g.loading && !guide) return <Skeleton h={260} r={22} />;
   if (!guide) {
     // Раньше ошибка загрузки молча прятала весь блок (BUG-002)
     if (!g.error) return null;
@@ -312,12 +315,12 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
         ) : null}
       </div>
       <div className="row" style={{ gap: 16 }}>
-        <span style={{ fontSize: 22, fontWeight: 700, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
+        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
         <ArcBar guide={{ ...guide, total }} episode={episode} height={12} />
       </div>
       {hasSkip ? <div className="guide-legend">
         <span><i style={{ background: 'var(--accent)' }} />Просмотрено</span>
-        <span><i style={{ background: 'var(--line-2)' }} />Осталось</span>
+        <span><i style={{ background: '#ffffff25' }} />Осталось</span>
         <span><i style={{ background: 'var(--yellow)' }} />Можно пропустить · {skipCount}</span>
       </div> : null}
       {(() => {
@@ -346,9 +349,9 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
             const label = skip ? s.kind === 'recap' ? 'Пересказ' : len === 1 ? 'Филлер' : 'Филлеры' : x ? hidden ? `Арка ${s.arcIndex! + 1}` : x.name : 'Серии вне размеченных арок';
             return (
               <div key={s.from} className={`guide-row${skip ? ' guide-row-skip' : ''}${now ? ' guide-row-current' : ''}`}>
-                <span className="guide-row-name"><i style={{ background: skip ? 'var(--yellow)' : done ? 'var(--accent)' : now ? 'var(--text)' : 'var(--line-2)' }} /><span>{label}</span></span>
+                <span className="guide-row-name"><i style={{ background: skip ? 'var(--yellow)' : done ? 'var(--accent)' : now ? '#fff' : '#ffffff40' }} /><span>{label}</span></span>
                 <span className="guide-row-range">{episodeRange(s.from, s.to)}</span>
-                <span className="guide-row-status" style={{ color: skip ? 'var(--yellow)' : done ? 'var(--green)' : now ? 'var(--text)' : 'var(--faint)' }}>{tag}</span>
+                <span className="guide-row-status" style={{ color: skip ? 'var(--yellow)' : done ? 'var(--green)' : now ? '#fff' : 'var(--faint)' }}>{tag}</span>
               </div>
             );
           })}
@@ -357,7 +360,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
         <p className="muted" style={{ margin: 0, fontSize: 15 }}>{state.kind === 'guest-pending' ? 'Арки собираются автоматически для вошедших. Войди, и гайд соберётся.' : state.kind === 'partial' ? 'Деление на арки пока не готово.' : 'Деления на арки для этого тайтла пока нет.'}</p>
       )}
       {state.kind === 'partial' ? (
-        <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 10, background: 'var(--pill)', alignItems: 'center' }}>
+        <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 14, background: '#ffffff0a', alignItems: 'center' }}>
           <span className="col grow" style={{ gap: 4, fontSize: 14, color: 'var(--muted)', lineHeight: 1.4 }}>
             <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>Гайд собран не полностью</span>
             <span>{partialText(state.missing)}</span>
@@ -405,7 +408,7 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
       </> : null}
       {showRows ? <div className="col" style={{ gap: 4, maxHeight: 520, overflow: 'auto', margin: '0 -6px', padding: '0 6px' }}>
         {rows.map(({item: o, optional, note}, i) => (
-          <Link key={o.id} to={'/anime/' + o.url} className="lift row" style={{ gap: 10, padding: 8, borderRadius: 10, background: o.current ? 'var(--accent-bg)' : undefined }} aria-current={o.current ? 'page' : undefined}>
+          <Link key={o.id} to={'/anime/' + o.url} className="lift row" style={{ gap: 10, padding: 8, borderRadius: 14, background: o.current ? 'var(--accent-bg)' : undefined }} aria-current={o.current ? 'page' : undefined}>
             {mode === 'recommended' && recommended ? <span className="guide-order-number">{i + 1}</span> : null}
             <Poster src={o.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
             <span className="col grow" style={{ gap: 3 }}>

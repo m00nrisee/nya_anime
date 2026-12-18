@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Entry, Report, ScheduleItem, Status } from '../../shared/types';
-import { ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
+import { Ambient, ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { fullPoster } from '../lib/entry';
 import { countdown, dayIndex, hhmm, MONTH_GEN, plural, tash, WD, WEEKDAY } from '../lib/format';
 
 type Mine = { status: Status; episode: number } | null;
@@ -64,9 +65,10 @@ export default function Calendar() {
 
   return (
     <div className="page">
+      <Ambient src={upcoming[0] ? fullPoster(upcoming[0].poster) : null} />
       <main className="wrap col" style={{ gap: 32 }}>
         <div className="row" style={{ alignItems: 'flex-end', gap: 16 }}>
-          <h1 className="h1">Календарь</h1>
+          <h1 className="h1">Расписание</h1>
           <span className="muted" style={{ fontSize: 15, paddingBottom: 4 }}>Время ташкентское, UTC+5</span>
           {user ? (
             <button className="switch-btn" aria-pressed={onlyMine} style={{ marginLeft: 'auto' }} onClick={() => { setOnlyMine(!onlyMine); localStorage.setItem('cal.mine', onlyMine ? '0' : '1'); }}>
@@ -80,12 +82,12 @@ export default function Calendar() {
             {upcoming.map((x) => {
               const behind = x.mine ? x.episode - 1 - x.mine.episode : 0;
               return (
-                <Link key={x.id} to={'/anime/' + x.url} className="lift row" style={{ gap: 22, padding: 20, borderRadius: 12, background: 'var(--card)', border: '1px solid var(--line)' }}>
-                  <Poster src={x.poster} alt={'Постер «' + x.title + '»'} style={{ width: 96, borderRadius: 10, flexShrink: 0, boxShadow: 'none' }} />
+                <Link key={x.id} to={'/anime/' + x.url} className="lift row" style={{ gap: 22, padding: 20, borderRadius: 22, background: '#ffffff12' }}>
+                  <Poster src={x.poster} alt={'Постер «' + x.title + '»'} style={{ width: 96, borderRadius: 14, flexShrink: 0, boxShadow: '0 12px 30px #00000066' }} />
                   <span className="col grow" style={{ gap: 8 }}>
-                    <span className="ellipsis" style={{ fontSize: 22, fontWeight: 700 }}>{x.title}</span>
+                    <span className="ellipsis" style={{ fontSize: 22, fontWeight: 800 }}>{x.title}</span>
                     <span style={{ fontSize: 16, color: 'var(--text-2)' }}>{x.episode}-я серия{x.total ? ' из ' + x.total : ''} · {WEEKDAY[tash(x.next).getUTCDay()].toLowerCase()}, {hhmm(x.next)}</span>
-                    <span style={{ fontSize: 28, fontWeight: 700, color: 'var(--accent-soft)', letterSpacing: '-0.02em' }}>{countdown(x.next - nowSec)}</span>
+                    <span style={{ fontSize: 28, fontWeight: 800, color: 'var(--accent-soft)', letterSpacing: '-0.02em' }}>{countdown(x.next - nowSec)}</span>
                     <span style={{ fontSize: 15, fontWeight: 600, color: behind > 0 ? 'var(--accent-pale)' : 'var(--green)' }}>
                       {behind > 0 ? `${x.episode - 1}-я уже вышла, ты на ${x.mine!.episode}-й` : 'Все вышедшие серии просмотрены'}
                     </span>
@@ -96,17 +98,17 @@ export default function Calendar() {
           </section>
         ) : null}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 8fr) minmax(0, 4fr)', gap: 24, alignItems: 'start' }}>
+        <div className="col" style={{ gap: 40 }}>
           <section className="col" style={{ gap: 18, minWidth: 0 }}>
-            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, padding: 6, borderRadius: 12, background: 'var(--card)', border: '1px solid var(--line)' }}>
+            <div role="tablist" aria-label="Дни недели" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, padding: 6, borderRadius: 22, background: 'var(--card)' }}>
               {days.map(({ i, d, n, my }) => {
                 const on = i === day;
                 const dt = tash(d * 86400 - 5 * 3600 + 3600);
                 return (
-                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 86, border: 0, borderRadius: 10, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 4, background: on ? 'var(--raised)' : 'transparent', color: 'var(--text)', boxShadow: on ? 'inset 0 0 0 1px var(--sel)' : 'none' }}>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--muted-2)' }}>{i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
-                    <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1 }}>{dt.getUTCDate()}</span>
-                    <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', color: my ? 'var(--accent-soft)' : 'var(--muted-2)' }}>
+                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 86, border: 0, borderRadius: 16, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 4, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
+                    <span style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{dt.getUTCDate()}</span>
+                    <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', color: my ? (on ? 'var(--accent)' : 'var(--accent-soft)') : on ? '#5b5468' : 'var(--muted-2)' }}>
                       {my ? (onlyMine ? `${my} твоих` : `${n} · ${my} твоих`) : n}
                     </span>
                   </button>
@@ -118,44 +120,52 @@ export default function Calendar() {
               <span className="muted">{list.length} {plural(list.length, 'серия', 'серии', 'серий')}</span>
             </div>
             {s.error ? <ErrorBox text={s.error} retry={s.reload} /> : null}
-            <div className="col" style={{ gap: 8 }}>
-              {s.loading && !s.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={92} r={12} />) : null}
+            <div className="grid6">
+              {s.loading && !s.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={300} r={16} />) : null}
               {list.map((x) => {
                 const on = isMine(x);
+                const aired = x.next <= nowSec;
                 return (
-                  <div key={x.id + ':' + x.episode} className="lift" style={{ display: 'grid', gridTemplateColumns: '64px 48px minmax(0, 1fr) auto 38px', gap: 16, alignItems: 'center', padding: '10px 14px 10px 8px', borderRadius: 12, background: on ? 'var(--accent-bg)' : 'var(--card)', border: `1px solid ${on ? '#ff6a3d40' : 'var(--line)'}` }}>
-                    <span style={{ fontSize: 18, fontWeight: 700, textAlign: 'center', color: x.next <= nowSec ? 'var(--muted-2)' : undefined }}>{hhmm(x.next)}</span>
-                    <Link to={'/anime/' + x.url}><Poster src={x.poster} alt={'Постер «' + x.title + '»'} style={{ width: 48, borderRadius: 8 }} /></Link>
-                    <span className="col" style={{ gap: 2, minWidth: 0 }}>
-                      <Link to={'/anime/' + x.url} className="ellipsis" style={{ fontWeight: 700, fontSize: 16 }}>{x.title}</Link>
-                      <span style={{ fontSize: 14, color: 'var(--muted)' }}>{x.episode}-я серия{x.total ? ' из ' + x.total : ''}{x.total && x.episode === x.total ? ' · финал' : ''}{x.next <= nowSec ? ' · уже вышла' : ''}</span>
+                  <article key={x.id + ':' + x.episode} className="ep-card">
+                    <Link to={'/anime/' + x.url} className="pz" style={{ position: 'relative', borderRadius: 16, display: 'block', boxShadow: on ? '0 0 0 2px var(--accent), 0 12px 30px #00000059' : '0 12px 30px #00000059' }}>
+                      <Poster src={x.poster} alt={'Постер «' + x.title + '»'} />
+                      <span className="chip badge">{hhmm(x.next)}</span>
+                      {x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? (
+                        <span className="chip red" style={{ position: 'absolute', left: 10, bottom: 10, height: 28, fontSize: 13 }}>Ты на {x.mine.episode}-й</span>
+                      ) : null}
+                    </Link>
+                    <span className={'ep' + (aired ? '' : ' wait')}>
+                      {aired ? `${x.episode}-я вышла` : `Ждём ${x.episode}-ю`}{x.total ? ' из ' + x.total : ''}{x.total && x.episode === x.total ? ' · финал' : ''}
                     </span>
-                    {x.mine && x.mine.status !== 'planned' ? (
-                      <span className="sticker s-watching" style={{ height: 26, fontSize: 13 }}>В трекере · ты на {x.mine.episode}-й</span>
-                    ) : (
-                      <button className={on ? 'btn sm primary' : 'btn sm'} aria-pressed={on} onClick={() => (on ? untrack(x) : track(x))}>
-                        {on ? <I.check size={14} /> : <I.plus size={14} />}{on ? 'Отслеживаю' : 'Отслеживать'}
-                      </button>
-                    )}
-                    <button className="icon-btn" aria-label={'Скрыть «' + x.title + '» из календаря'} title="Скрыть из календаря" onClick={() => hide(x)} style={{ width: 38, height: 38 }}><I.eyeOff size={16} /></button>
-                  </div>
+                    <Link to={'/anime/' + x.url} className="clamp2" style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{x.title}</Link>
+                    <div className="row" style={{ gap: 6, marginTop: 'auto' }}>
+                      {x.mine && x.mine.status !== 'planned' ? (
+                        <Link className="btn ghost xs grow" to="/tracker">В трекере</Link>
+                      ) : (
+                        <button className={'btn xs grow' + (on ? ' primary' : ' ghost')} aria-pressed={on} onClick={() => (on ? untrack(x) : track(x))} style={{ boxShadow: 'none' }}>
+                          {on ? <I.check size={12} /> : <I.plus size={12} />}{on ? 'Отслеживаю' : 'Отслеживать'}
+                        </button>
+                      )}
+                      <button className="icon-btn" aria-label={'Скрыть «' + x.title + '» из календаря'} title="Скрыть из расписания" onClick={() => hide(x)} style={{ width: 32, height: 32 }}><I.eyeOff size={14} /></button>
+                    </div>
+                  </article>
                 );
               })}
+            </div>
               {undo ? (
-                <div className="row" style={{ padding: '14px 18px', borderRadius: 10, background: 'var(--raised)', border: '1px solid var(--line-2)', fontSize: 14.5 }}>
+                <div className="row" style={{ padding: '14px 18px', borderRadius: 16, background: '#ffffff1a', fontSize: 15 }}>
                   <span className="grow">«{undo.title}» убран из календаря и уведомлений</span>
                   <button className="link" onClick={() => unhide(undo.id)}>Вернуть</button>
                 </div>
               ) : null}
               {s.data && !list.length ? <div className="empty" style={{ padding: 40 }}>{onlyMine ? 'В этот день у тебя ничего не выходит.' : 'В этот день ничего не выходит.'}</div> : null}
-            </div>
             {s.data?.hidden.length ? (
               <div className="col" style={{ gap: 8, paddingTop: 6 }}>
                 <button className="link" style={{ alignSelf: 'flex-start', color: 'var(--muted-2)' }} onClick={() => setShowHid(!showHid)}>
                   {showHid ? 'Свернуть скрытые' : `Скрытые тайтлы: ${s.data.hidden.length}`}
                 </button>
                 {showHid ? s.data.hidden.map((h) => (
-                  <div key={h.id} className="row" style={{ gap: 12, padding: '8px 12px', borderRadius: 10, background: 'var(--card)' }}>
+                  <div key={h.id} className="row" style={{ gap: 12, padding: '8px 12px', borderRadius: 14, background: 'var(--card)' }}>
                     <Poster src={h.poster} alt="" style={{ width: 32, borderRadius: 6 }} />
                     <span className="grow ellipsis" style={{ fontWeight: 600 }}>{h.title || 'Тайтл #' + h.id}</span>
                     <button className="btn ghost xs" onClick={() => unhide(h.id)}>Вернуть</button>
@@ -165,12 +175,12 @@ export default function Calendar() {
             ) : null}
           </section>
 
-          <aside className="col" style={{ gap: 16, minWidth: 0 }}>
+          <aside style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)', gap: 20, alignItems: 'start' }}>
             {user ? <Announcements /> : (
               <section className="card pad col" style={{ gap: 10 }}>
                 <h2 className="h3">Свой календарь</h2>
                 <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Войди, чтобы видеть только свои тайтлы, скрывать лишнее и получать серии в Telegram.</p>
-                <Link className="btn primary sm" to="/register" style={{ alignSelf: 'flex-start' }}>Создать аккаунт</Link>
+                <Link className="btn primary sm" to="/register" style={{ alignSelf: 'flex-start', boxShadow: 'none' }}>Создать аккаунт</Link>
               </section>
             )}
             <section className="card pad col" style={{ gap: 10 }}>
@@ -219,7 +229,7 @@ export function Announcements({ limit = 4 }: { limit?: number }) {
         const v = dec[a.id];
         return (
           <div key={a.id} className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
-            <Link to={'/anime/' + a.url}><Poster src={a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 56, borderRadius: 8, flexShrink: 0 }} /></Link>
+            <Link to={'/anime/' + a.url}><Poster src={a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 56, borderRadius: 10, flexShrink: 0 }} /></Link>
             <div className="col grow" style={{ gap: 4 }}>
               <Link to={'/anime/' + a.url} className="clamp2" style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{a.title}</Link>
               <span style={{ fontSize: 14, color: 'var(--muted)' }}>{a.history || a.why}</span>
@@ -227,7 +237,7 @@ export function Announcements({ limit = 4 }: { limit?: number }) {
                 <span style={{ marginTop: 4, fontSize: 14, fontWeight: 600, color: v === 'track' ? 'var(--green)' : 'var(--faint)' }}>{v === 'track' ? 'Отслеживаешь · напомним в день выхода' : 'Пропущено'}</span>
               ) : (
                 <span className="row" style={{ gap: 6, marginTop: 4 }}>
-                  <button className="btn primary xs" onClick={() => decide(a.id, 'track')}>Отслеживать</button>
+                  <button className="btn primary xs" style={{ boxShadow: 'none' }} onClick={() => decide(a.id, 'track')}>Отслеживать</button>
                   <button className="btn ghost xs" onClick={() => decide(a.id, 'skip')}>Пропустить</button>
                 </span>
               )}

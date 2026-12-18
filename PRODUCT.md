@@ -31,7 +31,7 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 
 ## Capabilities and Constraints
 
-- Sections: Главная (last watched first, then poster rows), Каталог, Топ-100, Мои топы, Трекер, Календарь, Гайды, Отчёты, Статистика, профиль.
+- Sections: Главная (continue watching only), Каталог, Топ-100, Мои топы, Трекер, Календарь, Гайды, Отчёты, Статистика, профиль.
 - Lists (tops, catalog, tracker) switch between a poster grid and a compact list.
 - Tracker statuses: Смотрю / В планах / Просмотрено / Брошено / На паузе; own score; reason for dropping.
 - Guides are assembled automatically (order from relations, fillers from MyAnimeList flags, arcs by AI and marked as possibly inaccurate) with a spoiler-free mode.
@@ -42,10 +42,8 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 ## Brand Commitments
 
 - Name: Nya Anime.
-- The owner rejected three original concepts (neon, manga, soft lavender), then on 18 Dec 2026 rejected the AniLiberty/Yummy-style clone and its structure too.
-- Standing preference since 18 Dec 2026 (owner's words): Japanese Swiss style with soft gradients that carry a grain effect; light and dark themes with a switch.
-- Structure: four top sections (Смотрю, Найти, Неделя, Люди) with tabs inside each; the home page is shaped like most anime sites (rows of posters: new episodes, recommendations, Top-100, plans) but must always lead with the anime the person watched last.
-- No banners, news, social links, mascots or seasonal decorations.
+- The owner rejected three original concepts (neon, manga, soft lavender) and asked for the familiar shape of AniLiberty and Yummy Anime, with nothing that distracts. Standing preference: convention is the commitment; AniLiberty and Yummy Anime set the craft bar and structure (poster-first cards, plain top nav, day tabs in the schedule, title page with poster left and facts right). No banners, news, social links, mascots or seasonal decorations.
+- 2026-12-18: the owner rejected a visual restyle (Japanese Swiss, light theme) and asked to keep the existing look exactly (dark #17141f, coral #ff5a6e, pill buttons, Onest) and change only structure, following AniLiberty: a few big top sections (Главная, Каталог, Расписание, Мой список, Сообщество) with tabs under them; home = big slider led by the last watched title, then «Продолжить просмотр», «Расписание серий» with day tabs, plans, Топ-100, recommendations; every block head is a title with a chevron link and a muted subtitle; the schedule page is weekday tabs plus a 6-column poster grid. The only new visual element is a coarse film-grain gradient (yellow → coral → violet) behind hero areas, like the owner's reference reel.
 - Their logos, mascots and artwork are not reused.
 
 ## Evidence on Hand
@@ -63,4 +61,4 @@ Yummy Anime and AniLiberty are catalogs built around a player. Nya Anime has no 
 
 ## Accessibility & Inclusion
 
-Comfortable reading in a dark room (dark theme by default; a light theme is available): no glaring whites, text contrast at least 4.5:1, keyboard navigation (`/` focuses search).
+Comfortable reading in a dark room: no glaring whites, text contrast at least 4.5:1, keyboard navigation (`/` focuses search).

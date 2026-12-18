@@ -5,14 +5,14 @@ import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { I } from './ui';
 
-/** Четыре раздела; внутри каждого — свои вкладки. Адреса страниц прежние. */
+/** Крупные разделы, как у AniLiberty; внутри раздела — вкладки. Адреса страниц прежние. */
 type Tab = { to: string; label: string; priv?: boolean };
 type Section = { key: string; label: string; tabs: Tab[]; also?: string[] };
 export const SECTIONS: Section[] = [
-  { key: 'mine', label: 'Смотрю', tabs: [{ to: '/tracker', label: 'Трекер', priv: true }, { to: '/history', label: 'История', priv: true }, { to: '/collections', label: 'Коллекции', priv: true }, { to: '/wrapped', label: 'Итоги года', priv: true }], also: ['/import'] },
-  { key: 'find', label: 'Найти', tabs: [{ to: '/catalog', label: 'Каталог' }, { to: '/top100', label: 'Топ-100' }, { to: '/tops', label: 'Мои топы', priv: true }, { to: '/guides', label: 'Гайды' }] },
-  { key: 'week', label: 'Неделя', tabs: [{ to: '/calendar', label: 'Календарь' }, { to: '/reports', label: 'Отчёты', priv: true }] },
-  { key: 'people', label: 'Люди', tabs: [{ to: '/community', label: 'Сообщество' }], also: ['/u/'] },
+  { key: 'find', label: 'Каталог', tabs: [{ to: '/catalog', label: 'Каталог' }, { to: '/top100', label: 'Топ-100' }, { to: '/tops', label: 'Мои топы', priv: true }, { to: '/guides', label: 'Гайды' }] },
+  { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Отчёты', priv: true }] },
+  { key: 'mine', label: 'Мой список', tabs: [{ to: '/tracker', label: 'Трекер', priv: true }, { to: '/history', label: 'История', priv: true }, { to: '/collections', label: 'Коллекции', priv: true }, { to: '/wrapped', label: 'Итоги года', priv: true }], also: ['/import'] },
+  { key: 'people', label: 'Сообщество', tabs: [{ to: '/community', label: 'Сообщество' }], also: ['/u/'] },
 ];
 const inSection = (s: Section, path: string) =>
   s.tabs.some((t) => path === t.to || path.startsWith(t.to + '/')) || !!s.also?.some((p) => path.startsWith(p));
@@ -23,10 +23,10 @@ export function Header() {
   const sections = SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !t.priv || user) })).filter((s) => s.tabs.length);
   const current = sections.find((s) => inSection(s, pathname));
   return (
-    <div className="topbar">
+    <>
       <header className="wrap header">
         <Link to="/" className="logo" aria-label="Nya Anime, на главную">
-          <span className="logo-mark" aria-hidden="true" />Nya Anime
+          Nya<span>.</span>
         </Link>
         <nav className="nav" aria-label="Разделы">
           <NavLink to="/" end>Главная</NavLink>
@@ -37,40 +37,21 @@ export function Header() {
           ))}
         </nav>
         <Search />
-        <ThemeToggle />
         {user ? <UserMenu /> : (
           <div className="row" style={{ gap: 8 }}>
             <Link to="/login" className="btn ghost sm">Войти</Link>
-            <Link to="/register" className="btn primary sm">Регистрация</Link>
+            <Link to="/register" className="btn primary sm" style={{ boxShadow: 'none' }}>Регистрация</Link>
           </div>
         )}
       </header>
       {current && current.tabs.length > 1 ? (
-        <nav className="subnav" aria-label={current.label}>
-          <div className="wrap subnav-in">
-            {current.tabs.map((t) => (
-              <NavLink key={t.to} to={t.to}>{t.label}</NavLink>
-            ))}
-          </div>
+        <nav className="wrap subnav" aria-label={current.label}>
+          {current.tabs.map((t) => (
+            <NavLink key={t.to} to={t.to}>{t.label}</NavLink>
+          ))}
         </nav>
       ) : null}
-    </div>
-  );
-}
-
-/** Светлая и тёмная тема; выбор хранится в браузере. */
-function ThemeToggle() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
-  const flip = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('theme', next); } catch { /* приватный режим */ }
-    setTheme(next);
-  };
-  return (
-    <button className="icon-btn" onClick={flip} aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'} title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}>
-      {theme === 'dark' ? <I.sun size={17} /> : <I.moon size={17} />}
-    </button>
+    </>
   );
 }
 

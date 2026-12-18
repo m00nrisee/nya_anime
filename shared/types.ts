@@ -113,6 +113,11 @@ export interface Arc {
   note?: string;
 }
 
+export interface RecommendedWatchOrder {
+  // Каждая позиция соответствует существующему тайтлу франшизы.
+  items: { id: number; optional: boolean; note: string }[];
+}
+
 export interface Guide {
   animeId: number;
   title?: string;
@@ -122,6 +127,8 @@ export interface Guide {
   arcs: Arc[];
   fillers: { ep: number; kind: 'filler' | 'recap'; note?: string }[];
   order: { title: string; id?: number; url?: string; poster?: string | null; note?: string | null; current?: boolean }[];
+  recommendedOrder?: RecommendedWatchOrder;
+  orderAdvice?: string[]; // вручную составленная последовательность из архива
   notes: string[];
   source: string;          // archive | auto | ai
   arcsApprox: boolean;     // арки собраны автоматически и могут быть неточны

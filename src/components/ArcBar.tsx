@@ -1,27 +1,23 @@
 import type { Guide } from '../../shared/types';
+import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 
-/** Полоса арок: просмотренное красным, текущая арка полупрозрачной, жёлтые метки — филлеры. */
+/** Пропорциональные непрерывные диапазоны; отдельно цвет и прогресс просмотра. */
 export function ArcBar({ guide, episode, height = 10 }: { guide: Pick<Guide, 'arcs' | 'fillers' | 'total'>; episode: number; height?: number }) {
-  const total = guide.total || guide.arcs.at(-1)?.to || 0;
-  if (!total) return null;
-  const arcs = guide.arcs.length ? guide.arcs : [{ name: '', from: 1, to: total }];
+  const segments = guideTimeline(guide);
+  if (!segments.length) return null;
   return (
-    <div style={{ position: 'relative', flex: 1, display: 'flex', gap: 3, height }} aria-hidden="true">
-      {arcs.map((a, i) => {
-        const len = a.to - a.from + 1;
-        const done = Math.max(0, Math.min(len, episode - a.from + 1));
-        const cur = episode >= a.from - 1 && episode < a.to;
-        const r = height / 2;
-        const radius = `${i === 0 ? r : 0}px ${i === arcs.length - 1 ? r : 0}px ${i === arcs.length - 1 ? r : 0}px ${i === 0 ? r : 0}px`;
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', height, borderRadius: height / 2, overflow: 'hidden' }} aria-hidden="true">
+      {segments.map((s) => {
+        const len = s.to - s.from + 1;
+        const done = Math.max(0, Math.min(len, episode - s.from + 1));
+        const skip = s.kind === 'filler' || s.kind === 'recap';
         return (
-          <div key={i} title={a.name ? `${a.name}: ${a.from}–${a.to}` : undefined} style={{ flex: len, background: cur ? '#ff5a6e59' : '#ffffff38', borderRadius: radius, overflow: 'hidden', position: 'relative' }}>
-            <div style={{ position: 'absolute', inset: 0, width: `${(done / len) * 100}%`, background: 'var(--accent)' }} />
+          <div key={s.from} title={`${skip ? s.kind === 'recap' ? 'Пересказ' : 'Филлеры' : 'Серии'} · ${episodeRange(s.from, s.to)}`} style={{ flex: len, minWidth: 0, position: 'relative', background: skip ? '#e8b64a55' : '#ffffff25' }}>
+            <div style={{ position: 'absolute', inset: 0, width: `${done / len * 100}%`, background: skip ? 'var(--yellow)' : 'var(--accent)' }} />
+            <div style={{ position: 'absolute', inset: 0, boxShadow: 'inset -1px 0 #15121f65', pointerEvents: 'none' }} />
           </div>
         );
       })}
-      {guide.fillers.slice(0, 80).map((f) => (
-        <div key={f.ep} style={{ position: 'absolute', top: -3, left: `${((f.ep - 0.5) / total) * 100}%`, width: 3, height: height + 6, borderRadius: 2, background: 'var(--yellow)' }} />
-      ))}
     </div>
   );
 }

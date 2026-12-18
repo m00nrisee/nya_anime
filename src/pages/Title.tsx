@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fullPoster } from '../lib/entry';
 import { eps, plural } from '../lib/format';
+import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
 type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
@@ -147,24 +148,7 @@ export default function Title() {
           </div>
         </section>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 8fr) minmax(0, 4fr)', gap: 24, alignItems: 'start' }}>
-          <div className="col" style={{ gap: 24 }}>
-            {!single ? <GuideCard key={a.id} anime={a} episode={ep} /> : null}
-            {r.data.archive ? (
-              <section className="card pad col" style={{ gap: 10 }}>
-                <h2 className="h3">Почему в Топ-100</h2>
-                <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6 }}>{r.data.archive.why}</p>
-                <div className="muted" style={{ fontSize: 14 }}>Затягивает с первых серий: {r.data.archive.hooks.toLowerCase()}</div>
-              </section>
-            ) : null}
-            {single ? <About a={a} /> : null}
-          </div>
-          <aside className="col" style={{ gap: 24, minWidth: 0 }}>
-            {a.viewingOrder.length > 1 ? <Order a={a} /> : null}
-            {!single ? <About a={a} /> : null}
-            {a.otherTitles.length ? <div className="faint" style={{ fontSize: 14, padding: '0 8px' }}>Другие названия: {a.otherTitles.slice(0, 4).join(' · ')}</div> : null}
-          </aside>
-        </div>
+        <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} />
       </main>
       {scoreOpen ? <ScoreModal value={entry?.score ?? null} onClose={() => setScoreOpen(false)} onPick={(s) => { setScoreOpen(false); save({ score: s, ...(entry ? {} : { status: 'completed' as Status }) }, s ? `Оценка ${s} сохранена` : 'Оценка убрана'); }} /> : null}
       {dropOpen ? <DropModal value={entry?.dropReason ?? ''} onClose={() => setDropOpen(false)} onSave={(reason) => { setDropOpen(false); save({ status: 'dropped', dropReason: reason || null }, 'Отмечено как брошенное. Похожее будет реже в топах.'); }} /> : null}
@@ -226,13 +210,40 @@ function DropModal({ value, onClose, onSave }: { value: string; onClose: () => v
   );
 }
 
-function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
+type GuideLoad = ReturnType<typeof useLoad<{ guide: Guide } | null>>;
+
+function TitleDetails({ a, episode, single, archive }: { a: AnimeFull; episode: number; single: boolean; archive: Resp['archive'] }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [spoil, setSpoil] = useState(() => localStorage.getItem('guide.spoil') !== '0');
   const [n, setN] = useState(0);
-  // n > 0 — пересборка по кнопке админа (?rebuild=1 сервер выполняет только для админа, SYNC-005)
-  const g = useLoad(() => api.get<{ guide: Guide }>(`/api/anime/${anime.id}/guide${n ? '?rebuild=1' : ''}`), [anime.id, n]);
+  const enabled = !single || a.viewingOrder.length > 1;
+  const g: GuideLoad = useLoad(() => enabled ? api.get<{ guide: Guide }>(`/api/anime/${a.id}/guide${n ? '?rebuild=1' : ''}`) : Promise.resolve(null), [a.id, n, enabled]);
+  const rebuild = () => { if (g.loading) return; setN(x => x + 1); toast('Собираю гайд заново'); };
+  return (
+  <div className="title-details">
+    <div className="col" style={{ gap: 24 }}>
+      {!single ? <GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} /> : null}
+      {archive ? (
+        <section className="card pad col" style={{ gap: 10 }}>
+          <h2 className="h3">Почему в Топ-100</h2>
+          <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6 }}>{archive.why}</p>
+          <div className="muted" style={{ fontSize: 14 }}>Затягивает с первых серий: {archive.hooks.toLowerCase()}</div>
+        </section>
+      ) : null}
+      {single ? <About a={a} /> : null}
+    </div>
+    <aside className="col" style={{ gap: 24, minWidth: 0 }}>
+      {a.viewingOrder.length > 1 ? <Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /> : null}
+      {!single ? <About a={a} /> : null}
+      {a.otherTitles.length ? <div className="faint" style={{ fontSize: 14, padding: '0 8px' }}>Другие названия: {a.otherTitles.slice(0, 4).join(' · ')}</div> : null}
+    </aside>
+  </div>
+  );
+}
+
+function GuideCard({ anime, episode, g, rebuild }: { anime: AnimeFull; episode: number; g: GuideLoad; rebuild: () => void }) {
+  const { user } = useAuth();
+  const [spoil, setSpoil] = useState(() => localStorage.getItem('guide.spoil') !== '0');
   const guide = g.data?.guide;
   if (g.loading && !guide) return <Skeleton h={260} r={22} />;
   if (!guide) {
@@ -259,7 +270,9 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
     if (total < 24) return null;
   }
   const retry = state.kind === 'partial' ? retryText(state.retryAfter) : null;
-  const recap = guide.fillers.filter((f) => f.kind === 'recap').map((f) => f.ep);
+  const segments = guideTimeline({ ...guide, total });
+  const skipCount = segments.filter(s => s.kind === 'filler' || s.kind === 'recap').reduce((n, s) => n + s.to - s.from + 1, 0);
+  const hasSkip = skipCount > 0;
   const curIdx = guide.arcs.findIndex((x) => episode + 1 >= x.from && episode + 1 <= x.to);
   return (
     <section className="card col" style={{ padding: 28, gap: 20 }}>
@@ -271,27 +284,34 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
           </button>
         ) : null}
         {user?.role === 'admin' ? (
-          <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={g.loading} onClick={() => { if (g.loading) return; setN((x) => x + 1); toast('Собираю гайд заново'); }} style={{ marginLeft: hasArcs ? 0 : 'auto', opacity: g.loading ? 0.5 : undefined }}><I.refresh /></button>
+          <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={g.loading} onClick={rebuild} style={{ marginLeft: hasArcs ? 0 : 'auto', opacity: g.loading ? 0.5 : undefined }}><I.refresh /></button>
         ) : null}
       </div>
       <div className="row" style={{ gap: 16 }}>
         <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
         <ArcBar guide={{ ...guide, total }} episode={episode} height={12} />
       </div>
-      {hasArcs ? (
+      {hasSkip ? <div className="guide-legend">
+        <span><i style={{ background: 'var(--accent)' }} />Просмотрено</span>
+        <span><i style={{ background: '#ffffff25' }} />Осталось</span>
+        <span><i style={{ background: 'var(--yellow)' }} />Можно пропустить · {skipCount}</span>
+      </div> : null}
+      {(hasArcs || hasSkip) ? (
         <div className="col" style={{ gap: 6 }}>
-          {guide.arcs.map((x, i) => {
-            const done = episode >= x.to;
-            const now = i === curIdx;
-            const hidden = spoil && !done && !now && i > 0;
-            const len = x.to - x.from + 1;
-            const tag = done ? 'Просмотрено' : now ? `Сейчас · до конца ${x.to - episode} ${plural(x.to - episode, 'серия', 'серии', 'серий')}` : x.note || (len >= 40 ? 'Длинная, удобно по 10–15 серий' : '');
+          {segments.map((s) => {
+            const x = s.arcIndex === undefined ? undefined : guide.arcs[s.arcIndex];
+            const skip = s.kind === 'filler' || s.kind === 'recap';
+            const done = episode >= s.to;
+            const now = episode + 1 >= s.from && episode + 1 <= s.to;
+            const hidden = spoil && x && episode < x.from - 1 && s.arcIndex !== curIdx && s.arcIndex !== 0;
+            const len = s.to - s.from + 1;
+            const tag = skip ? done ? 'Просмотрено · можно пропустить' : 'Можно пропустить' : done ? 'Просмотрено' : now ? `Сейчас · осталось ${s.to - episode} ${plural(s.to - episode, 'серия', 'серии', 'серий')}` : (x && s.to === x.to ? x.note : '') || (len >= 40 ? 'Длинная, удобно по 10–15 серий' : '');
+            const label = skip ? s.kind === 'recap' ? 'Пересказ' : len === 1 ? 'Филлер' : 'Филлеры' : x ? hidden ? `Арка ${s.arcIndex! + 1}` : x.name : 'Серии вне размеченных арок';
             return (
-              <div key={i} className="row" style={{ gap: 14, padding: '12px 14px', borderRadius: 14, background: now ? 'var(--accent-bg)' : undefined }}>
-                <span style={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, background: done ? 'var(--accent)' : now ? '#fff' : '#ffffff40' }} />
-                <span className="grow" style={{ fontWeight: 600, color: hidden ? 'var(--faint)' : undefined }}>{hidden ? `Арка ${i + 1}` : x.name}</span>
-                <span style={{ color: 'var(--muted)', fontSize: 15, whiteSpace: 'nowrap' }}>серии {x.from}–{x.to}</span>
-                <span style={{ width: 260, flexShrink: 0, textAlign: 'right', fontSize: 14, lineHeight: 1.3, fontWeight: 600, color: done ? 'var(--green)' : now ? '#fff' : 'var(--faint)' }}>{tag}</span>
+              <div key={s.from} className={`guide-row${skip ? ' guide-row-skip' : ''}${now ? ' guide-row-current' : ''}`}>
+                <span className="guide-row-name"><i style={{ background: skip ? 'var(--yellow)' : done ? 'var(--accent)' : now ? '#fff' : '#ffffff40' }} /><span>{label}</span></span>
+                <span className="guide-row-range">{episodeRange(s.from, s.to)}</span>
+                <span className="guide-row-status" style={{ color: skip ? 'var(--yellow)' : done ? 'var(--green)' : now ? '#fff' : 'var(--faint)' }}>{tag}</span>
               </div>
             );
           })}
@@ -310,10 +330,9 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
           <button className="btn ghost sm" disabled={g.loading} onClick={g.reload} style={{ flexShrink: 0 }}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
         </div>
       ) : g.error ? <div className={isBusy(g.status) ? 'muted' : 'err'} style={{ fontSize: 14 }}>{isBusy(g.status) ? 'Гайд сейчас собирается, показана прежняя версия.' : 'Не удалось обновить гайд: ' + g.error}</div> : null}
-      {(guide.notes.length || recap.length || guide.arcsApprox) ? (
+      {(guide.notes.length || guide.arcsApprox) ? (
         <div className="col" style={{ gap: 8, fontSize: 14, color: 'var(--muted)' }}>
-          {guide.fillers.length ? <span className="row" style={{ gap: 8 }}><span style={{ width: 3, height: 14, borderRadius: 2, background: 'var(--yellow)' }} />Жёлтые метки — филлеры и пересказы, их можно пропустить</span> : null}
-          {guide.notes.map((x, i) => <span key={i}>{x}</span>)}
+          {guide.notes.filter(x => !hasSkip || !/^(Филлеры, можно пропустить:|Пересказы, можно пропустить:)/.test(x)).map((x, i) => <span key={i}>{x}</span>)}
           {guide.arcsApprox ? <span>Арки собраны автоматически и могут быть неточны</span> : null}
         </div>
       ) : null}
@@ -321,21 +340,46 @@ function GuideCard({ anime, episode }: { anime: AnimeFull; episode: number }) {
   );
 }
 
-function Order({ a }: { a: AnimeFull }) {
+function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; loading: boolean; rebuild?: () => void }) {
+  const [mode, setMode] = useState<'recommended' | 'release'>('recommended');
+  const byId = new Map(a.viewingOrder.map(o => [o.id, o]));
+  const recommended = guide?.recommendedOrder?.items;
+  const advice = guide?.orderAdvice;
+  const releases = [...byId.values()].sort((x, y) => (x.year ?? Infinity) - (y.year ?? Infinity));
+  const rows = mode === 'recommended' && recommended ? recommended.flatMap(step => {
+    const item = byId.get(step.id);
+    return item ? [{ item, optional: step.optional, note: step.note }] : [];
+  }) : releases.map(item => ({ item, optional: false, note: item.note }));
+  const showRows = mode === 'release' || !!recommended || !advice?.length;
   return (
     <section className="card col" style={{ padding: 24, gap: 14 }}>
-      <h2 className="h3" style={{ fontSize: 22 }}>Порядок просмотра</h2>
-      <div className="col" style={{ gap: 4, maxHeight: 520, overflow: 'auto', margin: '0 -6px', padding: '0 6px' }}>
-        {a.viewingOrder.map((o, i) => (
-          <Link key={o.id + ':' + i} to={'/anime/' + o.url} className="lift row" style={{ gap: 14, padding: 8, borderRadius: 14, background: o.current ? 'var(--accent-bg)' : undefined }} aria-current={o.current ? 'page' : undefined}>
+      <div className="row" style={{ gap: 8 }}>
+        <h2 className="h3 grow" style={{ fontSize: 22 }}>Порядок просмотра</h2>
+        {rebuild ? <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={loading} onClick={rebuild}><I.refresh /></button> : null}
+      </div>
+      <div className="seg guide-order-tabs" role="group" aria-label="Вариант порядка просмотра">
+        <button aria-pressed={mode === 'recommended'} className={mode === 'recommended' ? 'guide-tab-active' : ''} onClick={() => setMode('recommended')}>Рекомендуемый</button>
+        <button aria-pressed={mode === 'release'} className={mode === 'release' ? 'guide-tab-active' : ''} onClick={() => setMode('release')}>По году</button>
+      </div>
+      {mode === 'recommended' ? <>
+        {advice?.length ? <><span className="muted" style={{ fontSize: 13 }}>Порядок из архива гайдов</span><ol className="guide-order-advice">{advice.map((step, i) => <li key={i}>{step}</li>)}</ol></> : null}
+        {recommended ? <span className="muted" style={{ fontSize: 13 }}>Порядок предложен ИИ и может быть неточным. Дополнения отмечены отдельно.</span> : !advice?.length ? <span className="muted" style={{ fontSize: 14 }}>{loading ? 'Загружаю порядок просмотра…' : 'Рекомендуемый порядок ещё не составлен. Ниже — список по году выхода.'}</span> : null}
+        {!recommended && !loading ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('release')}>Открыть список тайтлов</button> : null}
+      </> : null}
+      {showRows ? <div className="col" style={{ gap: 4, maxHeight: 520, overflow: 'auto', margin: '0 -6px', padding: '0 6px' }}>
+        {rows.map(({item: o, optional, note}, i) => (
+          <Link key={o.id} to={'/anime/' + o.url} className="lift row" style={{ gap: 10, padding: 8, borderRadius: 14, background: o.current ? 'var(--accent-bg)' : undefined }} aria-current={o.current ? 'page' : undefined}>
+            {mode === 'recommended' && recommended ? <span className="guide-order-number">{i + 1}</span> : null}
             <Poster src={o.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
-            <span className="col grow" style={{ gap: 2 }}>
+            <span className="col grow" style={{ gap: 3 }}>
               <span style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.25 }} className="clamp2">{o.title}</span>
-              <span style={{ fontSize: 14, color: 'var(--muted)' }}>{[o.kind, o.year, o.current ? 'эта страница' : o.note].filter(Boolean).join(' · ')}</span>
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>{[o.kind, o.year, o.current ? 'эта страница' : null].filter(Boolean).join(' · ')}</span>
+              {optional ? <span style={{ fontSize: 12, color: 'var(--yellow)' }}>Необязательно</span> : null}
+              {note ? <span style={{ fontSize: 13, color: 'var(--muted)' }}>{note}</span> : null}
             </span>
           </Link>
         ))}
-      </div>
+      </div> : null}
     </section>
   );
 }

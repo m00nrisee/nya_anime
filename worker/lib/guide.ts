@@ -7,6 +7,8 @@ import { now, HttpError } from './http';
 import { randomToken } from './auth';
 import { askAI } from './ai';
 import { fallbackFillers, FILLER_CREDIT } from './fillerlists';
+import { suggestWatchOrder } from './watchOrder';
+import { validateWatchOrder } from './watchOrderValidation';
 import archive from '../data/guides.json';
 
 interface JikanEp {
@@ -92,7 +94,8 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
       const stale = (g.incomplete && now() - g.updatedAt > STALE) || (g.aiPending && opts.useAi);
       if (!opts.rebuild && !stale) {
         // Порядок просмотра и число серий берём свежими: выходят новые сезоны
-        g.order = orderFrom(a, g.order);
+        refreshWatchOrder(a, g);
+        await hydrateRecommendedOrder(env, a, g);
         g.total = a.episodes?.count || g.total;
         Object.assign(g, { animeId: a.id, title: a.title, url: a.url, poster: a.poster });
         return g;
@@ -106,7 +109,7 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
     'ON CONFLICT(anime_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at WHERE expires_at <= ?'
   ).bind(a.id, token, t + 300, t).run();
   if (!lease.meta.changes) {
-    if (previous) return previous;
+    if (previous) { refreshWatchOrder(a, previous); await hydrateRecommendedOrder(env, a, previous); return previous; }
     throw new HttpError(409, 'Гайд уже собирается. Попробуй немного позже.');
   }
   try {
@@ -115,7 +118,8 @@ export async function getGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean
     if (latest) {
       const fresh = JSON.parse(latest.data) as Guide;
       if (!opts.rebuild && (!fresh.incomplete || now() - fresh.updatedAt <= STALE) && !(fresh.aiPending && opts.useAi)) {
-        fresh.order = orderFrom(a, fresh.order);
+        refreshWatchOrder(a, fresh);
+        await hydrateRecommendedOrder(env, a, fresh);
         return fresh;
       }
       previous = fresh;
@@ -143,6 +147,9 @@ async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; 
     updatedAt: now(),
   };
   if (arch?.order?.length && g.order.length <= 1) g.order = arch.order.map((t: string) => ({ title: t }));
+  g.recommendedOrder = previous?.recommendedOrder;
+  refreshWatchOrder(a, g);
+  await hydrateRecommendedOrder(env, a, g);
 
   const n = g.total || 0;
   const series = a.kindAlias !== 'movie' && n > 1;
@@ -210,6 +217,13 @@ async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; 
       }
     }
   }
+  // При первой сборке или явной админской пересборке; обычные чтения
+  // не расходуют квоту. Сохраняем прежний валидный результат при сбое.
+  if ((opts.rebuild || (!previous && !g.recommendedOrder)) && opts.useAi && a.viewingOrder.length > 1 && a.viewingOrder.length <= 60 &&
+      (!opts.reserveAi || await opts.reserveAi())) {
+    const recommended = await suggestWatchOrder(env, a);
+    if (recommended) g.recommendedOrder = recommended;
+  }
   if (missing.length) {
     g.missing = missing;
     g.incomplete = true;
@@ -226,6 +240,32 @@ async function generateGuide(env: Env, a: AnimeFull, opts: { rebuild?: boolean; 
     .run();
   if (!saved.meta.changes) throw new HttpError(409, 'Время сборки гайда истекло. Попробуй ещё раз.');
   return g;
+}
+
+function refreshWatchOrder(a: AnimeFull, g: Guide) {
+  g.order = orderFrom(a, g.order);
+  g.recommendedOrder = validateWatchOrder(g.recommendedOrder, a.viewingOrder);
+  // Архивные инструкции применимы и на других страницах той же франшизы.
+  const ids = [a.id, ...a.viewingOrder.map(v => v.id)];
+  const records = archive as Record<string, { order?: string[] }>;
+  g.orderAdvice = ids.map(id => records[String(id)]?.order).find(order => order?.length);
+}
+
+/** Повторно используем порядок на других страницах той же франшизы.
+ * Список ID обязан в точности совпадать; при обновлении франшизы результат не показываем.
+ */
+async function hydrateRecommendedOrder(env: Env, a: AnimeFull, g: Guide) {
+  const ids = [...new Set(a.viewingOrder.map(v => v.id))].filter(id => id !== a.id);
+  if (g.recommendedOrder || !ids.length || ids.length > 60) return;
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT data FROM guides WHERE anime_id IN (${ids.map(() => '?').join(',')}) AND json_type(data, '$.recommendedOrder') = 'object' ORDER BY updated_at DESC LIMIT 10`
+    ).bind(...ids).all<{ data: string }>();
+    for (const row of rows.results) {
+      const order = validateWatchOrder(JSON.parse(row.data).recommendedOrder, a.viewingOrder);
+      if (order) { g.recommendedOrder = order; return; }
+    }
+  } catch { /* Рекомендация не должна блокировать основной гайд. */ }
 }
 
 function orderFrom(a: AnimeFull, fallback: Guide['order']): Guide['order'] {

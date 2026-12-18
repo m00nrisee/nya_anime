@@ -499,3 +499,6 @@
 
 ### 2026-12-18 — ChatGPT — CI-001 (PASS)
 - GitHub Actions run #3 https://github.com/mmuhammadovv/nya_anime/actions/runs/50229068206 для head a1f4538e589425fb531bc6b1f654dcdab8f7d3ca завершился success. По логам: 19 test files, 152/152 Vitest tests, npm ci, TypeScript, production build, release guard (local-only playback preview excluded, 12 JS files) — PASS. Больше не требовать тех же проверок на Mac владельца. Browser/media playback и live AniSkip ещё не проверены. PR остаётся draft, не deploy/merge; официальный ответ поставщика отсутствует. Для будущих консолидированных проверок draft: снять/поставить метку verify-now, не запускать после каждого промежуточного коммита.
+
+### 2026-12-18 — ChatGPT — PLATFORM-001 / PLAYER-008 (IN_PROGRESS)
+- Владелец одобрил развитие платформы: рекомендации, главная, Nya Wrapped, энциклопедия, импорт/PWA, ИИ, социальные функции; поэтапно. ОП/ЭД и явно пропущенные филлеры засчитывать в итоговые серии/время; отдельно хранить факт пропуска, не суммировать дважды, неизвестные метки не засчитывать. Исторические оценки длительности маркировать. Рабочая ветка feat/personal-platform от production SHA 45894f5, резерв backup/pre-platform-features-2026-12-18; независима от draft PR #5. PLAYER-008 на ветке плеера. Claude: не дублировать эти задачи, соблюдать независимость релизов, не менять production без общей проверки.

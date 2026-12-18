@@ -4,32 +4,60 @@ import type { PlaybackCatalog } from '../../shared/playback';
 import { normalizeKodikCatalog, type CatalogContext } from './kodikCatalog';
 const ENDPOINT='https://v1.kod-api.com/search';
 const MAX_BYTES=4*1024*1024;
-const unavailable=():PlaybackCatalog=>({state:'unavailable',reason:'provider_unavailable'});
-async function boundedJson(response:Response):Promise<unknown>{
- if(!response.body||Number(response.headers.get('content-length'))>MAX_BYTES)throw new Error('response size');
- const reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});
- let bytes=0,text='';
- try{
-  for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>MAX_BYTES)throw new Error('response size');text+=decoder.decode(value,{stream:true});}
-  return JSON.parse(text+decoder.decode());
- }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+type Diagnostic='invalid_token_configuration'|'invalid_title_id'|'invalid_country'|'request_timeout'|'request_failed'|'upstream_http_error'|'body_missing'|'body_too_large'|'body_read_failed'|'body_decode_failed'|'invalid_json'|'catalog_rejected';
+interface Failure {diagnostic:Diagnostic;httpStatus?:number}
+type RawResult={ok:true;data:unknown}|({ok:false}&Failure);
+const fail=(diagnostic:Diagnostic,httpStatus?:number):RawResult=>({ok:false,diagnostic,...(httpStatus===undefined?{}:{httpStatus})});
+function unavailable(f:Failure){
+ return {state:'unavailable' as const,reason:'provider_unavailable' as const,diagnostic:f.diagnostic,...(f.httpStatus===undefined?{}:{httpStatus:f.httpStatus})};
 }
-/** Explicit metadata lookup only. Credential goes in POST body to the fixed HTTPS host, never query/log/response.
- * No raw provider URL is returned; no retry or redirected request. Only local admin preview calls this function.
- */
-async function lookupRaw(ctx:CatalogContext,token:string,fetcher:typeof fetch):Promise<unknown|null>{
- if(!token||token.length>256||/[\s\x00-\x1f]/.test(token)||!Number.isSafeInteger(ctx.shikimoriId)||ctx.shikimoriId<1||ctx.shikimoriId>1e9||! /^[A-Z]{2}$/.test(ctx.country)||['XX','ZZ'].includes(ctx.country))return null;
- const form=new URLSearchParams({token,shikimori_id:String(ctx.shikimoriId),types:ctx.kind==='movie'?'anime':'anime-serial',limit:'100',camrip:'false',not_blocked_in:ctx.country,...(ctx.kind==='serial'?{with_episodes:'true'}:{})});
+const nativeFetch:typeof fetch=(input,init)=>globalThis.fetch(input,init);
+async function boundedJson(response:Response):Promise<RawResult>{
+ if(!response.body)return fail('body_missing');
+ if(Number(response.headers.get('content-length'))>MAX_BYTES)return fail('body_too_large');
+ // Buffer at most MAX_BYTES; decode once to avoid differences in streaming
+ // TextDecoder support between Node and workerd.
+ const buf=new Uint8Array(MAX_BYTES);let bytes=0;
+ const reader=response.body.getReader();
  try{
-  const response=await fetcher(ENDPOINT,{method:'POST',body:form,headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!response.ok)return null;
-  return await boundedJson(response);
- }catch{return null;}
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   if(bytes+value.byteLength>MAX_BYTES)return fail('body_too_large');
+   buf.set(value,bytes);bytes+=value.byteLength;
+  }
+ }catch{return fail('body_read_failed');}
+ finally{
+  try{await reader.cancel();}catch{/* already closed */}
+  try{reader.releaseLock();}catch{/* already released */}
+ }
+ let text:string;
+ try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(buf.subarray(0,bytes));}
+ catch{return fail('body_decode_failed');}
+ try{return {ok:true,data:JSON.parse(text)};}catch{return fail('invalid_json');}
+}
+/** Explicit local-only preview; credential is POST body to the fixed HTTPS host.
+ * No redirects, no raw provider response or exception messages in diagnostics. */
+async function lookupRaw(ctx:CatalogContext,token:string,fetcher:typeof fetch):Promise<RawResult>{
+ if(!token||token.length>256||/[\s\x00-\x1f]/.test(token))return fail('invalid_token_configuration');
+ if(!Number.isSafeInteger(ctx.shikimoriId)||ctx.shikimoriId<1||ctx.shikimoriId>1e9)return fail('invalid_title_id');
+ if(!/^[A-Z]{2}$/.test(ctx.country)||['XX','ZZ'].includes(ctx.country))return fail('invalid_country');
+ const form=new URLSearchParams({token,shikimori_id:String(ctx.shikimoriId),types:ctx.kind==='movie'?'anime':'anime-serial',limit:'100',camrip:'false',not_blocked_in:ctx.country,...(ctx.kind==='serial'?{with_episodes:'true'}:{})});
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const response=await fetcher(ENDPOINT,{method:'POST',body:form.toString(),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},redirect:'error',signal:controller.signal});
+  if(!response.ok)return fail('upstream_http_error',response.status);
+  const parsed=await boundedJson(response);
+  return controller.signal.aborted?fail('request_timeout'):parsed;
+ }catch{return fail(controller.signal.aborted?'request_timeout':'request_failed');}
+ finally{clearTimeout(timer);}
 }
 
-export async function lookupKodikCatalog(ctx:CatalogContext,token:string,fetcher:typeof fetch=fetch):Promise<PlaybackCatalog>{
- const raw=await lookupRaw(ctx,token,fetcher);return raw===null?unavailable():normalizeKodikCatalog(raw,ctx);
+export async function lookupKodikCatalog(ctx:CatalogContext,token:string,fetcher:typeof fetch=nativeFetch):Promise<PlaybackCatalog&Partial<Failure>>{
+ const raw=await lookupRaw(ctx,token,fetcher);if(!raw.ok)return unavailable(raw);
+ const result=normalizeKodikCatalog(raw.data,ctx);
+ return result.state==='unavailable'&&result.reason==='provider_unavailable'?{...result,diagnostic:'catalog_rejected'}:result;
 }
-export async function lookupKodikSource(ctx:CatalogContext,token:string,episode:number,trackId:string,origins:readonly string[],fetcher:typeof fetch=fetch):Promise<PlaybackSource>{
- const raw=await lookupRaw(ctx,token,fetcher);return raw===null?{state:'unavailable',reason:'provider_unavailable'}:selectKodikSource(raw,ctx,episode,trackId,origins);
+export async function lookupKodikSource(ctx:CatalogContext,token:string,episode:number,trackId:string,origins:readonly string[],fetcher:typeof fetch=nativeFetch):Promise<PlaybackSource&Partial<Failure>>{
+ const raw=await lookupRaw(ctx,token,fetcher);return raw.ok?selectKodikSource(raw.data,ctx,episode,trackId,origins):unavailable(raw);
 }

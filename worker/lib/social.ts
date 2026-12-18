@@ -32,6 +32,10 @@ export function publicTopItems(raw:unknown):PublicTopItem[]{
  }
  return out;
 }
+export const DISCOVER_PAGE=24;
+/** Строка поиска профиля: регистр снимается в JS, т. к. SQLite lower() понимает только ASCII. */
+export const searchName=(handle:string,displayName:string)=>(handle+'\n'+displayName).toLowerCase();
+export const normalizeQuery=(q:unknown)=>typeof q==='string'?q.trim().toLowerCase().replace(/\s+/g,' ').slice(0,40):'';
 export function safeJsonArray(v:unknown):unknown[]{
  try{const x=typeof v==='string'?JSON.parse(v):v;return Array.isArray(x)?x:[];}catch{return [];}
 }

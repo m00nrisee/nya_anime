@@ -31,6 +31,9 @@ export const router = new Router<Ctx>();
 registerSocialRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
+const BACKUP_LIMIT = 10 * 1024 * 1024;
+const posInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+const validScore = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10 ? v : null);
 const isAdmin = (u: UserRow) => u.role === 'admin';
 
 /** Лимит ИИ исчерпан — собираем топ без ИИ, а не отказываем. */
@@ -154,28 +157,34 @@ router.get('/api/me/export', async (req, { env }) => {
 
 router.post('/api/me/import', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const d = await body<any>(req);
+  const d = await body<any>(req, BACKUP_LIMIT);
   if (d?.format !== 'nya-anime-export') throw bad('Это не файл экспорта Nya Anime');
   const history = validateBackupHistory(d.watchLog,now());
   if(history===null)throw bad('Некорректная история просмотра в резервной копии');
   for(const key of ['entries','tops','dismissed','decisions'])if(d[key]!==undefined&&!Array.isArray(d[key]))throw bad('Некорректный формат резервной копии');
   const st: D1PreparedStatement[] = [];
   for (const e of (d.entries || []).slice(0, 5000)) {
-    if (!STATUSES.has(e.status) || !e.anime_id || !e.title || !e.url) continue;
+    if (!e || !STATUSES.has(e.status) || !posInt(e.anime_id) || typeof e.title !== 'string' || !e.title || typeof e.url !== 'string' || !e.url) continue;
     st.push(
       env.DB.prepare(
         `INSERT OR REPLACE INTO entries (user_id, anime_id, status, episode, score, drop_reason, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, started_at, completed_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(u.id, e.anime_id, e.status, e.episode | 0, e.score ?? null, e.drop_reason ?? null, e.notify ?? 1, e.title, e.url, e.poster ?? null, e.episodes_total ?? null, e.episodes_aired ?? null, e.duration_min ?? null, e.genres ?? '[]', e.kind ?? null, e.year ?? null, e.started_at ?? null, e.completed_at ?? null, e.updated_at ?? now()),
+      ).bind(u.id, e.anime_id, e.status, Math.max(0, e.episode | 0), validScore(e.score), e.drop_reason ?? null, e.notify ?? 1, e.title, e.url, e.poster ?? null, e.episodes_total ?? null, e.episodes_aired ?? null, e.duration_min ?? null, e.genres ?? '[]', e.kind ?? null, e.year ?? null, e.started_at ?? null, e.completed_at ?? null, e.updated_at ?? now()),
     );
   }
+  // Повторный импорт той же копии не должен размножать топы: топ с тем же названием и датой создания пропускаем.
   for (const t of (d.tops || []).slice(0, 200)) {
-    st.push(env.DB.prepare('INSERT INTO tops (user_id, name, prompt, rules, items, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(u.id, String(t.name).slice(0, 80), t.prompt ?? '', t.rules ?? '[]', t.items ?? '[]', t.source ?? 'manual', t.created_at ?? now(), t.updated_at ?? now()));
+    if (!t || typeof t !== 'object') continue;
+    const created = posInt(t.created_at) ? t.created_at : now();
+    st.push(env.DB.prepare('INSERT INTO tops (user_id, name, prompt, rules, items, source, created_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE NOT EXISTS (SELECT 1 FROM tops WHERE user_id = ?1 AND name = ?2 AND created_at = ?7)')
+      .bind(u.id, String(t.name ?? 'Топ').slice(0, 80), String(t.prompt ?? '').slice(0, 1000), typeof t.rules === 'string' ? t.rules : '[]', typeof t.items === 'string' ? t.items : '[]', ['ai', 'archive', 'manual'].includes(t.source) ? t.source : 'manual', created, posInt(t.updated_at) ? t.updated_at : created));
   }
   for (const x of (d.dismissed || []).slice(0, 5000)) {
+    if (!x || !posInt(x.anime_id) || !['calendar', 'top', 'report'].includes(x.kind)) continue;
     st.push(env.DB.prepare('INSERT OR IGNORE INTO dismissed (user_id, anime_id, kind, title, poster, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(u.id, x.anime_id, x.kind, x.title ?? null, x.poster ?? null, x.created_at ?? now()));
   }
   for (const x of (d.decisions || []).slice(0, 5000)) {
+    if (!x || !posInt(x.anime_id) || !['track', 'skip'].includes(x.decision)) continue;
     st.push(env.DB.prepare('INSERT OR REPLACE INTO decisions (user_id, anime_id, decision, created_at) VALUES (?, ?, ?, ?)').bind(u.id, x.anime_id, x.decision, x.created_at ?? now()));
   }
   for (const h of history) st.push(env.DB.prepare(

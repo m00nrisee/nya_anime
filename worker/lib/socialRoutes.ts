@@ -2,13 +2,15 @@ import type { Env } from '../env';
 import type { Ctx } from '../routes';
 import type { PublicProfile,SocialSettings,SocialMe,SocialReport } from '../../shared/social';
 import { currentUser,requireUser } from './auth';
+import { limitAction } from './auth-limit';
 import { body,bad,notFound,HttpError,json,now,type Router } from './http';
-import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste } from './social';
+import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste,searchName,normalizeQuery,DISCOVER_PAGE } from './social';
 
 interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number}
 const identity=(r:Pick<Row,'handle'|'display_name'>)=>({handle:r.handle,displayName:r.display_name});
 const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated});
 const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated';
+const COMPARE_PER_PAIR_DAY=3,COMPARE_PER_USER_DAY=30;
 const validId=(v:string)=>/^\d{1,12}$/.test(v)&&Number(v)>0?Number(v):null;
 async function own(env:Env,id:number){return env.DB.prepare('SELECT '+cols+' FROM social_profiles WHERE user_id=?').bind(id).first<Row>();}
 async function visible(env:Env,handle:string){const h=publicHandle(handle);if(!h)throw notFound('Профиль не найден');const r=await env.DB.prepare('SELECT '+cols+' FROM social_profiles WHERE handle=? AND enabled=1 AND moderated=0').bind(h).first<Row>();if(!r)throw notFound('Профиль не найден');return r;}
@@ -35,16 +37,19 @@ export function registerSocialRoutes(router:Router<Ctx>){
   if(old?.moderated)throw new HttpError(403,'Профиль скрыт модератором');
   const conflict=await env.DB.prepare('SELECT 1 FROM social_profiles WHERE handle=? AND user_id<>?').bind(p.handle,u.id).first();
   if(conflict)throw new HttpError(409,'Этот псевдоним уже занят');
-  const stmt=env.DB.prepare('INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at WHERE social_profiles.moderated=0').bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now());
+  const stmt=env.DB.prepare('INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at,search_name) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at,search_name=excluded.search_name WHERE social_profiles.moderated=0').bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now(),searchName(p.handle,p.displayName));
   try{const result=await env.DB.batch(p.enabled?[stmt]:[stmt,env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(u.id)]);if(!result[0].meta.changes)throw new HttpError(403,'Профиль скрыт модератором');}
   catch(e){if(String(e).includes('UNIQUE'))throw new HttpError(409,'Этот псевдоним уже занят');throw e;}
   return json(await me(env,u.id));
  });
  router.get('/api/social/discover',async(_req,{env,url})=>{
-  const q=(url.searchParams.get('q')??'').trim().toLowerCase().slice(0,40);
-  if(q.length===1)return json({items:[]});
-  const r=await env.DB.prepare('SELECT handle,display_name FROM social_profiles WHERE enabled=1 AND moderated=0 AND (?1=\'\' OR instr(lower(handle),?1)>0 OR instr(lower(display_name),?1)>0) ORDER BY handle LIMIT 24').bind(q).all<Row>();
-  return json({items:r.results.map(identity)});
+  const q=normalizeQuery(url.searchParams.get('q'));
+  if(q.length===1)return json({items:[],nextCursor:null});
+  // Курсор — псевдоним последнего профиля предыдущей страницы (сортировка по псевдониму)
+  const after=publicHandle(url.searchParams.get('after')??'')??'';
+  const r=await env.DB.prepare('SELECT handle,display_name FROM social_profiles WHERE enabled=1 AND moderated=0 AND handle>?2 AND (?1=\'\' OR instr(COALESCE(search_name,lower(handle)),?1)>0) ORDER BY handle LIMIT ?3').bind(q,after,DISCOVER_PAGE+1).all<Row>();
+  const page=r.results.slice(0,DISCOVER_PAGE);
+  return json({items:page.map(identity),nextCursor:r.results.length>DISCOVER_PAGE?page[page.length-1].handle:null});
  });
  router.get('/api/social/profiles/:handle',async(req,{env},{handle})=>{
   const p=await visible(env,handle),u=await currentUser(req,env);
@@ -93,6 +98,9 @@ export function registerSocialRoutes(router:Router<Ctx>){
  router.get('/api/social/profiles/:handle/compare',async(req,{env},{handle})=>{
   const u=await requireUser(req,env),p=await visible(env,handle),self=await own(env,u.id);
   if(u.id===p.user_id||!self?.enabled||self.moderated||!self.compare_taste||!p.compare_taste||(await interactions(env,u.id,p.user_id)).blocked)throw new HttpError(403,'Сравнение вкусов недоступно');
+  // Частые повторные сравнения с подстройкой своих оценок позволили бы угадывать чужие оценки — ограничиваем.
+  await limitAction(env,'compare:pair:'+u.id+':'+p.user_id,COMPARE_PER_PAIR_DAY,86400,'Сравнение с этим профилем можно обновлять не чаще нескольких раз в день');
+  await limitAction(env,'compare:user:'+u.id,COMPARE_PER_USER_DAY,86400,'Достигнут дневной лимит сравнений');
   const rows=await env.DB.prepare('SELECT a.score AS mine,b.score AS theirs FROM entries a JOIN entries b ON b.anime_id=a.anime_id WHERE a.user_id=? AND b.user_id=? AND a.score BETWEEN 1 AND 10 AND b.score BETWEEN 1 AND 10 LIMIT 10000').bind(u.id,p.user_id).all<{mine:number;theirs:number}>();
   return json(compareTaste(rows.results));
  });

@@ -13,14 +13,27 @@ export const json = (data: unknown, init: ResponseInit = {}) =>
 export const bad = (msg: string) => new HttpError(400, msg);
 export const notFound = (msg = 'Не найдено') => new HttpError(404, msg);
 
-export async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
+/** Обычные запросы — до 64 КБ; импорт резервной копии передаёт свой предел. */
+export const BODY_LIMIT = 64 * 1024;
+
+export async function body<T = Record<string, unknown>>(req: Request, maxBytes = BODY_LIMIT): Promise<T> {
+  const declared = Number(req.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new HttpError(413, 'Слишком большой запрос');
+  let text: string;
   try {
-    const value: unknown = await req.json();
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad('Ожидался JSON-объект');
-    return value as T;
+    text = await req.text();
   } catch {
     throw bad('Ожидался JSON');
   }
+  if (new TextEncoder().encode(text).length > maxBytes) throw new HttpError(413, 'Слишком большой запрос');
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw bad('Ожидался JSON');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad('Ожидался JSON-объект');
+  return value as T;
 }
 
 export type Handler<C> = (req: Request, ctx: C, params: Record<string, string>) => Promise<Response> | Response;

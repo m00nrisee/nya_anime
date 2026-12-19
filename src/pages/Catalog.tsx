@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AnimeCard } from '../../shared/types';
 import StorySearch from '../components/StorySearch';
@@ -9,6 +9,7 @@ import { PageHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { FilterPop, Select } from '../components/ds';
+import { RailPortal, useRailSlot } from '../components/SectionRail';
 
 type Item = AnimeCard & { hooks: string | null; mine: Mine };
 const PAGE = 36;
@@ -166,6 +167,46 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, genres]);
 
+  const slot = useRailSlot();
+  const resetAll = () => setSp(new URLSearchParams(f.sort !== 'popular' ? { sort: f.sort } : {}), { replace: true });
+  const typeList = (
+    <div className="optlist">
+      {TYPES.map(([v, l]) => <button key={v} aria-pressed={f.types.includes(v)} onClick={() => toggle('types', v)}><span className="tick">{f.types.includes(v) ? <I.check size={12} /> : null}</span>{l}</button>)}
+    </div>
+  );
+  const statusList = (
+    <div className="optlist">
+      {STATUS.map(([v, l]) => <button key={v} aria-pressed={f.status.includes(v)} onClick={() => toggle('status', v)}><span className="tick">{f.status.includes(v) ? <I.check size={12} /> : null}</span>{l}</button>)}
+    </div>
+  );
+  const lenList = (
+    <div className="optlist" role="radiogroup" aria-label="Длина">
+      {LENS.map(([v, l]) => <button key={v} role="radio" aria-checked={f.len === v} onClick={() => set('len', v)}><span className="tick">{f.len === v ? <I.check size={12} /> : null}</span>{v ? l + ' серий' : l}</button>)}
+    </div>
+  );
+  const ratingList = (
+    <div className="optlist" role="radiogroup" aria-label="Оценка">
+      {RATINGS.map((v) => <button key={v} role="radio" aria-checked={f.min === v} onClick={() => set('min_rating', v)}><span className="tick">{f.min === v ? <I.check size={12} /> : null}</span>{v ? <><I.star size={13} style={{ color: 'var(--yellow)' }} />от {v}</> : 'Любая'}</button>)}
+    </div>
+  );
+  const yearsBox = (
+    <>
+      <div className="row" style={{ gap: 8 }}>
+        <YearInput value={f.from} placeholder="1990" onSave={(v) => set('from_year', v)} label="С года" />
+        <span className="muted">—</span>
+        <YearInput value={f.to} placeholder={String(new Date().getFullYear())} onSave={(v) => set('to_year', v)} label="По год" />
+      </div>
+      <div className="fpop-chips">
+        {DECADES.map(([a, b, l]) => <button key={l} className={'gchip' + (f.from === a && f.to === b ? ' inc' : '')} onClick={() => { const n = new URLSearchParams(sp); n.set('from_year', a); n.set('to_year', b); setSp(n, { replace: true }); }}>{l}</button>)}
+      </div>
+    </>
+  );
+  const hideBtn = user ? (
+    <button className={'fpop-btn' + (f.hide ? ' on' : '')} aria-pressed={f.hide} onClick={() => set('hide_watched', !f.hide)}>
+      <Switch on={f.hide} />Без просмотренных
+    </button>
+  ) : null;
+
   return (
     <main className="wrap" style={{ paddingBottom: 64 }}>
       <PageHead
@@ -183,49 +224,33 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
         }
       />
       <div className="col" style={{ gap: 16 }}>
+        {slot ? (
+          <RailPortal>
+            <div className="sf" role="group" aria-label="Фильтры">
+              <div className="sf-head"><b>Фильтры</b>{active.length ? <button className="link" onClick={resetAll}>Сбросить</button> : null}</div>
+              <SfGroup title="Жанры" count={f.genres.length + f.exclude.length}><GenrePicker genres={genres} groups={groups} inc={f.genres} exc={f.exclude} onCycle={cycleGenre} /></SfGroup>
+              <SfGroup title="Тип" count={f.types.length} open>{typeList}</SfGroup>
+              {preset ? null : <SfGroup title="Статус" count={f.status.length} open>{statusList}</SfGroup>}
+              <SfGroup title="Серий" count={f.len ? 1 : 0}>{lenList}</SfGroup>
+              <SfGroup title="Оценка" count={f.min ? 1 : 0}>{ratingList}</SfGroup>
+              <SfGroup title="Годы" count={f.from || f.to ? 1 : 0}>{yearsBox}</SfGroup>
+              {hideBtn}
+            </div>
+          </RailPortal>
+        ) : (
         <div className="fbar" role="group" aria-label="Фильтры">
           <FilterPop label="Жанры" wide count={f.genres.length + f.exclude.length} onReset={() => { const n = new URLSearchParams(sp); n.delete('genres'); n.delete('exclude_genres'); setSp(n, { replace: true }); }}>
             <GenrePicker genres={genres} groups={groups} inc={f.genres} exc={f.exclude} onCycle={cycleGenre} />
           </FilterPop>
-          <FilterPop label="Тип" count={f.types.length} onReset={() => set('types', [])}>
-            <div className="optlist">
-              {TYPES.map(([v, l]) => <button key={v} aria-pressed={f.types.includes(v)} onClick={() => toggle('types', v)}><span className="tick">{f.types.includes(v) ? <I.check size={12} /> : null}</span>{l}</button>)}
-            </div>
-          </FilterPop>
-          {preset ? null : (
-            <FilterPop label="Статус" count={f.status.length} onReset={() => set('status', [])}>
-              <div className="optlist">
-                {STATUS.map(([v, l]) => <button key={v} aria-pressed={f.status.includes(v)} onClick={() => toggle('status', v)}><span className="tick">{f.status.includes(v) ? <I.check size={12} /> : null}</span>{l}</button>)}
-              </div>
-            </FilterPop>
-          )}
-          <FilterPop label="Серий" count={f.len ? 1 : 0} onReset={() => set('len', '')}>
-            <div className="optlist" role="radiogroup" aria-label="Длина">
-              {LENS.map(([v, l]) => <button key={v} role="radio" aria-checked={f.len === v} onClick={() => set('len', v)}><span className="tick">{f.len === v ? <I.check size={12} /> : null}</span>{v ? l + ' серий' : l}</button>)}
-            </div>
-          </FilterPop>
-          <FilterPop label="Оценка" count={f.min ? 1 : 0} onReset={() => set('min_rating', '')}>
-            <div className="optlist" role="radiogroup" aria-label="Оценка">
-              {RATINGS.map((v) => <button key={v} role="radio" aria-checked={f.min === v} onClick={() => set('min_rating', v)}><span className="tick">{f.min === v ? <I.check size={12} /> : null}</span>{v ? <><I.star size={13} style={{ color: 'var(--yellow)' }} />от {v}</> : 'Любая'}</button>)}
-            </div>
-          </FilterPop>
-          <FilterPop label="Годы" count={f.from || f.to ? 1 : 0} onReset={() => { const n = new URLSearchParams(sp); n.delete('from_year'); n.delete('to_year'); setSp(n, { replace: true }); }}>
-            <div className="row" style={{ gap: 8 }}>
-              <YearInput value={f.from} placeholder="1990" onSave={(v) => set('from_year', v)} label="С года" />
-              <span className="muted">—</span>
-              <YearInput value={f.to} placeholder={String(new Date().getFullYear())} onSave={(v) => set('to_year', v)} label="По год" />
-            </div>
-            <div className="fpop-chips">
-              {DECADES.map(([a, b, l]) => <button key={l} className={'gchip' + (f.from === a && f.to === b ? ' inc' : '')} onClick={() => { const n = new URLSearchParams(sp); n.set('from_year', a); n.set('to_year', b); setSp(n, { replace: true }); }}>{l}</button>)}
-            </div>
-          </FilterPop>
-          {user ? (
-            <button className={'fpop-btn' + (f.hide ? ' on' : '')} aria-pressed={f.hide} onClick={() => set('hide_watched', !f.hide)}>
-              <Switch on={f.hide} />Без просмотренных
-            </button>
-          ) : null}
-          {active.length ? <button className="link" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }} onClick={() => setSp(new URLSearchParams(f.sort !== 'popular' ? { sort: f.sort } : {}), { replace: true })}>Сбросить всё</button> : null}
+          <FilterPop label="Тип" count={f.types.length} onReset={() => set('types', [])}>{typeList}</FilterPop>
+          {preset ? null : <FilterPop label="Статус" count={f.status.length} onReset={() => set('status', [])}>{statusList}</FilterPop>}
+          <FilterPop label="Серий" count={f.len ? 1 : 0} onReset={() => set('len', '')}>{lenList}</FilterPop>
+          <FilterPop label="Оценка" count={f.min ? 1 : 0} onReset={() => set('min_rating', '')}>{ratingList}</FilterPop>
+          <FilterPop label="Годы" count={f.from || f.to ? 1 : 0} onReset={() => { const n = new URLSearchParams(sp); n.delete('from_year'); n.delete('to_year'); setSp(n, { replace: true }); }}>{yearsBox}</FilterPop>
+          {hideBtn}
+          {active.length ? <button className="link" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }} onClick={resetAll}>Сбросить всё</button> : null}
         </div>
+        )}
         {user ? <details><summary className="link" style={{ cursor: 'pointer', marginBottom: 10 }}>Поиск по сюжету</summary><StorySearch /></details> : null}
         {active.length ? (
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -252,6 +277,16 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
         {more && items.length && !loading ? <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={loadMore}>Показать ещё</button> : null}
       </div>
     </main>
+  );
+}
+
+/** Группа фильтров в боковой колонке: заголовок со счётчиком, раскрывается по нажатию. */
+function SfGroup({ title, count, open, children }: { title: string; count: number; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="sf-group" open={open || count > 0}>
+      <summary><span>{title}</span>{count ? <b className="sf-count">{count}</b> : null}<I.chevron size={14} /></summary>
+      <div className="sf-body">{children}</div>
+    </details>
   );
 }
 

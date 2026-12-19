@@ -5,6 +5,7 @@ import { Fragment, lazy, Suspense, useEffect } from 'react';
 import { usePrefs } from './lib/prefs';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
+import { SectionLayout } from './components/SectionRail';
 import { useAuth } from './lib/auth';
 import Home from './pages/Home';
 
@@ -71,6 +72,7 @@ export default function App() {
       <Header />
       <HolidayDecor />
       <ToTop />
+      <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -113,6 +115,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      </SectionLayout>
     </Fragment>
   );
 }

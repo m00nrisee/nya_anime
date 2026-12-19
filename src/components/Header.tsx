@@ -25,9 +25,9 @@ export const SECTIONS: Section[] = [
     { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
   ], also: ['/notifications'] },
 ];
-const tabActive = (t: Tab, path: string) =>
+export const tabActive = (t: Tab, path: string) =>
   path === t.to || (!t.exact && path.startsWith(t.to + '/')) || !!t.also?.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'));
-const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
+export const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
 
 const SECTION_ICON: Record<string, (p: { size?: number }) => React.ReactNode> = {
   find: (p) => <I.compass {...p} />, week: (p) => <I.calendar {...p} />, mine: (p) => <I.bookmark {...p} />, people: (p) => <I.users {...p} />,

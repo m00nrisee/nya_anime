@@ -54,3 +54,55 @@ describe('избранное без списка', () => {
     expect((await call('/api/favorites/only', { as: u })).data.items).toHaveLength(0);
   });
 });
+
+const profile = (as: string, handle: string) => call('/api/social/me', { method: 'PUT', as, body: { handle, displayName: handle.toUpperCase(), enabled: true, showStats: false, compareTaste: false } });
+
+describe('ветки комментариев', () => {
+  it('ответ на ответ хранит цитату исходного комментария', async () => {
+    const a = user('anna'), b = user('boris'), c = user('vera');
+    await profile(a, 'anna'); await profile(b, 'boris'); await profile(c, 'vera');
+    const root = (await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'Корневой комментарий' } })).data.comment;
+    const r1 = (await call('/api/anime/5/comments', { method: 'POST', as: b, body: { body: 'Ответ Бориса на корень', parentId: root.id } })).data.comment;
+    expect(r1.quote).toBeNull();
+    const r2 = (await call('/api/anime/5/comments', { method: 'POST', as: c, body: { body: 'Вера отвечает Борису', parentId: r1.id } })).data.comment;
+    expect(r2.parentId).toBe(root.id);
+    expect(r2.replyTo.displayName).toBe('BORIS');
+    expect(r2.quote).toEqual({ id: r1.id, text: 'Ответ Бориса на корень', spoiler: false });
+    await call('/api/comments/' + r1.id, { method: 'DELETE', as: b });
+    const all = (await call(`/api/comments/${root.id}/replies`, { as: a })).data.items;
+    expect(all.find((x: any) => x.id === r2.id).quote).toEqual({ id: r1.id, text: null, spoiler: false });
+  });
+});
+
+describe('общий чат и обсуждения по аниме', () => {
+  it('сообщения, ответы, опрос новых и удаление', async () => {
+    const a = user('anna'), b = user('boris');
+    D1.db.prepare("UPDATE users SET role = 'user' WHERE login = 'boris'").run();
+    expect((await call('/api/chat', { method: 'POST', as: a, body: { body: 'привет' } })).status).toBe(403); // без профиля
+    await profile(a, 'anna'); await profile(b, 'boris');
+    const m1 = (await call('/api/chat', { method: 'POST', as: a, body: { body: 'Всем привет!' } })).data.message;
+    const m2 = (await call('/api/chat', { method: 'POST', as: b, body: { body: 'Привет, Анна', replyId: m1.id } })).data.message;
+    expect(m2.reply).toEqual({ id: m1.id, name: 'ANNA', text: 'Всем привет!' });
+    const guest = (await call('/api/chat')).data;
+    expect(guest.items.map((x: any) => x.body)).toEqual(['Всем привет!', 'Привет, Анна']);
+    expect(guest.me.state).toBe('guest');
+    expect((await call('/api/chat?after=' + m1.id)).data.items).toHaveLength(1);
+    expect((await call('/api/chat/' + m1.id, { method: 'DELETE', as: b })).status).toBe(404); // чужое — нельзя
+    expect((await call('/api/chat/' + m2.id, { method: 'DELETE', as: b })).status).toBe(200);
+    const after = (await call('/api/chat')).data.items;
+    expect(after[1]).toMatchObject({ state: 'deleted', body: '' });
+    expect((await call('/api/chat', { method: 'POST', as: a, body: { body: 'x'.repeat(501) } })).status).toBe(400);
+  });
+
+  it('список тайтлов с обсуждениями, свежие сверху', async () => {
+    const a = user('anna');
+    await profile(a, 'anna');
+    await call('/api/anime/3/comments', { method: 'POST', as: a, body: { body: 'Про третий' } });
+    D1.db.prepare('UPDATE comments SET created_at = created_at - 100').run();
+    await call('/api/anime/9/comments', { method: 'POST', as: a, body: { body: 'Про девятый', spoiler: true } });
+    const items = (await call('/api/community/anime')).data.items;
+    expect(items.map((x: any) => x.id)).toEqual([9, 3]);
+    expect(items[0]).toMatchObject({ title: 'Тайтл 9', comments: 1, last: { name: 'ANNA', text: null } });
+    expect(items[1].last.text).toBe('Про третий');
+  });
+});

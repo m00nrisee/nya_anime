@@ -10,6 +10,24 @@ export interface Author { handle: string; displayName: string; avatar: string | 
 export const COMMENT_MAX = 2000;
 export const MESSAGE_MAX = 2000;
 export const BIO_MAX = 300;
+export const CHAT_MAX = 500;
+
+/** Общий чат сообщества. */
+export interface ChatMessage {
+  id: number;
+  author: Author | null;
+  body: string;                 // пусто, если удалено
+  state: 'visible' | 'deleted';
+  createdAt: number;
+  mine: boolean;
+  reply: { id: number; name: string | null; text: string | null } | null;
+}
+/** Тайтл, который обсуждают: для списка «Обсуждения по аниме». */
+export interface AnimeDiscussion {
+  id: number; url: string; title: string; poster: string | null;
+  comments: number; lastAt: number;
+  last: { name: string | null; text: string | null } | null;
+}
 
 export type CommentReason = 'spam' | 'offensive' | 'spoiler' | 'other';
 export const COMMENT_REASON_LABEL: Record<CommentReason, string> = { spam: 'Спам или реклама', offensive: 'Оскорбления', spoiler: 'Спойлер без пометки', other: 'Другое' };
@@ -19,6 +37,8 @@ export interface Comment {
   parentId: number | null;
   author: Author | null;        // null — профиль автора закрыт
   replyTo: Author | null;
+  /** Ответ на ответ: какой именно комментарий цитируется (text null — удалён или спойлер). */
+  quote?: { id: number; text: string | null; spoiler: boolean } | null;
   body: string;                 // пусто, если комментарий удалён или скрыт
   spoiler: boolean;
   state: 'visible' | 'deleted' | 'hidden';

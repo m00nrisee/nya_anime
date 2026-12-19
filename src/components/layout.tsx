@@ -103,11 +103,41 @@ function useActiveSection(items: { id: string }[]) {
 
 const goTo = (id: string) => (e: React.MouseEvent) => {
   e.preventDefault();
-  const el = document.getElementById(id);
-  if (!el) return;
-  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
-  history.replaceState(null, '', '#' + id);
+  // Свёрнутый блок раскрывается, когда к нему переходят из навигации
+  window.dispatchEvent(new CustomEvent('nya:section', { detail: id }));
+  requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+    history.replaceState(null, '', '#' + id);
+  });
 };
+
+/**
+ * Сворачиваемый блок страницы: по умолчанию закрыт, пользователь открывает сам.
+ * Выбор запоминается (store), блок открывается и при переходе к нему из навигации.
+ */
+export function Fold({ id, title, icon, hint, store, children }: { id: string; title: string; icon?: ReactNode; hint?: ReactNode; store?: string; children: ReactNode }) {
+  const key = store ? 'fold.' + store : '';
+  const [open, setOpen] = useState(() => (typeof location !== 'undefined' && location.hash === '#' + id) || (!!key && localStorage.getItem(key) === '1'));
+  useEffect(() => {
+    const f = (e: Event) => { if ((e as CustomEvent).detail === id) setOpen(true); };
+    window.addEventListener('nya:section', f);
+    return () => window.removeEventListener('nya:section', f);
+  }, [id]);
+  const toggle = () => { const n = !open; setOpen(n); if (key) { try { if (n) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { /* приватный режим */ } } };
+  return (
+    <section id={id} className={'fold anchor' + (open ? ' open' : '')}>
+      <button type="button" className="fold-head" aria-expanded={open} aria-controls={id + '-body'} onClick={toggle}>
+        {icon ? <span className="fold-ico">{icon}</span> : null}
+        <span className="fold-title">{t(title)}</span>
+        {hint !== undefined && hint !== null ? <span className="fold-hint">{hint}</span> : null}
+        <span className="fold-state">{open ? t('Свернуть') : t('Показать')}<I.chevron size={14} /></span>
+      </button>
+      {open ? <div className="fold-body" id={id + '-body'}>{children}</div> : null}
+    </section>
+  );
+}
 
 type NavItem = { id: string; label: string; count?: ReactNode; icon?: ReactNode };
 

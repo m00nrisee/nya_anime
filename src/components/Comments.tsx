@@ -191,6 +191,25 @@ function Thread({ c, me, animeId, onChange, fresh }: { c: CommentThread; me: Com
   );
 }
 
+/** Цитата комментария, на который ответили: имя и начало текста; нажатие подсвечивает исходный комментарий. */
+function QuoteChip({ q, to }: { q: NonNullable<Comment['quote']>; to?: string }) {
+  const jump = () => {
+    const el = document.getElementById('c-' + q.id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    window.setTimeout(() => el.classList.remove('flash'), 1600);
+  };
+  return (
+    <button type="button" className="c2-quote" onClick={jump} title="Показать комментарий, на который ответили">
+      <span className="c2-quote-to"><I.reply size={13} />в ответ {to ? <b>{to}</b> : 'на комментарий'}</span>
+      <span className={'c2-quote-text' + (q.text ? '' : ' muted')}>{q.text ?? (q.spoiler ? 'Комментарий со спойлером' : 'Комментарий удалён')}</span>
+    </button>
+  );
+}
+
 function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }: { c: Comment; me: CommenterState; small?: boolean; op?: boolean; fresh?: boolean; hasReplies?: boolean; onChange: (c: Comment) => void; onReply: () => void }) {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(false);
@@ -235,7 +254,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
   const blur = c.spoiler && !reveal && !c.mine;
   const size = small ? 30 : 40;
   return (
-    <article className={'c2-item' + (small ? ' small' : '') + (fresh ? ' fresh' : '') + (c.mine ? ' mine' : '')} aria-label={'Комментарий ' + (c.author?.displayName ?? '')}>
+    <article id={'c-' + c.id} className={'c2-item' + (small ? ' small' : '') + (c.quote ? ' deep' : '') + (fresh ? ' fresh' : '') + (c.mine ? ' mine' : '')} aria-label={'Комментарий ' + (c.author?.displayName ?? '')}>
       <div className="c2-side">
         {c.author ? <Link to={'/u/' + c.author.handle} tabIndex={-1} aria-hidden="true"><Avatar a={c.author} size={size} /></Link> : <Avatar a={null} size={size} />}
         {hasReplies ? <span className="c2-line" aria-hidden="true" /> : null}
@@ -244,10 +263,11 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         <div className="c2-head">
           {c.author ? <Link className="c2-name" to={'/u/' + c.author.handle}>{c.author.displayName}</Link> : <span className="c2-name faint">Профиль закрыт</span>}
           {c.mine ? <span className="c2-badge you">вы</span> : op ? <span className="c2-badge">автор ветки</span> : null}
-          {c.replyTo ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
+          {c.replyTo && !c.quote ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
           {!small && c.likes >= 10 ? <span className="c2-badge hot"><I.flame size={11} />в центре внимания</span> : null}
           <span className="c2-when" title={exact(c.createdAt)}>{ago(c.createdAt)}{c.editedAt ? ' · изменён' : ''}</span>
         </div>
+        {c.quote ? <QuoteChip q={c.quote} to={c.replyTo?.displayName} /> : null}
         {edit ? (
           <Editor animeId={0} edit={c} onCancel={() => setEdit(false)} onPosted={(x) => { setEdit(false); onChange({ ...c, ...x }); }} autoFocus />
         ) : gone ? (

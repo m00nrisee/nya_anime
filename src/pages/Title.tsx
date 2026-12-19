@@ -12,7 +12,7 @@ import { CollectionPicker } from '../components/CollectionPicker';
 import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
 import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
-import { PCard, SecHead, Rating, SectionNav } from '../components/layout';
+import { Fold, PCard, SecHead, Rating, SectionNav } from '../components/layout';
 import { Comments } from '../components/Comments';
 import { usePrefs } from '../lib/prefs';
 import { isExtra } from '../lib/filters';
@@ -183,7 +183,7 @@ export default function Title() {
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
             <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
-            <section id="t-reviews" className="anchor"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></section>
+            <Fold id="t-reviews" store="t-reviews" title="Рецензии" icon={<I.star size={17} />} hint="мнения зрителей"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></Fold>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
             {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
           </div>
@@ -298,8 +298,8 @@ function TitleDetails({ a, episode, single, skipFillers }: { a: AnimeFull; episo
   const rebuild = () => { if (g.loading) return; setN(x => x + 1); toast('Собираю гайд заново'); };
   return (
     <>
-      {!single ? <section id="t-guide" className="anchor"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></section> : null}
-      {a.viewingOrder.length > 1 ? <section id="t-order" className="anchor"><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></section> : null}
+      {!single ? <Fold id="t-guide" store="t-guide" title="Серии" icon={<I.list size={17} />} hint="гайд, филлеры и что пропустить"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></Fold> : null}
+      {a.viewingOrder.length > 1 ? <Fold id="t-order" store="t-order" title="Порядок просмотра" icon={<I.layers size={17} />} hint={a.viewingOrder.length + ' частей'}><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></Fold> : null}
     </>
   );
 }

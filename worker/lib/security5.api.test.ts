@@ -86,7 +86,7 @@ describe('passkeys', () => {
   it('registers a key and signs in with it; rejects replays, foreign origins and bad signatures', async () => {
     const a = await register('alice');
     const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
-    const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+    const spki = new Uint8Array((await crypto.subtle.exportKey('spki', pair.publicKey)) as ArrayBuffer);
     const credId = toB64u(crypto.getRandomValues(new Uint8Array(24)));
 
     const opts = (await call('/api/me/passkeys/options', { method: 'POST', as: a })).data;

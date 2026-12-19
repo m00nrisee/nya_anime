@@ -74,7 +74,7 @@ export default function Tracker() {
       <div className="side-layout">
       <section className="col" style={{ gap: 14, minWidth: 0 }}>
         <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <div className="seg" role="tablist" aria-label="Статус">
+          <div className="seg seg-chips" role="tablist" aria-label="Статус">
             {STATUS_ORDER.map((s) => (
               <button key={s} role="tab" aria-selected={tab === s} onClick={() => setSp({ tab: s }, { replace: true })}>
                 {STATUS_LABEL[s]}<span style={{ opacity: 0.6, fontWeight: 700 }}>{counts[s] || 0}</span>

@@ -5,7 +5,7 @@ import type {PlaybackCatalog} from '../../shared/playback';
 import type {PlaybackSource} from '../../shared/playbackSource';
 import {creditFinalSeconds,playbackResumePoint,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {PlayerPreferences} from '../../shared/playerPreferences';
-import {activeSkipSegment,validVideoDuration,type SkipTimesResult} from '../../shared/skipTimes';
+import {validVideoDuration,type SkipTimesResult} from '../../shared/skipTimes';
 import {api,ApiError} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
@@ -88,7 +88,6 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   return()=>window.clearTimeout(timer);
  },[requestedAt]);
  const duration=session.duration;
- const manualSegment=session.confirmed&&session.playing&&!session.pendingSkip&&session.anchor&&duration!==null&&times?.state==='available'&&Math.abs(times.duration-duration)<=.25?activeSkipSegment(session.anchor.position,duration,times.segments.filter(s=>s.kind==='op'?!prefs.autoSkipOpening:!prefs.autoSkipEnding)):null;
  const nextReady=canAdvance&&session.confirmed&&session.playing&&!session.pendingSkip&&!!session.anchor&&!!session.checkpoint&&duration!==null&&duration-session.checkpoint.position>0&&duration-session.checkpoint.position<=5;
  const embedUrl=new URL(source.url);embedUrl.searchParams.set('hide_selectors','true');
  useEffect(()=>{
@@ -98,7 +97,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  },[source.animeId,source.episode,hasMalId,session.confirmed,duration]);
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen"><iframe ref={frame} src={embedUrl.href} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/></div>
-  {(manualSegment||nextReady)?<div className="watch-quick-actions">{manualSegment?<button type="button" className="btn ghost sm" onClick={()=>{const at=performance.now();const next=requestKodikSkip(current.current,manualSegment,at);if(next===current.current)return;current.current=next;setSession(next);observed.current=requestKodikSkip(observed.current,manualSegment,at);send({method:'seek',seconds:manualSegment.end});}}>{manualSegment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'}</button>:null}{nextReady?<button type="button" className="btn sm" onClick={()=>{const s=current.current;if(finished.current||!canAdvance||!s.confirmed||!s.playing||!s.anchor||performance.now()-s.anchor.at>2200||!s.checkpoint||s.pendingSkip)return;const cp=creditFinalSeconds(s.checkpoint);if(!cp)return;const observedCp=observed.current.checkpoint?creditFinalSeconds(observed.current.checkpoint):null;if(observedCp)observed.current={...observed.current,checkpoint:observedCp};finished.current=true;current.current={...s,checkpoint:cp};send({method:'pause'});latest.current.onEnd(cp,watchSample(),true);}}>Следующая серия →</button>:null}</div>:null}
+  {nextReady?<div className="watch-quick-actions"><button type="button" className="btn sm" onClick={()=>{const s=current.current;if(finished.current||!canAdvance||!s.confirmed||!s.playing||!s.anchor||performance.now()-s.anchor.at>2200||!s.checkpoint||s.pendingSkip)return;const cp=creditFinalSeconds(s.checkpoint);if(!cp)return;const observedCp=observed.current.checkpoint?creditFinalSeconds(observed.current.checkpoint):null;if(observedCp)observed.current={...observed.current,checkpoint:observedCp};finished.current=true;current.current={...s,checkpoint:cp};send({method:'pause'});latest.current.onEnd(cp,watchSample(),true);}}>Следующая серия →</button></div>:null}
   {resume>0&&session.confirmed&&!session.ended&&!prefs.autoResume?<div className="watch-resume"><span>Сохранённая позиция: {clock(resume)}</span><button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});}}>Продолжить</button></div>:null}
 
  </div>;

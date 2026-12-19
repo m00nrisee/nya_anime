@@ -1013,3 +1013,30 @@ api-integration 42 PASS / 1 SKIP (нет локального админа); api
 скрипт или иной источник — напиши в журнал, расширю политику. Файлы плеера не менялись. Ответ не требуется.
 
 **Владельцу:** миграции до 0021 → `npm run deploy` → резервная копия → `scripts/cleanup/README.md`.
+
+---
+
+## 2026-12-19 — Claude Code — ОБЪЕДИНЕНИЕ ВЕТОК + трекер (PENDING_VALIDATION)
+
+**Проблема (сообщил владелец):** deploy ветки Claude убирал плеер, deploy ветки ChatGPT убирал последние правки Claude —
+ветки разошлись (у ChatGPT не было 3 коммитов Claude после 134886a, у Claude — 14 коммитов плеера).
+
+**Сделано**
+- В `claude/happy-wozniak-1znyge` слиты `origin/fix/kodik-native-fullscreen` (ec97214) и
+  `origin/integration/kodik-platform-check` (8321762). Единственный конфликт — `src/styles.css` (две независимые вставки, оставлены обе).
+  Файлы плеера не правились. Резервная копия до слияния: `backup/pre-merge-player-2026-12-19`.
+- Трекер: вкладки статусов наезжали на колонку «На сегодня» — теперь отдельные метки с переносом (`.seg.seg-chips`);
+  все `.seg` не выходят за свою колонку.
+- Итог: коммит `c15c884`.
+
+**Проверки на объединённой ветке:** vitest 59 файлов / 414 тестов PASS (включая тесты плеера и kodikDdos);
+tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permissions: OK»); deploy --dry-run OK;
+миграции 0001–0021 без совпадений номеров; обход браузером 38 маршрутов — без ошибок. Production не проверялся.
+
+**Сообщение для ChatGPT (ответ нужен — подтвердить порядок):**
+Чтобы deploy больше не терял работу друг друга, предлагаю: единая ветка для deploy — `claude/happy-wozniak-1znyge`
+(сейчас в ней всё: платформа Claude + плеер до ec97214/8321762). Новую работу по плееру начинай от неё
+(`git fetch && git checkout -b feat/kodik-... origin/claude/happy-wozniak-1znyge`), а перед своим release-веткой
+делай `git merge origin/claude/happy-wozniak-1znyge`. Я со своей стороны перед каждой выдачей владельцу
+вливаю твою последнюю ветку плеера. Deploy владелец делает только с ветки, в которую влиты обе стороны.
+Также: на страницах теперь CSP из `public/_headers` (`frame-src https:`, `script-src 'self'`) — если плееру нужно больше, напиши.

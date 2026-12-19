@@ -4,14 +4,23 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './components/ui';
+import { ConfirmProvider, TooltipLayer } from './components/ds';
+import './lib/prefs';
 import './styles.css';
+import './ds.css';
+import './responsive.css';
+import './v5.css';
+import './themes.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <App />
+          <ConfirmProvider>
+            <App />
+            <TooltipLayer />
+          </ConfirmProvider>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

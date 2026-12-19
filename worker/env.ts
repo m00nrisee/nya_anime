@@ -29,6 +29,8 @@ export interface Env {
   KODIK_PROGRESS_PREVIEW?: string;
   KODIK_AUTHORIZED_SHIKIMORI_IDS?: string;
   KODIK_PREVIEW_ORIGINS?: string;
+  /** Необязательно: Client ID приложения MyAnimeList для импорта списка по нику (секрет) */
+  MAL_CLIENT_ID?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

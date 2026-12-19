@@ -1,0 +1,147 @@
+/* Оформление: светлая и OLED-темы, фоны, размер текста, плотность, анимации, праздничный декор.
+   Значения выставляет src/lib/prefs.ts на <html> (data-theme, data-backdrop и т. д.). */
+
+/* ---------- Светлая тема ---------- */
+html[data-theme='light'] {
+  --bg: #f6f3fb; --bg-rgb: 246 243 251;
+  --ink: 32 22 48;
+  --hi: #1b1426;
+  --surf-1: #ffffff; --surf-1-rgb: 255 255 255;
+  --surf-2: #fbf9fe; --surf-2-rgb: 251 249 254;
+  --surf-3: #ffffff; --surf-3-rgb: 255 255 255;
+  --surf-4: #efeaf6; --surf-4-rgb: 239 234 246;
+  --text: #1b1426; --text-2: #2c2338; --muted: #463d53; --muted-2: #5a5068; --faint: #6f6680;
+  --green: #12935a; --green-bg: #dcf5e8; --yellow: #b7860b;
+  --card: #ffffffb3; --card-hover: #ffffff;
+  --pop-bg: #ffffff; --pop-border: rgb(var(--ink) / 12%);
+  --pop-shadow: 0 18px 50px #2a1d4024, 0 2px 8px #2a1d4014;
+  --danger: #d92d43; --info: #2f6fd6;
+  --field-bg: #ffffff;
+  --field-bg-focus: #ffffff;
+  color-scheme: light;
+}
+html[data-theme='light'] .ambient { opacity: 0.22; filter: blur(90px) saturate(1.3); }
+html[data-theme='light'] .ambient-grain { opacity: 0.25; }
+html[data-theme='light'] .card, html[data-theme='light'] .set-card { box-shadow: 0 1px 2px #2a1d400f, 0 6px 20px #2a1d400a; }
+html[data-theme='light'] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+html[data-theme='light'] img { filter: none; }
+
+/* ---------- OLED: чистый чёрный ---------- */
+html[data-theme='oled'] {
+  --bg: #000; --bg-rgb: 0 0 0;
+  --surf-1: #0b0a0e; --surf-1-rgb: 11 10 14;
+  --surf-2: #100e14; --surf-2-rgb: 16 14 20;
+  --surf-3: #15121a; --surf-3-rgb: 21 18 26;
+  --surf-4: #1b1821; --surf-4-rgb: 27 24 33;
+  --card: rgb(var(--ink) / 3%);
+}
+html[data-theme='oled'] .ambient { opacity: 0.3; }
+
+/* ---------- Фон страницы ---------- */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+html[data-backdrop='plain'] .ambient, html[data-backdrop='plain'] .ambient-grain { display: none; }
+html[data-backdrop='aurora'] .ambient { display: none; }
+html[data-backdrop='aurora'] body::before {
+  background:
+    radial-gradient(50% 40% at 85% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%),
+    radial-gradient(45% 45% at 5% 10%, #9c73ff40, transparent 70%),
+    radial-gradient(60% 50% at 50% 110%, #17b89026, transparent 70%);
+}
+html[data-backdrop='sakura'] .ambient { opacity: 0.25; }
+html[data-backdrop='sakura'] body::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cg fill='%23f582ba' fill-opacity='.16'%3E%3Cpath d='M30 40c6-10 18-8 18 2s-12 14-18 6z'/%3E%3Cpath d='M150 30c8-6 18 0 14 9s-15 8-14-9z'/%3E%3Cpath d='M110 140c6-10 18-8 18 2s-12 14-18 6z'/%3E%3Cpath d='M190 170c8-6 18 0 14 9s-15 8-14-9z'/%3E%3Cpath d='M50 190c6-8 16-4 14 5s-13 8-14-5z'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(60% 45% at 80% 0%, #ec4f9a33, transparent 70%),
+    radial-gradient(50% 40% at 0% 30%, #ffd6f01f, transparent 70%);
+}
+html[data-backdrop='night'] .ambient { opacity: 0.2; }
+html[data-backdrop='night'] body::before {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fffc, transparent), radial-gradient(1px 1px at 32% 62%, #fff9, transparent),
+    radial-gradient(1.5px 1.5px at 58% 12%, #fffd, transparent), radial-gradient(1px 1px at 74% 44%, #fff8, transparent),
+    radial-gradient(1px 1px at 88% 78%, #fffa, transparent), radial-gradient(1.5px 1.5px at 22% 88%, #fff9, transparent),
+    radial-gradient(1px 1px at 46% 34%, #fff7, transparent), radial-gradient(1px 1px at 92% 20%, #fffb, transparent),
+    radial-gradient(70% 50% at 50% -10%, #2e51a24d, transparent 70%);
+  background-size: 420px 420px, 380px 380px, 520px 520px, 460px 460px, 400px 400px, 560px 560px, 340px 340px, 480px 480px, 100% 100%;
+}
+html[data-theme='light'][data-backdrop='night'] body::before { opacity: 0.35; filter: invert(1); }
+
+/* ---------- Размер текста и плотность ---------- */
+html[data-font='sm'] body { zoom: 0.93; }
+html[data-font='lg'] body { zoom: 1.1; }
+html[data-compact='1'] main.wrap, html[data-compact='1'] main { --gap-scale: 0.7; }
+html[data-compact='1'] .card, html[data-compact='1'] .set-card { padding: 14px 16px; }
+html[data-compact='1'] .wrap { padding-left: 28px; padding-right: 28px; }
+html[data-compact='1'] .header { height: 56px; }
+html[data-compact='1'] .btn { height: 36px; padding: 0 14px; }
+
+/* ---------- Анимации ---------- */
+html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important;
+}
+
+/* ---------- Рейтинги ---------- */
+html[data-ratings='hidden'] .x-rating { display: none !important; }
+
+/* ---------- Праздничный декор: снег ---------- */
+.snow { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.snow i { position: absolute; top: -12px; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: var(--o); filter: blur(0.4px);
+  animation: snow-fall var(--d) linear var(--delay) infinite; left: var(--x); }
+html[data-theme='light'] .snow i { background: #b9c6e8; }
+@keyframes snow-fall { from { transform: translate3d(0, -12px, 0); } to { transform: translate3d(var(--drift), 105vh, 0); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+html[data-motion='reduce'] .snow { display: none; }
+
+/* ---------- Карточки выбора оформления ---------- */
+.ap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.ap-opt { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); cursor: pointer; text-align: left; color: var(--text); transition: border-color var(--t-fast), background var(--t-fast); }
+.ap-opt:hover { border-color: var(--border-hover); background: var(--card-hover); }
+.ap-opt[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ap-opt b { font-size: 14px; font-weight: 600; padding: 0 4px 2px; }
+.ap-prev { height: 64px; border-radius: 10px; position: relative; overflow: hidden; }
+.ap-prev::before { content: ''; position: absolute; left: 10px; right: 30%; top: 12px; height: 8px; border-radius: 4px; background: currentColor; opacity: .55; }
+.ap-prev::after { content: ''; position: absolute; left: 10px; width: 34px; bottom: 10px; height: 14px; border-radius: 7px; background: var(--accent); }
+.ap-swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.ap-swatch { width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 1px rgb(var(--ink) / 12%) inset; transition: transform var(--t-fast); }
+.ap-swatch:hover { transform: scale(1.06); }
+.ap-swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--hi); }
+.ds-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.ds-dots { display: flex; gap: 4px; flex: none; }
+.ds-dots span { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(var(--ink) / 15%) inset; }
+.ds-card .grow { min-width: 0; }
+.ds-card b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hidden-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--card); }
+.hidden-row img, .hidden-row .ph { width: 36px; height: 50px; border-radius: 6px; object-fit: cover; flex: none; background: var(--pill); }
+.hidden-row .grow { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hidden-row .grow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hidden-row .grow span { font-size: 13px; color: var(--faint); }
+html[data-ratings='hidden'] .chip.badge:has(> .x-rating:only-child) { display: none; }
+
+/* Кнопка «Не рекомендовать» / «Не похоже» на карточке */
+.pcard { position: relative; }
+.pcard-hide { position: absolute; top: 8px; right: 8px; z-index: 3; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: #000000a6; color: #fff; backdrop-filter: blur(6px); opacity: 0; transform: scale(.9); transition: opacity var(--t-fast), transform var(--t-fast), background var(--t-fast); }
+.pcard:hover .pcard-hide, .pcard:focus-within .pcard-hide, .pcard-hide:focus-visible { opacity: 1; transform: none; }
+.pcard-hide:hover { background: var(--danger); }
+@media (hover: none) { .pcard-hide { opacity: .9; transform: none; width: 28px; height: 28px; } }
+.pcard:has(.pcard-hide) .chip.badge { right: auto; left: 8px; }
+.pcard:has(.pcard-hide) .badge-l { top: 44px; }
+
+/* Светлые тексты, рассчитанные на тёмный фон, — делаем контрастными на светлом */
+html[data-theme='light'] :is(.btn.danger, .pop-menu .danger, .menu .danger, .notice-err, .field-hint.err, .danger-zone .set-ico, .c2-flag, .c2-left.low, .confirm-ico.danger, .toast.error .toast-ico) { color: var(--danger); }
+html[data-theme='light'] .notice-ok { color: var(--green); }
+html[data-theme='light'] .lvl-pill { color: var(--accent-pale); }
+html[data-theme='light'] .c2-badge { color: #6c4bd6; }
+html[data-theme='light'] .c2-act.like.on { color: var(--danger); }
+html[data-theme='light'] .pf-streak { color: #9a6a00; background: #ffc94d33; }
+html[data-theme='light'] .badge-l.chip.white, html[data-theme='light'] .chip.white { box-shadow: 0 0 0 1px rgb(var(--ink) / 10%); }
+html[data-theme='light'] .ach-tier.t1 { color: #a0521c; }
+html[data-theme='light'] .ach-tier.t2 { color: #4a5568; background: #64748b1f; }
+html[data-theme='light'] .ach-tier.t3 { color: #8a6400; }
+html[data-theme='light'] .ach-tier.t4 { color: #8a2e6a; }
+
+/* Наверх */
+.to-top { position: fixed; right: 24px; bottom: 24px; z-index: 60; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; cursor: pointer;
+  background: rgb(var(--surf-3-rgb) / 92%); color: var(--text); backdrop-filter: blur(10px); box-shadow: var(--pop-shadow); animation: page-in .2s ease; transition: transform var(--t-fast), background var(--t-fast); }
+.to-top:hover { transform: translateY(-2px); background: var(--surf-4); }
+@media (max-width: 640px) { .to-top { bottom: calc(76px + env(safe-area-inset-bottom)); right: 14px; width: 40px; height: 40px; } }

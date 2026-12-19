@@ -1,0 +1,144 @@
+// Расширенные данные публичного профиля: «о себе», аватар, подписчики, открытые списки, можно ли написать.
+import type { Env } from '../env';
+import type { DmPolicy, ProfileExtra, ProfileListItem, ProfileLists, ProfileOverview } from '../../shared/community';
+import { BANNED_GENRES } from './yani';
+import { dayOf } from './history';
+import { tzOffset } from '../../shared/timezone';
+import type { Status } from '../../shared/types';
+import { STATUS_ORDER } from '../../shared/types';
+import { listsVisible, pair, policyAllows } from './community';
+import { publicLinks, readLinks, readListPrefs, type ListSort, type ListsAudience } from '../../shared/community';
+import { schedule } from './yani';
+import type { ScheduleItem } from '../../shared/types';
+import { ONLINE_WINDOW } from './presence';
+
+const LIST_LIMIT = 30;
+
+type P = { user_id: number; bio?: string | null; avatar?: string | null; show_lists?: number | null; show_stats?: number | null; dm_policy?: DmPolicy | null; lists_audience?: ListsAudience | null; list_prefs?: string | null; banner?: string | null; links?: string | null; show_online?: number | null };
+
+const ORDER: Record<ListSort, string> = {
+  updated: 'updated_at DESC',
+  title: 'title COLLATE NOCASE ASC',
+  progress: 'CAST(episode AS REAL) / NULLIF(episodes_total, 0) DESC, updated_at DESC',
+  year: 'year DESC, updated_at DESC',
+};
+
+export async function profileExtra(env: Env, p: P, viewer: number | null, mayInteract: boolean): Promise<ProfileExtra> {
+  const id = p.user_id;
+  const [user, friends, comments, extraCounts] = await Promise.all([
+    env.DB.prepare('SELECT created_at, last_seen_at, seen_day, seen_streak, seen_best FROM users WHERE id = ?').bind(id).first<{ created_at: number; last_seen_at: number | null; seen_day: string | null; seen_streak: number; seen_best: number }>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM social_follows f JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id JOIN social_profiles s ON s.user_id = f.target_id WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0').bind(id).first<{ n: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE user_id = ? AND state = 'visible'").bind(id).first<{ n: number }>(),
+    env.DB.prepare("SELECT (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND state = 'visible') AS posts, (SELECT COUNT(*) FROM collections WHERE user_id = ?1 AND (is_public = 1 OR ?2 = 1)) AS collections").bind(id, viewer === id ? 1 : 0).first<{ posts: number; collections: number }>(),
+  ]);
+  const own = viewer === id;
+  const mutual = !!viewer && !own && !!(await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM social_follows WHERE follower_id = ?1 AND target_id = ?2) AND EXISTS (SELECT 1 FROM social_follows WHERE follower_id = ?2 AND target_id = ?1) AS m').bind(viewer, id).first<{ m: number }>())?.m;
+  const prefs = readListPrefs(p.list_prefs);
+  const audience: ListsAudience = p.lists_audience ?? (p.show_lists ? 'all' : 'none');
+  const canSee = listsVisible(audience, { own, authed: !!viewer, mutual });
+  // Скрытые владельцем статусы не видны другим; сам владелец видит всё
+  const shown = (s: Status) => own || !prefs.hidden.includes(s);
+  let lists: ProfileLists | null = null;
+  if (canSee) {
+    // Только статус, название и прогресс; оценки, причины и заметки остаются личными
+    const [rows, favs, sched] = await Promise.all([
+      env.DB.prepare(`SELECT * FROM (SELECT anime_id, url, title, poster, status, episode, episodes_total, year, ROW_NUMBER() OVER (PARTITION BY status ORDER BY ${ORDER[prefs.sort]}) AS rn FROM entries WHERE user_id = ?) WHERE rn <= ${LIST_LIMIT} ORDER BY rn`).bind(id).all<any>().then((r) => r.results),
+      env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, year FROM entries WHERE user_id = ? AND favorite_at IS NOT NULL ORDER BY favorite_at DESC LIMIT 60').bind(id).all<any>().then((r) => r.results),
+      schedule().catch(() => [] as ScheduleItem[]),
+    ]);
+    // Таймер до следующей серии — для тайтлов, которые сейчас выходят
+    const nextOf = new Map(sched.filter((x) => x.next * 1000 > Date.now()).map((x) => [x.id, { at: x.next, episode: x.episode }]));
+    const totals = (await env.DB.prepare('SELECT status, COUNT(*) AS n FROM entries WHERE user_id = ? GROUP BY status').bind(id).all<{ status: Status; n: number }>()).results;
+    lists = { counts: {} };
+    for (const t of totals) if (STATUS_ORDER.includes(t.status) && shown(t.status)) lists.counts[t.status] = t.n;
+    for (const r of rows) {
+      if (!STATUS_ORDER.includes(r.status) || !shown(r.status)) continue;
+      const item: ProfileListItem = { id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total, year: r.year ?? null, next: nextOf.get(r.anime_id) ?? null };
+      (lists[r.status as Status] ??= []).push(item);
+    }
+    lists.favorites = favs.filter((r) => shown(r.status)).map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total, year: r.year ?? null, next: nextOf.get(r.anime_id) ?? null }));
+  }
+  let canMessage = false;
+  if (viewer && viewer !== id && mayInteract) {
+    const [lo, hi] = pair(viewer, id);
+    const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id WHERE t.user_lo = ?1 AND t.user_hi = ?2 AND m.sender_id = ?3) AS wrote').bind(lo, hi, id).first<{ wrote: number }>();
+    canMessage = policyAllows(p.dm_policy ?? 'mutual', mutual, !!r?.wrote);
+  }
+  const overview = p.show_stats ? await profileOverview(env, id, canSee && prefs.favorites && shown('completed')) : null;
+  const showOnline = own || p.show_online !== 0;
+  const t = Math.floor(Date.now() / 1000);
+  return {
+    banner: p.banner ?? null,
+    links: publicLinks(readLinks(p.links)),
+    online: showOnline && user ? { online: !!user.last_seen_at && t - user.last_seen_at < ONLINE_WINDOW, lastSeen: user.last_seen_at, streak: user.seen_streak || 0, best: user.seen_best || 0 } : null,
+    posts: extraCounts?.posts ?? 0,
+    collections: extraCounts?.collections ?? 0,
+    listPrefs: prefs,
+    listsHidden: !canSee,
+    overview,
+    bio: p.bio ?? '',
+    avatar: p.avatar ?? null,
+    joinedAt: user?.created_at ?? null,
+    friends: friends?.n ?? 0,
+    comments: comments?.n ?? 0,
+    lists,
+    canMessage,
+  };
+}
+
+const WEEKS = 12;
+
+async function profileOverview(env: Env, id: number, withFavorites: boolean): Promise<ProfileOverview> {
+  const owner = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(id).first<{ tz: string | null }>();
+  const TZ = tzOffset(owner?.tz ?? null);
+  const since = Math.floor(Date.now() / 1000) - WEEKS * 7 * 86400 - 86400;
+  const [rows, days, total] = await Promise.all([
+    env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, score, genres, duration_min, kind, favorite_at FROM entries WHERE user_id = ?').bind(id).all<any>(),
+    env.DB.prepare(`SELECT (at + ${TZ}) / 86400 AS d, COUNT(*) AS n FROM watch_log WHERE user_id = ? AND at >= ? AND filler_skipped = 0 GROUP BY d`).bind(id, since).all<{ d: number; n: number }>(),
+    env.DB.prepare('SELECT COUNT(DISTINCT (at + ' + TZ + ') / 86400) AS n FROM watch_log WHERE user_id = ? AND filler_skipped = 0').bind(id).first<{ n: number }>(),
+  ]);
+  const genres = new Map<string, number>();
+  let minutes = 0;
+  const byFormat = new Map<string, number>(), byStatus: Partial<Record<Status, number>> = {};
+  const scores = Array.from({ length: 10 }, () => 0);
+  for (const r of rows.results) {
+    const m = Math.max(0, r.episode || 0) * (r.duration_min || 24);
+    minutes += m;
+    if (STATUS_ORDER.includes(r.status)) byStatus[r.status as Status] = (byStatus[r.status as Status] ?? 0) + m;
+    if (m) byFormat.set(formatLabel(r.kind), (byFormat.get(formatLabel(r.kind)) ?? 0) + m);
+    if (r.score >= 1 && r.score <= 10) scores[r.score - 1]++;
+    if (r.status !== 'completed') continue;
+    try { for (const g of JSON.parse(r.genres || '[]')) if (typeof g === 'string' && !BANNED_GENRES.has(g)) genres.set(g, (genres.get(g) ?? 0) + 1); } catch { /* пропускаем */ }
+  }
+  // Любимые: досмотренные с самыми высокими личными оценками (саму оценку не отдаём)
+  // Сначала явное «Избранное», затем досмотренные с высокими оценками
+  const explicit = rows.results.filter((r) => r.favorite_at).sort((a, b) => b.favorite_at - a.favorite_at);
+  const byScore = rows.results.filter((r) => !r.favorite_at && r.status === 'completed' && r.score >= 8).sort((a, b) => b.score - a.score);
+  const favorites: ProfileListItem[] = withFavorites
+    ? [...explicit, ...byScore].slice(0, 6).map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total }))
+    : [];
+  const activity: Record<string, number> = {};
+  for (const d of days.results) activity[dayOf(d.d * 86400 - TZ, TZ)] = d.n;
+  return {
+    favorites,
+    genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n })),
+    activity,
+    hours: Math.round(minutes / 60),
+    activeDays: total?.n ?? 0,
+    timeByFormat: [...byFormat].sort((a, b) => b[1] - a[1]).map(([name, m]) => ({ name, hours: Math.round(m / 6) / 10 })),
+    timeByStatus: Object.fromEntries(Object.entries(byStatus).map(([k, m]) => [k, Math.round((m ?? 0) / 6) / 10])),
+    scoreDist: scores,
+  };
+}
+
+/** Формат для статистики времени: ТВ-сериал, фильм, OVA, ONA, спешл, клип. */
+export function formatLabel(kind: string | null): string {
+  const k = (kind || '').toLowerCase();
+  if (/п\/ф|фильм|movie/.test(k)) return 'Фильмы';
+  if (k.includes('ova')) return 'OVA';
+  if (k.includes('ona')) return 'ONA';
+  if (k.includes('спешл') || k.includes('special')) return 'Спешлы';
+  if (k.includes('клип') || k.includes('music')) return 'Клипы';
+  if (k.includes('м.') || k.includes('коротк')) return 'Короткие сериалы';
+  return 'ТВ-сериалы';
+}

@@ -2,7 +2,7 @@
 // Контракт: docs/API_CONTRACTS.md (dev-sync), типы: shared/platform.ts.
 import type { Ctx } from '../routes';
 import type { HistoryPage, NotificationSettings, NotifyMode, StatsBucket } from '../../shared/platform';
-import { requireUser } from './auth';
+import { currentUser, requireUser, userOffset } from './auth';
 import { body, bad, notFound, json, now, type Router } from './http';
 import { getEntry, upsertEntry, entryAsAnime } from './entries';
 import { getAnime } from './yani';
@@ -20,6 +20,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
   // ---------- BACKEND-002: история ----------
   router.get('/api/history', async (req, { env, url }) => {
     const u = await requireUser(req, env);
+    const off = userOffset(u);
     const q = url.searchParams;
     const limitRaw = q.get('limit');
     const limit = limitRaw === null ? HISTORY_PAGE : Number(limitRaw);
@@ -33,7 +34,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
     for (const [key, edge] of [['from', 0], ['to', 1]] as const) {
       const raw = q.get(key);
       if (raw === null) continue;
-      const t = parseDay(raw);
+      const t = parseDay(raw, off);
       if (t === null) throw bad(`${key}: дата YYYY-MM-DD`);
       where.push(edge ? 'w.at < ?' : 'w.at >= ?');
       args.push(edge ? t + DAY : t);
@@ -56,16 +57,26 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
        WHERE ${where.join(' AND ')} ORDER BY w.at ${dir}, w.rowid ${dir} LIMIT ?`,
     ).bind(...args, limit + 1).all<HistoryRow>()).results;
     const page = rows.slice(0, limit);
+    // Тайтл убрали из трекера, а история осталась: подтягиваем название из каталога (кэш 6 ч), не больше 12 тайтлов за запрос
+    const missing = [...new Set(page.filter((r) => !r.url).map((r) => r.anime_id))].slice(0, 12);
+    if (missing.length) {
+      const found = new Map((await Promise.all(missing.map((id) => getAnime(id).catch(() => null)))).filter((a): a is NonNullable<typeof a> => !!a).map((a) => [a.id, a]));
+      for (const r of page) {
+        const a = !r.url ? found.get(r.anime_id) : undefined;
+        if (a) { r.title = a.title; r.url = a.url; r.poster = a.poster; }
+      }
+    }
     const last = page[page.length - 1];
-    const res: HistoryPage = { items: page.map(toHistoryItem), nextCursor: rows.length > limit && last ? encodeCursor(last.at, last.id) : null };
+    const res: HistoryPage = { items: page.map((r) => toHistoryItem(r, off)), nextCursor: rows.length > limit && last ? encodeCursor(last.at, last.id) : null };
     return json(res);
   });
 
   router.get('/api/stats/period', async (req, { env, url }) => {
     const u = await requireUser(req, env);
     const q = url.searchParams;
+    const off = userOffset(u);
     const from = q.get('from') ?? '', to = q.get('to') ?? '';
-    const start = parseDay(from), endDay = parseDay(to);
+    const start = parseDay(from, off), endDay = parseDay(to, off);
     if (start === null || endDay === null) throw bad('from и to: даты YYYY-MM-DD');
     if (from > to) throw bad('from позже to');
     const bucket = (q.get('bucket') ?? 'day') as StatsBucket;
@@ -84,7 +95,7 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
     ]);
     return json(summarizePeriod({
       from, to, bucket, since: since?.t ?? null, rows: rows.results, completed: completed?.n ?? 0,
-      genres: new Map(genres.results.map((g) => [g.anime_id, g.genres])),
+      genres: new Map(genres.results.map((g) => [g.anime_id, g.genres])), offset: off,
     }));
   });
 
@@ -143,9 +154,33 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
   router.put('/api/collections/:id', async (req, { env }, { id }) => {
     const u = await requireUser(req, env);
     const row = await ownCollection(env, u.id, id);
-    const b = await body<{ name?: unknown; note?: unknown }>(req);
-    await renameCollection(env, row, u.id, b.name === undefined ? undefined : cleanName(b.name), b.note === undefined ? undefined : cleanNote(b.note));
+    const b = await body<{ name?: unknown; note?: unknown; isPublic?: unknown }>(req);
+    if (b.isPublic !== undefined) {
+      if (typeof b.isPublic !== 'boolean') throw bad('isPublic');
+      await env.DB.prepare('UPDATE collections SET is_public = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(b.isPublic ? 1 : 0, now(), row.id, u.id).run();
+    }
+    if (b.name !== undefined || b.note !== undefined) await renameCollection(env, row, u.id, b.name === undefined ? undefined : cleanName(b.name), b.note === undefined ? undefined : cleanNote(b.note));
     return json({ collection: await loadCollection(env, await ownCollection(env, u.id, id)) });
+  });
+
+  /** Открытые коллекции профиля (владелец видит и закрытые). */
+  router.get('/api/social/profiles/:handle/collections', async (req, { env }, { handle }) => {
+    const p = await env.DB.prepare('SELECT user_id FROM social_profiles WHERE handle = ? AND enabled = 1 AND moderated = 0').bind(String(handle).toLowerCase()).first<{ user_id: number }>();
+    if (!p) throw notFound('Профиль не найден');
+    const u = await currentUser(req, env);
+    return json({ items: await listCollections(env, p.user_id, u?.id !== p.user_id) });
+  });
+
+  /** Просмотр чужой открытой коллекции. */
+  router.get('/api/collections/:id/view', async (req, { env }, { id }) => {
+    const n = posId(id);
+    if (!n) throw notFound('Коллекция не найдена');
+    const u = await currentUser(req, env);
+    const row = await env.DB.prepare(`SELECT c.id, c.name, c.note, c.created_at, c.updated_at, c.is_public, c.user_id, p.handle, p.display_name, p.avatar
+      FROM collections c JOIN social_profiles p ON p.user_id = c.user_id WHERE c.id = ? AND p.enabled = 1 AND p.moderated = 0`).bind(n).first<any>();
+    if (!row || (!row.is_public && row.user_id !== u?.id)) throw notFound('Коллекция не найдена или закрыта');
+    const c = await loadCollection(env, row);
+    return json({ collection: { ...c, owner: { handle: row.handle, displayName: row.display_name, avatar: row.avatar ?? null } } });
   });
 
   router.del('/api/collections/:id', async (req, { env }, { id }) => {

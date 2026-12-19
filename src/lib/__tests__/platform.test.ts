@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { bucketFor, dayLabel, fillersAhead, groupByDay, moveId, orNoData, presetRange, rangeText, shiftDay, signalLabel, todayTashkent, validRange } from '../platform';
 
+import { setZone } from '../zone';
+
 const NOW = Date.UTC(2026, 11, 18, 21, 0); // 19 декабря 02:00 по Ташкенту
+setZone('Asia/Tashkent');
 
 describe('периоды статистики', () => {
-  it('сегодня считается по Ташкенту', () => {
+  it('сегодня считается в поясе пользователя', () => {
     expect(todayTashkent(NOW)).toBe('2026-12-19');
+    setZone('Europe/Moscow');
+    expect(todayTashkent(NOW)).toBe('2026-12-19'); // 00:00 по Москве
+    setZone('Europe/London');
+    expect(todayTashkent(NOW)).toBe('2026-12-18');
+    setZone('Asia/Tashkent');
     expect(shiftDay('2026-03-01', -1)).toBe('2026-02-28');
   });
   it('пресеты укладываются в лимиты сервера', () => {

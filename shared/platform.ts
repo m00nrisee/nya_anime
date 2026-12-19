@@ -62,6 +62,8 @@ export interface CollectionSummary {
   note: string;
   count: number;
   posters: string[];          // до 4 первых постеров по порядку
+  /** Видна в публичном профиле. */
+  isPublic?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -73,7 +75,7 @@ export interface CollectionItem {
   position: number;           // 0..n-1
   addedAt: number;
 }
-export interface Collection extends Omit<CollectionSummary, 'posters'> { items: CollectionItem[] }
+export interface Collection extends Omit<CollectionSummary, 'posters'> { items: CollectionItem[]; owner?: { handle: string; displayName: string; avatar: string | null } | null }
 
 // ---------- BACKEND-004: рекомендации ----------
 

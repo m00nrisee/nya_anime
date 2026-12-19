@@ -1,5 +1,8 @@
+import { ToTop } from './components/ToTop';
+import { HolidayDecor } from './components/Holiday';
 import type React from 'react';
-import { lazy, Suspense, useEffect } from 'react';
+import { Fragment, lazy, Suspense, useEffect } from 'react';
+import { usePrefs } from './lib/prefs';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
 import { WatchReturn } from './components/WatchReturn';
@@ -15,13 +18,23 @@ const Tracker = lazy(() => import('./pages/Tracker'));
 const Top100 = lazy(() => import('./pages/Top100'));
 const Community = lazy(() => import('./pages/Community'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
-const Guides = lazy(() => import('./pages/Guides'));
+const People = lazy(() => import('./pages/People'));
+const News = lazy(() => import('./pages/News'));
+const NewsPostPage = lazy(() => import('./pages/News').then((m) => ({ default: m.NewsPostPage })));
+const PublicCollection = lazy(() => import('./pages/Collections').then((m) => ({ default: m.PublicCollection })));
+const ProfileSettings = lazy(() => import('./pages/ProfileSettings'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Genres = lazy(() => import('./pages/Genres'));
+const Franchises = lazy(() => import('./pages/Franchises'));
+const FranchisePage = lazy(() => import('./pages/Franchises').then((m) => ({ default: m.FranchisePage })));
 const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Login = lazy(() => import('./pages/Login'));
 const Settings = lazy(() => import('./pages/Settings'));
 const History = lazy(() => import('./pages/History'));
+const Journal = lazy(() => import('./pages/Journal'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
@@ -36,29 +49,58 @@ function Private({ children }: { children: React.ReactElement }) {
 
 export default function App() {
   const loc = useLocation();
+  // Смена языка перерисовывает весь интерфейс
+  const { lang } = usePrefs();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
+  // Ссылка с якорем (например /settings#s-notify): ждём, пока раздел появится, и прокручиваем к нему
+  useEffect(() => {
+    if (!loc.hash || loc.pathname.startsWith('/anime/')) return;
+    let n = 0;
+    const id = loc.hash.slice(1);
+    const tick = window.setInterval(() => {
+      const el = document.getElementById(decodeURIComponent(id));
+      if (el || ++n > 30) { window.clearInterval(tick); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }, 100);
+    return () => window.clearInterval(tick);
+  }, [loc.pathname, loc.hash]);
   return (
-    <>
+    <Fragment key={lang}>
       <Header />
       <WatchReturn />
+      <HolidayDecor />
+      <ToTop />
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/anime/:id" element={<Title />} />
-          {WatchPreview ? <Route path="/watch-preview/:id" element={<WatchPreview />} /> : null}
+          {WatchPreview ? <Route path="/watch-preview/:id" element={<Private><WatchPreview /></Private>} /> : null}
           <Route path="/catalog" element={<Catalog />} />
+          <Route path="/catalog/ongoing" element={<Catalog key="ongoing" preset="ongoing" />} />
+          <Route path="/catalog/announces" element={<Catalog key="announces" preset="announcement" />} />
+          <Route path="/genres" element={<Genres />} />
+          <Route path="/franchises" element={<Franchises />} />
+          <Route path="/franchises/:key" element={<FranchisePage />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/top100" element={<Top100 />} />
           <Route path="/community" element={<Community />} />
           <Route path="/u/:handle" element={<PublicProfile />} />
-          <Route path="/guides" element={<Guides />} />
+          <Route path="/people" element={<People />} />
+          <Route path="/news" element={<News />} />
+          <Route path="/news/:id" element={<NewsPostPage />} />
+          <Route path="/c/:id" element={<PublicCollection />} />
+          <Route path="/profile" element={<Private><ProfileSettings /></Private>} />
+          <Route path="/messages" element={<Private><Messages /></Private>} />
+          <Route path="/messages/:handle" element={<Private><Messages /></Private>} />
+          <Route path="/notifications" element={<Private><Notifications /></Private>} />
+          <Route path="/guides" element={<Navigate to="/franchises?tab=guides" replace />} />
           <Route path="/tops" element={<Private><Tops /></Private>} />
           <Route path="/tracker" element={<Private><Tracker /></Private>} />
           <Route path="/import" element={<Private><ImportList /></Private>} />
           <Route path="/wrapped" element={<Private><Wrapped /></Private>} />
           <Route path="/history" element={<Private><History /></Private>} />
+          <Route path="/journal" element={<Private><Journal /></Private>} />
           <Route path="/collections" element={<Private><Collections /></Private>} />
           <Route path="/collections/:id" element={<Private><CollectionPage /></Private>} />
           <Route path="/reports" element={<Private><Reports /></Private>} />
@@ -68,7 +110,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-    </>
+    </Fragment>
   );
 }
 
@@ -82,4 +124,3 @@ function NotFound() {
     </main>
   );
 }
-

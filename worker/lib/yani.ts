@@ -65,6 +65,8 @@ export function toCard(a: any): AnimeCard {
   };
 }
 
+const SEASONS = ['Зима', 'Весна', 'Лето', 'Осень'];
+
 export function toFull(a: any): AnimeFull {
   const card = toCard(a);
   const order: ViewingItem[] = (a.viewing_order || []).map((v: any) => ({
@@ -96,6 +98,10 @@ export function toFull(a: any): AnimeFull {
     malId: a.remote_ids?.myanimelist_id || null,
     shikimoriId: a.remote_ids?.shikimori_id || null,
     viewingOrder: order,
+    season: a.season >= 1 && a.season <= 4 && a.year ? `${SEASONS[a.season - 1]} ${a.year}` : null,
+    source: typeof a.original === 'string' && a.original ? a.original : null,
+    directors: (a.creators || []).map((c: any) => c.title).filter((t: unknown) => typeof t === 'string' && t).slice(0, 3),
+    views: typeof a.views === 'number' && a.views > 0 ? a.views : null,
   };
 }
 
@@ -118,19 +124,20 @@ export async function catalog(params: URLSearchParams): Promise<AnimeCard[]> {
   return r.filter((a) => !isBanned(a)).map(toCard);
 }
 
-export async function schedule(): Promise<ScheduleItem[]> {
+/** withPrev — добавить уже вышедшие предыдущие серии (aired: true) для вкладки «Вчера». */
+export async function schedule(withPrev = false): Promise<ScheduleItem[]> {
   const r = await yani<any[]>('/anime/schedule', 900);
+  // Кроме следующей серии отдаём и уже вышедшую предыдущую: из неё строится вкладка «Вчера»
   return r
-    .filter((a) => a.episodes?.next_date)
-    .map((a) => ({
-      id: a.anime_id,
-      url: a.anime_url,
-      title: a.title,
-      poster: pick(a.poster, 'big', 'medium', 'small'),
-      next: a.episodes.next_date,
-      episode: (a.episodes.aired || 0) + 1,
-      total: a.episodes.count || 0,
-    }));
+    .filter((a) => a.episodes?.next_date || a.episodes?.prev_date)
+    .flatMap((a) => {
+      const base = { id: a.anime_id, url: a.anime_url, title: a.title, poster: pick(a.poster, 'big', 'medium', 'small'), total: a.episodes.count || 0 };
+      const aired = a.episodes.aired || 0;
+      return [
+        ...(withPrev && a.episodes.prev_date && aired > 0 ? [{ ...base, next: a.episodes.prev_date, episode: aired, aired: true }] : []),
+        ...(a.episodes.next_date ? [{ ...base, next: a.episodes.next_date, episode: aired + 1 }] : []),
+      ];
+    });
 }
 
 export async function recommendations(id: number): Promise<AnimeCard[]> {

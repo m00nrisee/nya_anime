@@ -1,3 +1,4 @@
+import { DEFAULT_TZ, isTimeZone, tzOffset } from '../../shared/timezone';
 import type { Env } from '../env';
 import type { User } from '../../shared/types';
 import { HttpError, now } from './http';
@@ -48,6 +49,8 @@ export interface UserRow {
   notify_reports: number;
   ai_day: string | null;
   ai_used: number;
+  tz: string | null;
+  ui_prefs?: string | null;
 }
 
 export const toUser = (r: UserRow): User => ({
@@ -58,9 +61,14 @@ export const toUser = (r: UserRow): User => ({
   telegram: { linked: !!r.tg_chat_id, username: r.tg_username },
   notifyEpisodes: !!r.notify_episodes,
   notifyReports: !!r.notify_reports,
+  tz: r.tz && isTimeZone(r.tz) ? r.tz : DEFAULT_TZ,
+  uiPrefs: (() => { try { return JSON.parse(r.ui_prefs || '{}'); } catch { return {}; } })(),
 });
 
-const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used';
+/** Смещение часового пояса пользователя от UTC в секундах на текущий момент. */
+export const userOffset = (u: { tz?: string | null } | null | undefined) => tzOffset(u?.tz ?? null);
+
+const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used, u.tz, u.ui_prefs';
 
 export function readCookie(req: Request, name = COOKIE) {
   const c = req.headers.get('cookie') || '';
@@ -110,17 +118,3 @@ export async function sha256(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Пользователь расширения: заголовок `Authorization: Bearer nya_…`. Куки здесь не используются. */
-export async function requireExtUser(req: Request, env: Env) {
-  const h = req.headers.get('authorization') || '';
-  const m = /^Bearer\s+(nya_[0-9a-f]{40,})$/i.exec(h.trim());
-  if (!m) throw new HttpError(401, 'Нет токена расширения');
-  const row = await env.DB.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.ext_token_hash = ?`).bind(await sha256(m[1])).first<UserRow>();
-  if (!row) throw new HttpError(401, 'Токен не подходит: создай новый в настройках Nya');
-  return row;
-}
-
-export async function hasExtToken(env: Env, userId: number) {
-  const r = await env.DB.prepare('SELECT ext_token_hash FROM users WHERE id = ?').bind(userId).first<{ ext_token_hash: string | null }>();
-  return !!r?.ext_token_hash;
-}

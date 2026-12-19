@@ -5,16 +5,16 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "wrangler dev --port 8787 --local --local-upstream localhost:8787",
-    "dev:kodik": "node --env-file=.dev.vars scripts/dev-kodik-bridge.mjs",
-    "build": "node scripts/pack-extension.mjs && tsc -b && vite build",
+    "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "db:migrate:local": "wrangler d1 migrations apply nya --local",
     "db:migrate": "wrangler d1 migrations apply nya --remote",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
-    "verify": "npm test && npm run typecheck && npm run build && node scripts/verify-release.mjs",
     "context": "node scripts/pack-context.mjs",
-    "test:ui": "vitest run src"
+    "test:ui": "vitest run src",
+    "dev:kodik": "node --env-file=.dev.vars scripts/dev-kodik-bridge.mjs",
+    "verify": "npm test && npm run typecheck && npm run build && node scripts/verify-release.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

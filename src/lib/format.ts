@@ -3,14 +3,15 @@ export const plural = (n: number, a: string, b: string, c: string) =>
 
 export const eps = (n: number) => `${n} ${plural(n, 'серия', 'серии', 'серий')}`;
 
-/** Время по Ташкенту (UTC+5), не зависит от часового пояса браузера. */
-const TZ = 5 * 3600;
-export const tash = (unix: number) => new Date((unix + TZ) * 1000);
+import { zoneOffset } from './zone';
+
+/** Время в часовом поясе пользователя (из настроек; у гостя — пояс браузера). Поля читать через getUTC*. */
+export const tash = (unix: number) => new Date((unix + zoneOffset(unix)) * 1000);
 export const hhmm = (unix: number) => {
   const d = tash(unix);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
-export const dayIndex = (unix: number) => Math.floor((unix + TZ) / 86400);
+export const dayIndex = (unix: number) => Math.floor((unix + zoneOffset(unix)) / 86400);
 export const WEEKDAY = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
 export const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 export const MONTH_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -31,3 +32,15 @@ export const fmtDate = (unix: number) => {
   const d = tash(unix);
   return `${d.getUTCDate()} ${MONTH_GEN[d.getUTCMonth()]}`;
 };
+
+/** «5 мин назад», «вчера», «12 марта» — для комментариев и сообщений. */
+export function ago(unix: number, nowSec = Math.floor(Date.now() / 1000)) {
+  const d = nowSec - unix;
+  if (d < 60) return 'только что';
+  if (d < 3600) return `${Math.floor(d / 60)} мин назад`;
+  if (d < 86400) return `${Math.floor(d / 3600)} ч назад`;
+  if (dayIndex(nowSec) - dayIndex(unix) === 1) return 'вчера, ' + hhmm(unix);
+  const t = tash(unix);
+  const y = tash(nowSec).getUTCFullYear() === t.getUTCFullYear() ? '' : ' ' + t.getUTCFullYear();
+  return `${t.getUTCDate()} ${MONTH_GEN[t.getUTCMonth()]}${y}`;
+}

@@ -8,6 +8,7 @@ import { creditCompleted, creditGuideRange, summarizeCredits, type EpisodeCredit
 import { activeSkipSegment, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 import { adjacentEpisode, autoAdvanceTarget, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { playbackResumePoint, updatePlaybackCheckpoint, creditExplicitSkip, creditedPlayback, type PlaybackCheckpoint, type PlaybackSample, type PlayedRange } from '../../shared/playbackProgress';
+import { Checkbox, Toggle } from '../components/ds';
 import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
@@ -235,16 +236,16 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               <button className="btn ghost" disabled={next.episode === null} aria-label={next.episode === null ? 'Следующая серия недоступна' : `Следующая серия ${next.episode}`} onClick={() => go(next)}>{next.episode === null ? 'Следующая' : `${next.episode} серия`} →</button>
             </div>
             <div className="watch-preview-options">
-              <label><input type="checkbox" checked={skipFillers} disabled={!marks.length} onChange={e => changePrefs({skipFillers:e.target.checked})} />Пропускать известные филлеры и пересказы</label>
-              {mode==='official'?<label><input type="checkbox" checked={autoResume} onChange={e => changePrefs({autoResume:e.target.checked})} />Автоматически продолжать с сохранённой позиции</label>:null}
-              <label><input type="checkbox" checked={autoAdvance} onChange={e => changePrefs({autoAdvance:e.target.checked})} />Автопереход после завершения</label>
+              <Checkbox checked={skipFillers} disabled={!marks.length} onChange={v=>changePrefs({skipFillers:v})} label="Пропускать филлеры и пересказы" />
+              {mode==='official'?<Checkbox checked={autoResume} onChange={v=>changePrefs({autoResume:v})} label="Автоматически продолжать просмотр" />:null}
+              <Checkbox checked={autoAdvance} onChange={v=>changePrefs({autoAdvance:v})} label="Автопереход к следующей серии" />
             </div>
             {currentKind && selected!==null && selected>watched && !creditedSet.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
             {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. </div>:null}
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
             {mode==='official'?<div className="col" style={{gap:8}}>
-              <label className="row" style={{gap:8}}><input type="checkbox" checked={syncEnabled} onChange={e=>setSyncEnabled(e.target.checked)} />Сохранять прогресс и озвучку в локальный аккаунт</label>
+              <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранение прогресса и озвучки" sub="Локальный аккаунт" />
               <div className="watch-preview-note" role="status">{syncEnabled?('В трекере: '+syncedEpisode+' / '+count+(queue.length?' · в очереди: '+queue.length:'')+(syncNote?' · '+syncNote:'')):'Без сохранения в аккаунт. Включи настройку до открытия плеера.'}</div>
               {syncError?<div className="err" role="alert">{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить</button></div>:null}
             </div>:<div className="watch-preview-note">Свой файл не изменяет историю аккаунта.</div>}

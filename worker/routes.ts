@@ -1,13 +1,22 @@
+import { registerKodikRoutes } from './lib/kodikRoutes';
 import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
+import { registerCommunityRoutes } from './lib/communityRoutes';
+import { registerAvatarRoutes } from './lib/avatarRoutes';
+import { registerPostRoutes } from './lib/postRoutes';
+import { registerImportRoutes } from './lib/importRoutes';
+import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
+import { registerDesignRoutes } from './lib/designRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
-import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, requireExtUser, hasExtToken, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
-import { getAnime, search, catalog, schedule, GENRES } from './lib/yani';
-import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
+import { DEFAULT_TZ, isTimeZone } from '../shared/timezone';
+import { readUiPrefs } from '../shared/uiPrefs';
+import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, userOffset, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
+import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
+import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow, logRemoval } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
 import { nameKey } from './lib/collections';
@@ -15,24 +24,15 @@ import { COLLECTION_LIMIT, COLLECTION_ITEM_LIMIT } from '../shared/platform';
 import { rankPersonal, summarizeYear, yearBounds, type WrappedRow } from './lib/personal';
 import { validateImportRequest, importMismatch } from '../shared/externalImport';
 import { storyTerms, mergeStoryResults } from './lib/storySearch';
-import { loadEncyclopedia } from './lib/wikidata';
 import { limitAuth } from './lib/auth-limit';
 import { getGuide, saveArcs } from './lib/guide';
-import { lookupAniSkip } from './lib/aniskip';
-import { validVideoDuration } from '../shared/skipTimes';
-import { readWatchMarkers } from '../shared/watchNavigation';
-import { parseKodikResume } from '../shared/kodikResume';
-import { planKodikProgress } from './lib/kodikProgressPlan';
-import { readKodikHistory,writeKodikCredit } from './lib/kodikProgressStore';
-import { playbackStatus } from './lib/playback';
-import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './lib/kodikLookup';
-import { authorizedTitle,parsePreviewOrigins } from './lib/kodikSource';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import { handleUpdate, tg } from './lib/telegram';
 import { seedOwner } from './seed';
 import { sendReport } from './lib/notify';
 import top100 from './data/top100.json';
 import guidesArchive from './data/guides.json';
+import franchises from './data/franchises.json';
 
 export interface Ctx {
   env: Env;
@@ -43,6 +43,13 @@ export interface Ctx {
 export const router = new Router<Ctx>();
 registerSocialRoutes(router);
 registerPlatformRoutes(router);
+registerCommunityRoutes(router);
+registerAvatarRoutes(router);
+registerPostRoutes(router);
+registerImportRoutes(router);
+registerSecurityRoutes(router);
+registerDesignRoutes(router);
+registerKodikRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -57,8 +64,10 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 
 router.post('/api/auth/register', async (req, { env, url }) => {
   await limitAuth(req, env, 'register');
-  const b = await body<{ login?: string; name?: string; password?: string }>(req);
+  const b = await body<{ login?: string; name?: string; password?: string; tz?: string }>(req);
   const login = String(b.login || '').trim();
+  // Пояс из браузера; неизвестный — по умолчанию (Ташкент)
+  const tz = isTimeZone(b.tz) ? b.tz : DEFAULT_TZ;
   const password = String(b.password || '');
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(login)) throw bad('Логин: 3–32 символа, латиница, цифры, точка, дефис, подчёркивание');
   if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
@@ -69,14 +78,14 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
   const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
-  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
-    .bind(login, name, hash, salt, now(), bootstrap ? 1 : 0)
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), tz, bootstrap ? 1 : 0)
     .run();
   if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
   if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
-  const cookie = await createSession(env, id, url.protocol === 'https:');
+  const cookie = await openSession(env, req, id, url.protocol === 'https:', 'register');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
 
@@ -88,7 +97,7 @@ router.post('/api/auth/login', async (req, { env, url }) => {
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);
   if (!safeEqual(hash, row.pass_hash)) throw new HttpError(401, 'Неверный логин или пароль');
-  const cookie = await createSession(env, row.id, url.protocol === 'https:');
+  const cookie = await openSession(env, req, row.id, url.protocol === 'https:', 'password');
   return json({ user: toUser((await userById(env, row.id))!) }, { headers: { 'set-cookie': cookie } });
 });
 
@@ -101,7 +110,15 @@ router.get('/api/me', async (req, { env }) => {
 
 router.put('/api/me', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string }>(req);
+  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string; tz?: string; uiPrefs?: unknown }>(req);
+  if (b.uiPrefs !== undefined) {
+    if (!b.uiPrefs || typeof b.uiPrefs !== 'object') throw bad('uiPrefs');
+    await env.DB.prepare('UPDATE users SET ui_prefs = ? WHERE id = ?').bind(JSON.stringify(readUiPrefs(b.uiPrefs)), u.id).run();
+  }
+  if (b.tz !== undefined) {
+    if (!isTimeZone(b.tz)) throw bad('Неизвестный часовой пояс');
+    await env.DB.prepare('UPDATE users SET tz = ? WHERE id = ?').bind(b.tz, u.id).run();
+  }
   if (b.name !== undefined) await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(String(b.name).trim().slice(0, 40) || u.login, u.id).run();
   if (b.notifyEpisodes !== undefined) await env.DB.prepare('UPDATE users SET notify_episodes = ? WHERE id = ?').bind(b.notifyEpisodes ? 1 : 0, u.id).run();
   if (b.notifyReports !== undefined) await env.DB.prepare('UPDATE users SET notify_reports = ? WHERE id = ?').bind(b.notifyReports ? 1 : 0, u.id).run();
@@ -133,25 +150,6 @@ router.del('/api/me/telegram', async (req, { env }) => {
   const u = await requireUser(req, env);
   await env.DB.prepare('UPDATE users SET tg_chat_id = NULL, tg_username = NULL WHERE id = ?').bind(u.id).run();
   return json({ user: toUser((await userById(env, u.id))!) });
-});
-
-// Токен для расширения браузера. Показываем один раз, в базе только хеш.
-router.get('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  return json({ active: await hasExtToken(env, u.id) });
-});
-
-router.post('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  const token = 'nya_' + randomToken(24);
-  await env.DB.prepare('UPDATE users SET ext_token_hash = ? WHERE id = ?').bind(await sha256(token), u.id).run();
-  return json({ token });
-});
-
-router.del('/api/me/ext-token', async (req, { env }) => {
-  const u = await requireUser(req, env);
-  await env.DB.prepare('UPDATE users SET ext_token_hash = NULL WHERE id = ?').bind(u.id).run();
-  return json({ ok: true });
 });
 
 router.get('/api/me/export', async (req, { env }) => {
@@ -238,130 +236,45 @@ router.post('/api/me/import', async (req, { env }) => {
 
 // ---------- Тайтлы ----------
 
-router.get('/api/playback/status', () => json(playbackStatus()));
-// Local metadata smoke only; not an embed or a public proxy.
-router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
-  if(env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({state:'disabled',reason:'provider_not_configured'});
-  const u=await requireUser(req,env);
-  if(u.role!=='admin')throw new HttpError(403,'Только для админа');
-  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
-  if(!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json({state:'unavailable',reason:'provider_unavailable'});
-  const a=await getAnime(id).catch(()=>null);
-  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement')return json({state:'unavailable',reason:'title_not_available'});
-  const total=a.episodes?.count??0, aired=a.episodes?.aired|| (a.statusAlias==='released'?(total|| (a.kindAlias==='movie'?1:0)):0);
-  if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
-  const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
-  if(!kind)return json({state:'unavailable',reason:'title_not_available'});
-  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
-});
-
-// Local, explicit per-title authorization only. No public embed route.
-router.get('/api/playback/preview-source/:id', async(req,{env,url},{id})=>{
- const disabled={state:'disabled',reason:'provider_not_configured'};
- const unavailable={state:'unavailable',reason:'title_not_available'};
- if(env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json(disabled);
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
- const episode=url.searchParams.get('episode')??'',track=url.searchParams.get('track')??'';
- if(!/^\d{1,10}$/.test(id)||!/^\d{1,6}$/.test(episode)||!/^\d{1,10}$/.test(track)||Number(episode)<1||Number(track)<1)throw bad('Некорректный выбор');
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json(disabled);
- const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
- const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
- const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
- if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
- return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
-});
-
-
- // Local account writes only; same source permission checks as preview-source.
-router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
- if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))
-  throw new HttpError(403,'Сохранение локального прогресса отключено');
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
- if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw new HttpError(403,'Источник не настроен');
- const c=await body<Record<string,unknown>>(req,32768);
- if(!posInt(c.episode)||c.episode>100000)throw bad('Некорректная серия');
- const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
- const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
- const aired=Math.min(rawAired,total||rawAired);
- const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
- if(!kind||!posInt(aired)||aired>100000||c.episode>aired)throw bad('Серия недоступна');
- const history=await readKodikHistory(env,u.id,a.id);
- const markerRow=await env.DB.prepare('SELECT data FROM guides WHERE anime_id=?').bind(a.id).first<{data:string}>();
- let guide:unknown;
- if(markerRow){try{guide=JSON.parse(markerRow.data);}catch{/* no unverified markers */}}
- if(guide===undefined)guide=(guidesArchive as Record<string,unknown>)[String(a.id)];
- const markers=readWatchMarkers(a.id,guide).markers;
- const skipTimes=new Map<number,{duration:number;segments:readonly import('../shared/skipTimes').SkipSegment[]}>();
- if(c.kind==='played'){
-  if(typeof c.trackId!=='string'||!/^\d{1,10}$/.test(c.trackId)||!posInt(c.season)||!validVideoDuration(c.duration))throw bad('Некорректный источник');
-  const source=await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,c.episode,c.trackId,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
-  if(source.state!=='available'||source.season!==c.season)throw new HttpError(409,'Источник не подтверждён');
-  if(Array.isArray(c.approvedSkips)&&c.approvedSkips.length){
-   if(env.ANISKIP_PREVIEW!=='1'||!a.malId)throw bad('Таймкоды недоступны');
-   const times=await lookupAniSkip(a.malId,c.episode,c.duration);
-   if(times.state!=='available')throw new HttpError(409,'Таймкоды не подтверждены');
-   skipTimes.set(c.episode,{duration:times.duration,segments:times.segments});
-  }
- }
- const plan=planKodikProgress([c],{...history,aired,markers,nominalSeconds:a.durationMin?a.durationMin*60:null,skipTimes});
- if(plan.state!=='ready')throw bad('Просмотр или пропуск не подтверждён');
- const result=plan.rows.length?await writeKodikCredit(env,u.id,a,aired,plan.rows[0]):{changed:false};
- const actual=await readKodikHistory(env,u.id,a.id);
- return json({state:'saved',changed:result.changed,contiguous:actual.contiguous});
-});
-
-
-async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
- if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))
-  throw new HttpError(403,'Сохранение позиции отключено');
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
- if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
- const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
- const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
- const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!kind||!posInt(aired)||aired>100000||!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw bad('Источник недоступен');
- return {u,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
-}
-async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
- if(!posInt(ep)||ep>c.ctx.aired||typeof track!=='string'||!/^\d{1,10}$/.test(track))throw bad('Некорректный выбор');
- const source=await lookupKodikSource(c.ctx,c.token,ep,track,c.origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
- if(source.state!=='available')throw new HttpError(409,'Источник не подтверждён');
- return {ep,track,season:source.season,hash:await sha256(source.url)};
-}
-router.get('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
- const c=await kodikResumeContext(req,env,url,id);
- const track=url.searchParams.get('track');
- if(!track){
-  const row=await env.DB.prepare('SELECT track_id,episode FROM kodik_resume WHERE user_id=? AND anime_id=? ORDER BY updated_at DESC LIMIT 1').bind(c.u.id,c.ctx.animeId).first<{track_id:string;episode:number}>();
-  return json({preferredTrack:row?.track_id??null,episode:row?.episode??null});
- }
- const s=await resolveResumeSource(env,c,Number(url.searchParams.get('episode')),track);
- const row=await env.DB.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash).first<{checkpoint:string}>();
- let checkpoint=null;try{if(row)checkpoint=parseKodikResume(JSON.parse(row.checkpoint));}catch{/* invalid old record */}
- return json({checkpoint,sourceHash:s.hash});
-});
-router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
- const c=await kodikResumeContext(req,env,url,id);
- const b=await body<Record<string,unknown>>(req,32768);
- const checkpoint=parseKodikResume(b.checkpoint);
- if(!checkpoint)throw bad('Некорректная позиция');
- const s=await resolveResumeSource(env,c,b.episode,b.trackId);
- // Reject stale browser writes to a replaced montage by matching the exact
- // source digest supplied with the currently open, authorized iframe.
- if(b.season!==s.season||b.sourceHash!==s.hash)throw new HttpError(409,'Источник изменился');
- await env.DB.prepare(`INSERT INTO kodik_resume(user_id,anime_id,episode,track_id,season,source_hash,checkpoint,updated_at)
- VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,anime_id,episode,track_id,season) DO UPDATE SET source_hash=excluded.source_hash,checkpoint=excluded.checkpoint,updated_at=excluded.updated_at`).bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash,JSON.stringify(checkpoint),Date.now()).run();
- return json({ok:true});
-});
-
 router.get('/api/genres', () => json({ genres: GENRES }));
+
+/** Плитки жанров: по три постера самых популярных тайтлов жанра (запросы к Yummy кэшируются). */
+router.get('/api/genres/overview', async () => {
+  const lists = await Promise.all(GENRES.map(async (g) => {
+    const p = new URLSearchParams({ sort: 'top', limit: '15', offset: '0' });
+    p.append('genres', String(g.id));
+    return catalog(p).catch(() => []);
+  }));
+  // Популярные тайтлы входят во многие жанры: не повторяем постер, уже взятый для другой плитки
+  const used = new Set<string>();
+  const items = GENRES.map((g, i) => {
+    const posters: string[] = [];
+    for (const a of lists[i]) if (a.poster && !used.has(a.poster) && posters.length < 3) { posters.push(a.poster); used.add(a.poster); }
+    return { ...g, posters };
+  });
+  return json({ items }, { headers: { 'cache-control': 'public, max-age=3600' } });
+});
+
+type Franchise = { key: string; title: string; poster: string | null; from: number | null; to: number | null; genres: string[]; rating: number | null; parts: { id: number; url: string; title: string; year: number | null; kind: string | null; poster: string | null; note: string | null }[] };
+const FRANCHISES = franchises as Franchise[];
+
+/** Франшизы: порядок просмотра частей (собран скриптом scripts/build-franchises.mjs). */
+router.get('/api/franchises', () => json({
+  items: FRANCHISES.map(({ parts, ...f }) => ({ ...f, count: parts.length, kinds: [...new Set(parts.map((p) => p.kind).filter(Boolean))] })),
+}, { headers: { 'cache-control': 'public, max-age=3600' } }));
+
+router.get('/api/franchises/:key', async (req, { env }, { key }) => {
+  const f = FRANCHISES.find((x) => x.key === key);
+  if (!f) throw notFound('Франшиза не найдена');
+  const u = await currentUser(req, env);
+  const mine: Record<number, { status: Status; episode: number }> = {};
+  if (u) {
+    const ids = f.parts.map((p) => p.id);
+    const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${ids.map(() => '?').join(',')})`).bind(u.id, ...ids).all<any>()).results;
+    for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+  }
+  return json({ franchise: { ...f, parts: f.parts.map((p) => ({ ...p, mine: mine[p.id] ?? null })) } });
+});
 
 router.get('/api/anime/search', async (req, { url }) => {
   const q = (url.searchParams.get('q') || '').trim();
@@ -424,45 +337,16 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .run();
   }
   const t = (top100 as any[]).find((x) => x.id === a.id);
-  return json({ anime: a, entry: e ? toEntry(e) : null, progress: u ? await progressOf(env, u.id, a.id) : [], archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+  return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
 });
 
-router.get('/api/anime/:id/encyclopedia',async(req,{env},{id})=>{
-  await requireUser(req,env);
-  if(!/^\d{1,10}$/.test(id))throw bad('Некорректный тайтл');
-  const a=await getAnime(id).catch(()=>null);
-  if(!a)throw notFound('Тайтл не найден');
-  return json(a.malId?await loadEncyclopedia(a.malId):{state:'no_data',workId:null,facts:[]});
-});
-
-// Читаем только сохранённые данные: без генерации гайда, AI, сетевых запросов и изменения D1.
-router.get('/api/anime/:id/skip-times', async (_req, { env, url }, { id }) => {
-  // Доступ только в локальном opt-in. До проверки условий источника production не проксирует запросы.
-  if (env.ANISKIP_PREVIEW !== '1' || !['localhost','127.0.0.1','[::1]'].includes(url.hostname))
-    return json({state:'disabled',duration:0,segments:[]});
-  const episodeRaw = url.searchParams.get('episode') ?? '';
-  const durationRaw = url.searchParams.get('duration') ?? '';
-  const episode = Number(episodeRaw), duration = Number(durationRaw), animeId = Number(id);
-  if (!/^\d+$/.test(id) || !Number.isSafeInteger(animeId) || animeId < 1 || !/^\d+$/.test(episodeRaw) ||
-      !Number.isSafeInteger(episode) || episode < 1 || !validVideoDuration(duration)) throw bad('Некорректные параметры таймкодов');
-  const a = await getAnime(animeId).catch(() => null);
-  if (!a || a.id !== animeId) throw notFound('Тайтл не найден');
-  const aired = a.statusAlias === 'announcement' ? 0 : a.episodes?.aired || (a.statusAlias === 'released' ? a.episodes?.count || (a.kindAlias === 'movie' ? 1 : 0) : 0);
-  if (!a.malId || episode > aired || (a.episodes?.count && episode > a.episodes.count))
-    return json({state:'not_found',duration,segments:[]});
-  return json(await lookupAniSkip(a.malId,episode,duration));
-});
-
-router.get('/api/anime/:id/watch-markers', async (_req, { env }, { id }) => {
-  if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) throw bad('Некорректный ID тайтла');
-  const animeId = Number(id);
-  const row = await env.DB.prepare('SELECT data FROM guides WHERE anime_id = ?').bind(animeId).first<{ data: string }>();
-  let guide: unknown;
-  if (row) {
-    try { guide = JSON.parse(row.data); } catch { /* повреждённый кэш не даёт ложных меток */ }
-  }
-  if (guide === undefined) guide = (guidesArchive as Record<string, unknown>)[String(animeId)];
-  return json(readWatchMarkers(animeId, guide));
+/** Похожие тайтлы по рекомендациям Yummy. */
+router.get('/api/anime/:id/similar', async (req, { env }, { id }) => {
+  if (!/^\d{1,10}$/.test(id)) throw bad('Некорректный тайтл');
+  const u = await currentUser(req, env);
+  // «Не похоже» и «Не рекомендовать» убирают тайтл из похожих
+  const off = u ? new Set((await env.DB.prepare('SELECT anime_id FROM rec_feedback WHERE user_id = ? AND other_id IN (0, ?)').bind(u.id, Number(id)).all<{ anime_id: number }>()).results.map((r) => r.anime_id)) : new Set<number>();
+  return json({ items: (await recommendations(Number(id))).filter((x) => !off.has(x.id)).slice(0, 12) }, { headers: { 'cache-control': u ? 'private, no-store' : 'public, max-age=3600' } });
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
@@ -526,7 +410,8 @@ router.get('/api/entries', async (req, { env, url }) => {
 
 router.put('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ status?: Status; episode?: number; score?: number | null; dropReason?: string | null; notify?: boolean }>(req);
+  const b = await body<{ status?: Status; episode?: number; score?: number | null; dropReason?: string | null; notify?: boolean; favorite?: boolean }>(req);
+  if (b.favorite !== undefined && typeof b.favorite !== 'boolean') throw bad('favorite');
   if (b.status && !STATUSES.has(b.status)) throw bad('status');
   if (b.score !== undefined && b.score !== null && !(b.score >= 1 && b.score <= 10)) throw bad('Оценка от 1 до 10');
   const a = await getAnime(id).catch(() => null);
@@ -537,6 +422,7 @@ router.put('/api/entries/:id', async (req, { env }, { id }) => {
     score: b.score === undefined ? undefined : b.score === null ? null : Math.round(b.score),
     dropReason: b.dropReason === undefined ? undefined : b.dropReason ? String(b.dropReason).slice(0, 300) : null,
     notify: b.notify,
+    favorite: b.favorite,
   });
   return json({ entry: e });
 });
@@ -559,97 +445,8 @@ router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
 
 router.del('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
-  await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
-  return json({ ok: true });
-});
-
-// ---------- Расширение для браузера (панель на страницах Yummy Anime) ----------
-// Только токен в заголовке, без кук: поэтому запросы с чужих источников здесь безопасны.
-
-const extAnime = (a: AnimeFull) => ({ id: a.id, url: a.url, title: a.title, poster: a.poster, kind: a.kind, kindAlias: a.kindAlias, episodes: a.episodes, statusAlias: a.statusAlias, durationMin: a.durationMin });
-
-router.get('/api/ext/me', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  return json({ name: u.name });
-});
-
-type ProgressRow = { episode: number; pos: number; dur: number; updated_at: number };
-async function progressOf(env: Env, userId: number, animeId: number) {
-  const r = await env.DB.prepare('SELECT episode, pos, dur, updated_at FROM progress WHERE user_id = ? AND anime_id = ? ORDER BY episode')
-    .bind(userId, animeId).all<ProgressRow>();
-  return r.results.map((x) => ({ episode: x.episode, pos: x.pos, dur: x.dur, updatedAt: x.updated_at }));
-}
-
-// Плеер на Yummy сообщает, на какой секунде серии ты сейчас
-router.put('/api/ext/progress', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  const b = await body<{ animeId?: number; episode?: number; pos?: number; dur?: number }>(req);
-  const animeId = Number(b.animeId) | 0, episode = Number(b.episode) | 0, pos = Math.round(Number(b.pos)), dur = Math.round(Number(b.dur));
-  if (animeId <= 0 || episode <= 0 || episode > 5000 || !(dur > 0 && dur < 6 * 3600) || !(pos >= 0 && pos <= dur)) throw bad('Неверный прогресс');
-  await env.DB.prepare(
-    'INSERT INTO progress (user_id, anime_id, episode, pos, dur, updated_at) VALUES (?, ?, ?, ?, ?, ?) ' +
-      'ON CONFLICT (user_id, anime_id, episode) DO UPDATE SET pos = excluded.pos, dur = excluded.dur, updated_at = excluded.updated_at',
-  ).bind(u.id, animeId, episode, pos, dur, now()).run();
-  return json({ ok: true });
-});
-
-// Для кнопки расширения: что смотрю и какая серия следующая
-router.get('/api/ext/list', async (req, { env }) => {
-  const u = await requireExtUser(req, env);
-  const rows = (await listEntries(env, u.id)).filter((r) => r.status === 'watching' || r.status === 'paused');
-  // Последняя недосмотренная серия по каждому тайтлу — «остановился на 12:40»
-  const prog = (await env.DB.prepare('SELECT anime_id, episode, pos, dur, updated_at FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200')
-    .bind(u.id).all<ProgressRow & { anime_id: number }>()).results;
-  const last = new Map<number, ProgressRow>();
-  for (const p of prog) if (!last.has(p.anime_id)) last.set(p.anime_id, p);
-  return json({
-    items: rows.slice(0, 30).map((r) => {
-      const p = last.get(r.anime_id);
-      const open = p && p.episode > r.episode && p.pos > 30 && p.pos < p.dur * 0.9 ? { episode: p.episode, pos: p.pos, dur: p.dur } : null;
-      return {
-        id: r.anime_id, url: r.url, title: r.title, poster: r.poster, status: r.status, episode: r.episode,
-        total: r.episodes_total, aired: r.episodes_aired, updatedAt: Math.max(r.updated_at, p?.updated_at ?? 0), resume: open,
-      };
-    }),
-  });
-});
-
-router.get('/api/ext/item/:url', async (req, { env }, { url }) => {
-  const u = await requireExtUser(req, env);
-  const a = await getAnime(url).catch(() => null);
-  if (!a) throw notFound('Тайтл не найден');
-  const e = await getEntry(env, u.id, a.id);
-  if (e) {
-    await env.DB.prepare('UPDATE entries SET episodes_total = ?, episodes_aired = ?, poster = ?, title = ? WHERE user_id = ? AND anime_id = ?')
-      .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u.id, a.id)
-      .run();
-  }
-  return json({ anime: extAnime(a), entry: e ? toEntry((await getEntry(env, u.id, a.id))!) : null, progress: await progressOf(env, u.id, a.id) });
-});
-
-router.post('/api/ext/item/:id/plus', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
-  return json({ entry: await plusOne(env, u.id, id) });
-});
-
-router.put('/api/ext/item/:id', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
-  const b = await body<{ status?: Status; episode?: number; score?: number | null }>(req);
-  if (b.status && !STATUSES.has(b.status)) throw bad('status');
-  if (b.score !== undefined && b.score !== null && !(b.score >= 1 && b.score <= 10)) throw bad('Оценка от 1 до 10');
-  const row = await getEntry(env, u.id, Number(id));
-  const a = row ? (entryAsAnime(row) as any) : await getAnime(id).catch(() => null);
-  if (!a) throw notFound('Тайтл не найден');
-  const e = await upsertEntry(env, u.id, a, {
-    status: b.status,
-    episode: b.episode === undefined ? undefined : Math.max(0, b.episode | 0),
-    score: b.score === undefined ? undefined : b.score === null ? null : Math.round(b.score),
-  });
-  return json({ entry: e });
-});
-
-router.del('/api/ext/item/:id', async (req, { env }, { id }) => {
-  const u = await requireExtUser(req, env);
+  const prev = await getEntry(env, u.id, Number(id));
+  if (prev) await logRemoval(env, u.id, prev, now());
   await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
   return json({ ok: true });
 });
@@ -660,8 +457,8 @@ router.get('/api/stats', async (req, { env }) => {
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM entries WHERE user_id = ? GROUP BY status').bind(u.id).all<any>(),
     env.DB.prepare('SELECT SUM(episode) AS eps, SUM(episode * COALESCE(duration_min, 24)) AS mins, AVG(score) AS avg FROM entries WHERE user_id = ?').bind(u.id).first<any>(),
     env.DB.prepare(
-      "SELECT strftime('%Y-%m', at + 18000, 'unixepoch') AS m, COUNT(*) AS eps, SUM(minutes) AS mins FROM watch_log WHERE user_id = ? AND at > ? GROUP BY m ORDER BY m",
-    ).bind(u.id, now() - 370 * 86400).all<any>(),
+      "SELECT strftime('%Y-%m', at + ?, 'unixepoch') AS m, COUNT(*) AS eps, SUM(minutes) AS mins FROM watch_log WHERE user_id = ? AND at > ? GROUP BY m ORDER BY m",
+    ).bind(userOffset(u), u.id, now() - 370 * 86400).all<any>(),
     env.DB.prepare("SELECT genres, score FROM entries WHERE user_id = ? AND status IN ('completed','watching')").bind(u.id).all<any>(),
   ]);
   const g = new Map<string, number>();
@@ -695,7 +492,7 @@ router.post('/api/personal/story-search',async(req,{env})=>{
 router.get('/api/personal/recommendations', async (req,{env}) => {
   const u = await requireUser(req,env);
   const [taste,entries,hidden,community] = await Promise.all([loadTaste(env,u.id),listEntries(env,u.id),
-    env.DB.prepare("SELECT anime_id FROM dismissed WHERE user_id=? UNION SELECT anime_id FROM decisions WHERE user_id=? AND decision='skip'").bind(u.id,u.id).all<{anime_id:number}>(),
+    env.DB.prepare("SELECT anime_id FROM dismissed WHERE user_id=? UNION SELECT anime_id FROM decisions WHERE user_id=? AND decision='skip' UNION SELECT anime_id FROM rec_feedback WHERE user_id=? AND other_id=0").bind(u.id,u.id,u.id).all<{anime_id:number}>(),
     communityRows(env,u.id).catch(()=>[])]);
   const excluded = new Set([...entries.map(e=>e.anime_id),...taste.dismissed,...hidden.results.map(r=>r.anime_id)]);
   const genres = GENRES.filter(g=>(taste.genreWeight.get(g.title)??0)>0 && !['Сёнэн','Сэйнэн'].includes(g.title))
@@ -725,20 +522,31 @@ router.post('/api/personal/import-entry', async(req,{env})=>{
 
 router.get('/api/personal/wrapped', async (req,{env,url}) => {
   const u=await requireUser(req,env);
-  const currentYear=new Date((now()+18000)*1000).getUTCFullYear();
+  const off=userOffset(u);
+  const currentYear=new Date((now()+off)*1000).getUTCFullYear();
   const raw=url.searchParams.get('year');
   const year=raw===null?currentYear:Number(raw);
   if(!Number.isInteger(year)||year<2000||year>currentYear) throw bad('Некорректный год');
-  const {start,end}=yearBounds(year);
+  const {start,end}=yearBounds(year,off);
   const [history,completed]=await Promise.all([
     env.DB.prepare(`SELECT w.anime_id,w.episode,MAX(w.minutes) AS minutes,MIN(w.filler_skipped) AS filler,
-      strftime('%Y-%m-%d',MIN(w.at)+18000,'unixepoch') AS day,
+      strftime('%Y-%m-%d',MIN(w.at)+?1,'unixepoch') AS day,
+      CAST(strftime('%H',MIN(w.at)+?1,'unixepoch') AS INTEGER) AS hour,
       e.title,e.url,e.poster,e.score,e.genres
       FROM watch_log w LEFT JOIN entries e ON e.user_id=w.user_id AND e.anime_id=w.anime_id
-      WHERE w.user_id=? AND w.at>=? AND w.at<? GROUP BY w.anime_id,w.episode ORDER BY day`).bind(u.id,start,end).all<WrappedRow>(),
+      WHERE w.user_id=?2 AND w.at>=?3 AND w.at<?4 GROUP BY w.anime_id,w.episode ORDER BY day`).bind(off,u.id,start,end).all<WrappedRow>(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE user_id=? AND status='completed' AND completed_at>=? AND completed_at<?").bind(u.id,start,end).first<{n:number}>()
   ]);
-  return json(summarizeYear(year,history.results,completed?.n??0));
+  const rows=history.results;
+  // Тайтл убрали из трекера: подтягиваем название из каталога для самых просматриваемых (не больше 8)
+  const counts=new Map<number,number>();
+  for(const r of rows) if(!r.url) counts.set(r.anime_id,(counts.get(r.anime_id)??0)+1);
+  const missing=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id])=>id);
+  if(missing.length){
+    const found=new Map((await Promise.all(missing.map(id=>getAnime(id).catch(()=>null)))).filter((a):a is AnimeFull=>!!a).map(a=>[a.id,a]));
+    for(const r of rows){const a=!r.url?found.get(r.anime_id):undefined;if(a){r.title=a.title;r.url=a.url;r.poster=a.poster;r.genres=JSON.stringify(a.genres);}}
+  }
+  return json(summarizeYear(year,rows,completed?.n??0));
 });
 
 /** «Что посмотреть сегодня»: время вечером и настроение → 1–3 варианта из своих списков. */
@@ -783,7 +591,7 @@ router.get('/api/today', async (req, { env, url }) => {
 router.get('/api/schedule', async (req, { env }) => {
   const u = await currentUser(req, env);
   const t = now();
-  const all = (await schedule()).filter((s) => s.next > t - 3 * 3600 && s.next < t + 8 * 86400);
+  const all = (await schedule(true)).filter((s) => s.next > t - 2 * 86400 && s.next < t + 8 * 86400);
   let mine: Record<number, { status: Status; episode: number }> = {};
   let hidden: any[] = [];
   if (u) {
@@ -813,7 +621,7 @@ router.get('/api/dismissed', async (req, { env, url }) => {
 router.post('/api/dismissed', async (req, { env }) => {
   const u = await requireUser(req, env);
   const b = await body<{ animeId: number; kind: string; title?: string; poster?: string }>(req);
-  if (!['calendar', 'top', 'report'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
+  if (!['calendar', 'top', 'report', 'rec'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
   await env.DB.prepare('INSERT OR REPLACE INTO dismissed (user_id, anime_id, kind, title, poster, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(u.id, b.animeId | 0, b.kind, b.title?.slice(0, 200) ?? null, b.poster?.slice(0, 300) ?? null, now())
     .run();
@@ -1065,4 +873,3 @@ router.post('/tg/webhook', async (req, { env, exec }) => {
   if (update) exec.waitUntil(handleUpdate(env, update).catch((e) => console.error('tg', e)));
   return new Response('ok');
 });
-

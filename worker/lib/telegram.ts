@@ -1,3 +1,4 @@
+import { DEFAULT_OFFSET, offsetLabel, tzOffset } from '../../shared/timezone';
 // Telegram-бот: привязка аккаунта кодом, команды, карточки с кнопками, уведомления.
 import type { Env } from '../env';
 import type { ReportItem, ScheduleItem } from '../../shared/types';
@@ -23,12 +24,18 @@ export async function tg(env: Env, method: string, payload: Record<string, unkno
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const TZ = 5 * 3600;
-const fmtTime = (unix: number) => {
-  const d = new Date((unix + TZ) * 1000);
+/** Время в поясе пользователя: «пн 18.12, 21:30». */
+const fmtTime = (unix: number, off = DEFAULT_OFFSET) => {
+  const d = new Date((unix + off) * 1000);
   const days = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
   return `${days[d.getUTCDay()]} ${d.getUTCDate()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
+
+/** Смещение часового пояса пользователя. */
+async function userTz(env: Env, userId: number) {
+  const r = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string | null }>();
+  return tzOffset(r?.tz ?? null);
+}
 
 async function userByChat(env: Env, chatId: number) {
   return env.DB.prepare('SELECT id, name FROM users WHERE tg_chat_id = ?').bind(chatId).first<{ id: number; name: string }>();
@@ -56,7 +63,7 @@ export async function cardCaption(env: Env, userId: number, it: ReportItem) {
     const tvs = a.viewingOrder.filter((v) => v.kind === 'ТВ');
     const idx = tvs.findIndex((v) => v.current);
     if (idx > 0) extra += `\nСезон ${idx + 1} по счёту`;
-    if (a.episodes?.next) extra += `\nВыходит: ${fmtTime(a.episodes.next)} (Ташкент)`;
+    if (a.episodes?.next) { const off = await userTz(env, userId); extra += `\nВыходит: ${fmtTime(a.episodes.next, off)} (${offsetLabel(off)})`; }
     else if (a.statusAlias?.startsWith('announce')) extra += `\nАнонс${a.year ? `, ${a.year}` : ''}`;
   } catch {
     /* карточка без доп. строк */
@@ -126,7 +133,8 @@ async function cmdCalendar(env: Env, chatId: number, userId: number) {
   const t = now();
   const week = (await schedule()).filter((s) => mine.has(s.id) && !hidden.has(s.id) && s.next > t && s.next < t + 7 * 86400).sort((a, b) => a.next - b.next);
   if (!week.length) return tg(env, 'sendMessage', { chat_id: chatId, text: 'На этой неделе у твоих тайтлов новых серий нет.' });
-  const text = 'Твои серии на неделю (время ташкентское):\n\n' + week.map((s) => `${fmtTime(s.next)} — <b>${esc(s.title)}</b>, ${s.episode}-я`).join('\n');
+  const off = await userTz(env, userId);
+  const text = `Твои серии на неделю (время ${offsetLabel(off)}):\n\n` + week.map((s) => `${fmtTime(s.next, off)} — <b>${esc(s.title)}</b>, ${s.episode}-я`).join('\n');
   return tg(env, 'sendMessage', { chat_id: chatId, text, parse_mode: 'HTML' });
 }
 

@@ -69,7 +69,6 @@ describe('worker API smoke', () => {
     expect((await request('/api/personal/wrapped')).status).toBe(401);
   });
   it('protects enrichment and file import',async()=>{
-    expect((await request('/api/anime/111/encyclopedia')).status).toBe(401);
     expect((await request('/api/personal/import-entry',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
     expect((await request('/api/personal/story-search',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(401);
   });
@@ -78,16 +77,18 @@ describe('worker API smoke', () => {
       expect((await request(path,{method,...(method==='GET'?{}:{headers:{'content-type':'application/json'},body:'{}'})})).status).toBe(401);
     }
   });
+  it('protects community writes, messages and notifications',async()=>{
+    for(const [path,method] of [['/api/anime/1/comments','POST'],['/api/comments/1','PUT'],['/api/comments/1','DELETE'],['/api/comments/1/like','POST'],['/api/comments/1/report','POST'],['/api/dm','GET'],['/api/dm/test','GET'],['/api/dm/test','POST'],['/api/dm/messages/1','DELETE'],['/api/notifications','GET'],['/api/community/counts','GET'],['/api/admin/community-reports','GET']]){
+      expect((await request(path,{method,...(method==='GET'||method==='DELETE'?{}:{headers:{'content-type':'application/json'},body:'{}'})})).status).toBe(401);
+    }
+  });
   it('rejects unauthenticated tracker requests', async () => {
     expect((await request('/api/entries')).status).toBe(401);
   });
   it('rejects cross-origin mutation', async () => {
     expect((await request('/api/auth/login', { method: 'POST', headers: { origin: 'https://other.test' } })).status).toBe(403);
   });
-  it('preserves extension preflight', async () => {
-    const res = await request('/api/ext/me', { method: 'OPTIONS' });
-    expect(res.status).toBe(204);
-    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+  it('no longer serves the removed browser extension API', async () => {
+    expect((await request('/api/ext/me')).status).toBe(404);
   });
 });
-

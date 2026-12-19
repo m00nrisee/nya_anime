@@ -42,8 +42,7 @@ export function safeJsonArray(v:unknown):unknown[]{
 export function socialStats(raw:{completed?:number|null;episodes?:number|null;rated?:number|null}|null):SocialStats{
  const clamp=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.floor(v)):0;
  const completed=clamp(raw?.completed),episodes=clamp(raw?.episodes),rated=clamp(raw?.rated);
- const achievements=[...(completed>=1?['Первый завершённый тайтл']:[]),...(completed>=10?['10 завершённых тайтлов']:[]),...(completed>=50?['50 завершённых тайтлов']:[]),...(completed>=100?['100 завершённых тайтлов']:[]),...(episodes>=100?['100 серий в трекере']:[]),...(episodes>=1000?['1000 серий в трекере']:[]),...(rated>=10?['10 личных оценок']:[])];
- return {completed,episodes,rated,achievements};
+ return {completed,episodes,rated};
 }
 export function compareTaste(rows:readonly {mine:number;theirs:number}[]):TasteComparison{
  const valid=rows.filter(r=>Number.isInteger(r.mine)&&Number.isInteger(r.theirs)&&r.mine>=1&&r.mine<=10&&r.theirs>=1&&r.theirs<=10);

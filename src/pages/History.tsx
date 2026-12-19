@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
+import { hhmm } from '../lib/format';
+import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
-import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
+import { DateField, Select, useConfirm } from '../components/ds';
 
 export default function History() {
   const [params, setParams] = useSearchParams();
@@ -15,20 +18,15 @@ export default function History() {
   const stats = useLoad(() => api.get<PeriodStats>('/api/stats/period' + qs(range)), [range.from, range.to, range.bucket]);
   return (
     <main className="wrap col pl-page">
-      <div className="row pl-head">
-        <div className="col" style={{ gap: 6 }}>
-          <h1 className="h1">История и статистика</h1>
-          <p className="muted" style={{ margin: 0 }}>Что и когда ты отмечал в трекере. Видно только тебе.</p>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <Link className="btn ghost sm" to="/tracker">Трекер</Link>
-          <Link className="btn ghost sm" to="/wrapped">Nya Wrapped</Link>
-        </div>
-      </div>
+      <PageHead title="История" side={<TabLinks label="История" tabs={HISTORY_TABS} />} />
+      <SectionNav items={[{ id: 'h-stats', label: 'Статистика' }, { id: 'h-feed', label: 'Лента просмотров' }]} />
+      <div id="h-stats" className="anchor col" style={{ gap: 'inherit' }}>
       <PeriodPicker preset={preset} setPreset={setPreset} custom={custom} setCustom={setCustom} />
       {stats.error ? <ErrorBox text={stats.error} retry={stats.reload} /> : null}
       {stats.loading && !stats.data ? <Skeleton h={320} r={22} /> : null}
       {stats.data ? <StatsView s={stats.data} /> : null}
+      </div>
+      <div id="h-feed" className="anchor" />
       <HistoryList animeId={Number(params.get('anime')) || null} setAnime={(id) => setParams(id ? { anime: String(id) } : {}, { replace: true })} />
     </main>
   );
@@ -45,11 +43,9 @@ function PeriodPicker({ preset, setPreset, custom, setCustom }: { preset: Period
       </div>
       {preset === 'custom' ? (
         <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (!error) setCustom({ ...draft, bucket: 'day' }); }}>
-          <label className="sr-only" htmlFor="pl-from">С</label>
-          <input id="pl-from" className="field pl-date" type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+          <DateField label="Начало периода" value={draft.from} max={draft.to || undefined} onChange={(v) => setDraft({ ...draft, from: v })} />
           <span className="muted">—</span>
-          <label className="sr-only" htmlFor="pl-to">По</label>
-          <input id="pl-to" className="field pl-date" type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+          <DateField label="Конец периода" value={draft.to} min={draft.from || undefined} onChange={(v) => setDraft({ ...draft, to: v })} />
           <button className="btn ghost sm" disabled={!!error}>Показать</button>
           {error ? <span className="err" style={{ fontSize: 14 }}>{error}</span> : null}
         </form>
@@ -73,7 +69,7 @@ function StatsView({ s }: { s: PeriodStats }) {
       {s.coverage === 'none' ? (
         <div className="empty dashed">За этот период истории нет{s.historySince ? ` — она ведётся с ${dayLabel(s.historySince)}` : ': отмечай серии в трекере, и здесь появится статистика'}.</div>
       ) : s.coverage === 'partial' ? (
-        <p className="muted pl-note">История ведётся с {dayLabel(s.historySince!)}. Более ранние дни показаны как «нет данных», а не как ноль.</p>
+        <p className="muted pl-note">История с {dayLabel(s.historySince!)}</p>
       ) : null}
       <div className="pl-stats">
         {cards.map(([label, value]) => <div key={label} className="card pl-stat"><span className="muted">{label}</span><strong className={value === 'нет данных' ? 'pl-nodata' : undefined}>{value}</strong></div>)}
@@ -101,7 +97,6 @@ function StatsView({ s }: { s: PeriodStats }) {
           )) : <span className="muted">{s.coverage === 'none' ? 'Нет данных.' : 'В этом периоде нет просмотров.'}</span>}
         </section>
       </div>
-      <p className="muted pl-note">Время считается по длительности отмеченных серий целиком, включая заставки. Явно пропущенные филлеры засчитываются как просмотренные и показаны отдельно. Повторная отметка той же серии не суммируется.</p>
     </section>
   );
 }
@@ -127,18 +122,28 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
   useEffect(() => { void load(null, true); }, [animeId]);
   const titles = useMemo(() => (entries.data?.items ?? []).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')), [entries.data]);
   const groups = groupByDay(items);
+  const confirm = useConfirm();
+  const removeOne = async (id: number) => {
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    try { await api.del('/api/history/' + id); toast({ text: 'Запись удалена из истории', kind: 'success' }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); void load(null, true); }
+  };
+  const removeMany = async () => {
+    const title = animeId ? titles.find((t) => t.animeId === animeId)?.title ?? 'этого тайтла' : null;
+    if (!(await confirm(animeId ? { title: `Удалить историю «${title}»?`, text: 'Записи о просмотренных сериях этого тайтла пропадут из истории и статистики. Сам тайтл в трекере останется.', ok: 'Удалить', danger: true }
+      : { title: 'Удалить всю историю просмотров?', text: 'Статистика, итоги года и часть достижений обнулятся. Трекер останется как есть. Отменить нельзя.', ok: 'Удалить всё', danger: true }))) return;
+    try {
+      const r = await api.del<{ removed: number }>('/api/history' + qs(animeId ? { animeId } : { confirm: 'УДАЛИТЬ' }));
+      toast({ text: `Удалено записей: ${r.removed}`, kind: 'success' });
+      void load(null, true);
+    } catch (e: any) { toast({ text: e.message, kind: 'error' }); }
+  };
   return (
     <section className="col" style={{ gap: 14 }}>
       <div className="row pl-head">
         <h2 className="h2">Лента просмотров</h2>
-        <label className="row" style={{ gap: 8 }}>
-          <span className="muted">Тайтл</span>
-          <select className="field pl-select" value={animeId ?? ''} onChange={(e) => setAnime(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Все тайтлы</option>
-            {animeId && !titles.some((t) => t.animeId === animeId) ? <option value={animeId}>Выбранный тайтл</option> : null}
-            {titles.map((t) => <option key={t.animeId} value={t.animeId}>{t.title}</option>)}
-          </select>
-        </label>
+        <Select<number> label="Тайтл" search value={animeId ?? 0} onChange={(v) => setAnime(v || null)} style={{ width: 300, maxWidth: '100%' }}
+          options={[{ value: 0, label: 'Все тайтлы' }, ...(animeId && !titles.some((t) => t.animeId === animeId) ? [{ value: animeId, label: 'Выбранный тайтл' }] : []), ...titles.map((t) => ({ value: t.animeId, label: t.title }))]} />
+        {items.length ? <button className="btn ghost sm" onClick={removeMany}><I.trash size={14} />{animeId ? 'Удалить историю тайтла' : 'Очистить историю'}</button> : null}
       </div>
       {state === 'error' ? <ErrorBox text="Не удалось загрузить историю" retry={() => load(null, true)} /> : null}
       {state === 'loading' ? <Skeleton h={200} r={20} /> : null}
@@ -153,11 +158,12 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
               <div key={it.id} className="card row pl-item">
                 <Poster src={it.poster} alt="" style={{ width: 40, height: 56, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                 <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
-                  {it.url ? <Link className="ellipsis pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="ellipsis muted">Тайтл удалён из трекера</span>}
+                  {it.url ? <Link className="pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="muted">Название недоступно</span>}
                   <span className="muted" style={{ fontSize: 14 }}>{it.episode}-я серия{it.minutes ? ` · ${it.minutes} мин` : ''}</span>
                 </div>
                 {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}
-                <span className="muted" style={{ fontSize: 14 }}>{new Date((it.at + 18000) * 1000).toISOString().slice(11, 16)}</span>
+                <span className="muted" style={{ fontSize: 14 }}>{hhmm(it.at)}</span>
+                <button className="icon-btn sm ghost pl-del" title="Удалить из истории" aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={13} /></button>
               </div>
             ))}
           </div>

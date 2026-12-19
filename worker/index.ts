@@ -7,6 +7,7 @@ import { deliver, enqueue } from './lib/notifyQueue';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import type { EntryRow } from './lib/entries';
 import { sendReport } from './lib/notify';
+import { pushNotice } from './lib/notices';
 
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -18,19 +19,14 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/tg/')) return env.ASSETS.fetch(req);
-    // Расширение браузера ходит с чужого источника, но только с токеном в заголовке (без кук)
-    const ext = url.pathname.startsWith('/api/ext/');
-    if (ext && req.method === 'OPTIONS') return new Response(null, { status: 204, headers: EXT_CORS });
     // Защита от CSRF: изменяющие запросы только со своего сайта
-    if (!ext && req.method !== 'GET' && url.pathname.startsWith('/api/')) {
+    if (req.method !== 'GET' && url.pathname.startsWith('/api/')) {
       const origin = req.headers.get('origin');
       if ((origin && origin !== url.origin) || req.headers.get('sec-fetch-site') === 'cross-site') return protectApi(json({ error: 'Чужой источник запроса' }, { status: 403 }));
     }
     const res = await handle(req, env, url, exec);
-    if (!ext) return protectApi(res);
-    const h = new Headers(res.headers);
-    for (const [k, v] of Object.entries(EXT_CORS)) h.set(k, v);
-    return protectApi(new Response(res.body, { status: res.status, headers: h }));
+    // Аватарки — публичные неизменяемые картинки: оставляем их кэш, остальное API не кэшируется
+    return protectApi(res, req.method === 'GET' && (url.pathname.startsWith('/api/avatars/') || url.pathname.startsWith('/api/banners/')) && res.ok);
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
@@ -41,16 +37,9 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-const EXT_CORS: Record<string, string> = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type',
-  'access-control-max-age': '86400',
-};
-
-export function protectApi(res: Response): Response {
+export function protectApi(res: Response, keepCache = false): Response {
   const headers = new Headers(res.headers);
-  headers.set('cache-control', 'no-store');
+  if (!keepCache) headers.set('cache-control', 'no-store');
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
   headers.set('x-frame-options', 'DENY');
@@ -91,7 +80,19 @@ export async function checkEpisodes(env: Env) {
     if (p !== undefined && n > p) fresh.push(id);
   }
   for (let i = 0; i < upd.length; i += 100) await env.DB.batch(upd.slice(i, i + 100));
-  if (!fresh.length || !env.TELEGRAM_BOT_TOKEN) return;
+  if (!fresh.length) return;
+  // Уведомления на сайте о новой серии — всем, у кого тайтл в списках и включены уведомления о нём
+  for (let i = 0; i < fresh.length; i += 90) {
+    const chunk = fresh.slice(i, i + 90);
+    const rows = (await env.DB.prepare(`SELECT e.user_id, e.anime_id, e.episode, e.title, e.url, e.poster FROM entries e
+      WHERE e.anime_id IN (${chunk.map(() => '?').join(',')}) AND e.notify = 1 AND e.status IN ('watching','planned','paused')
+        AND NOT EXISTS (SELECT 1 FROM dismissed d WHERE d.user_id = e.user_id AND d.anime_id = e.anime_id AND d.kind = 'calendar')`).bind(...chunk).all<any>()).results;
+    for (const r of rows) {
+      const ep = aired.get(r.anime_id)!.aired;
+      if (ep > r.episode) await pushNotice(env, { userId: r.user_id, kind: 'episode', animeId: r.anime_id, data: { episode: ep, anime: { url: r.url, title: r.title, poster: r.poster } }, dedupe: `episode:${r.anime_id}:${ep}` }).catch(() => {});
+    }
+  }
+  if (!env.TELEGRAM_BOT_TOKEN) return;
   for (let i = 0; i < fresh.length; i += 90) {
     const chunk = fresh.slice(i, i + 90);
     const rows = (

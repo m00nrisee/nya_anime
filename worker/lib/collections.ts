@@ -32,13 +32,13 @@ export function validateOrder(raw: unknown, current: readonly number[]): number[
   return raw as number[];
 }
 
-interface Row { id: number; name: string; note: string; created_at: number; updated_at: number }
+interface Row { id: number; name: string; note: string; created_at: number; updated_at: number; is_public?: number }
 interface ItemRow { anime_id: number; title: string; url: string; poster: string | null; position: number; added_at: number }
 
 export async function ownCollection(env: Env, userId: number, id: unknown): Promise<Row> {
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n < 1) throw notFound('Коллекция не найдена');
-  const r = await env.DB.prepare('SELECT id, name, note, created_at, updated_at FROM collections WHERE id = ? AND user_id = ?').bind(n, userId).first<Row>();
+  const r = await env.DB.prepare('SELECT id, name, note, created_at, updated_at, is_public FROM collections WHERE id = ? AND user_id = ?').bind(n, userId).first<Row>();
   if (!r) throw notFound('Коллекция не найдена');
   return r;
 }
@@ -47,14 +47,15 @@ const toItem = (r: ItemRow): CollectionItem => ({ animeId: r.anime_id, title: r.
 
 export async function loadCollection(env: Env, row: Row): Promise<Collection> {
   const items = (await env.DB.prepare('SELECT anime_id, title, url, poster, position, added_at FROM collection_items WHERE collection_id = ? ORDER BY position, added_at').bind(row.id).all<ItemRow>()).results;
-  return { id: row.id, name: row.name, note: row.note, count: items.length, createdAt: row.created_at, updatedAt: row.updated_at, items: items.map(toItem) };
+  return { id: row.id, name: row.name, note: row.note, count: items.length, isPublic: !!row.is_public, createdAt: row.created_at, updatedAt: row.updated_at, items: items.map(toItem) };
 }
 
-export async function listCollections(env: Env, userId: number): Promise<CollectionSummary[]> {
+/** onlyPublic — для чужого профиля: только открытые коллекции. */
+export async function listCollections(env: Env, userId: number, onlyPublic = false): Promise<CollectionSummary[]> {
   const rows = (await env.DB.prepare(
-    `SELECT c.id, c.name, c.note, c.created_at, c.updated_at, (SELECT COUNT(*) FROM collection_items i WHERE i.collection_id = c.id) AS count
-     FROM collections c WHERE c.user_id = ? ORDER BY c.updated_at DESC, c.id DESC`,
-  ).bind(userId).all<Row & { count: number }>()).results;
+    `SELECT c.id, c.name, c.note, c.created_at, c.updated_at, c.is_public, (SELECT COUNT(*) FROM collection_items i WHERE i.collection_id = c.id) AS count
+     FROM collections c WHERE c.user_id = ? AND (? = 0 OR c.is_public = 1) ORDER BY c.updated_at DESC, c.id DESC`,
+  ).bind(userId, onlyPublic ? 1 : 0).all<Row & { count: number }>()).results;
   if (!rows.length) return [];
   const posters = new Map<number, string[]>();
   const ids = rows.map((r) => r.id);
@@ -69,7 +70,7 @@ export async function listCollections(env: Env, userId: number): Promise<Collect
       posters.set(p.collection_id, list);
     }
   }
-  return rows.map((r) => ({ id: r.id, name: r.name, note: r.note, count: r.count, posters: posters.get(r.id) ?? [], createdAt: r.created_at, updatedAt: r.updated_at }));
+  return rows.map((r) => ({ id: r.id, name: r.name, note: r.note, count: r.count, isPublic: !!r.is_public, posters: posters.get(r.id) ?? [], createdAt: r.created_at, updatedAt: r.updated_at }));
 }
 
 export async function createCollection(env: Env, userId: number, name: string, note: string) {

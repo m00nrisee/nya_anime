@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Collection, CollectionSummary } from '../../shared/platform';
 import { COLLECTION_ITEM_LIMIT, COLLECTION_LIMIT } from '../../shared/platform';
+import { PageHead, PICKS_TABS, TabLinks } from '../components/layout';
 import { api } from '../lib/api';
 import { moveId } from '../lib/platform';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
+import { Toggle, useConfirm } from '../components/ds';
+import { Avatar } from '../components/Avatar';
+import { PCard } from '../components/layout';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Что-то пошло не так');
 
@@ -45,17 +49,11 @@ export default function Collections() {
   const items = list.data?.items ?? [];
   return (
     <main className="wrap col pl-page">
-      <div className="row pl-head">
-        <div className="col" style={{ gap: 6 }}>
-          <h1 className="h1">Коллекции</h1>
-          <p className="muted" style={{ margin: 0 }}>Свои подборки тайтлов. Видны только тебе и не меняют трекер и топы.</p>
-        </div>
-        <button className="btn primary sm" disabled={items.length >= COLLECTION_LIMIT} onClick={() => setCreating(true)}><I.plus size={16} />Новая коллекция</button>
-      </div>
+      <PageHead title="Подборки" count={list.data ? items.length : null} side={<><TabLinks label="Подборки" tabs={PICKS_TABS} /><button className="btn primary sm" disabled={items.length >= COLLECTION_LIMIT} onClick={() => setCreating(true)}><I.plus size={14} />Новая</button></>} />
       {list.error ? <ErrorBox text={list.error} retry={list.reload} /> : null}
       {list.loading && !list.data ? <Skeleton h={220} r={22} /> : null}
       {list.data && !items.length ? (
-        <div className="empty dashed">Коллекций пока нет. Создай первую и добавляй тайтлы кнопкой «В коллекцию» на странице аниме.</div>
+        <div className="empty dashed">Коллекций пока нет</div>
       ) : null}
       <div className="pl-collections">
         {items.map((c) => (
@@ -63,7 +61,7 @@ export default function Collections() {
             <div className="pl-covers" aria-hidden="true">
               {Array.from({ length: 4 }, (_, i) => c.posters[i] ? <img key={i} src={c.posters[i]} alt="" loading="lazy" /> : <span key={i} />)}
             </div>
-            <strong className="ellipsis">{c.name}</strong>
+            <strong style={{ overflowWrap: 'anywhere' }}>{c.name}</strong>
             <span className="muted" style={{ fontSize: 14 }}>{c.count ? `${c.count} ${c.count % 10 === 1 && c.count % 100 !== 11 ? 'тайтл' : 'тайтлов'}` : 'Пусто'}</span>
           </Link>
         ))}
@@ -80,6 +78,7 @@ export default function Collections() {
 export function CollectionPage() {
   const { id } = useParams();
   const toast = useToast();
+  const confirm = useConfirm();
   const nav = useNavigate();
   const c = useLoad(() => api.get<{ collection: Collection }>('/api/collections/' + encodeURIComponent(id!)), [id]);
   const [editing, setEditing] = useState(false);
@@ -97,25 +96,27 @@ export function CollectionPage() {
       <Link className="link" to="/collections">← Коллекции</Link>
       <div className="row pl-head">
         <div className="col" style={{ gap: 6, minWidth: 0 }}>
-          <h1 className="h1 ellipsis">{col.name}</h1>
+          <h1 className="h1" style={{ fontSize: 26, overflowWrap: 'anywhere' }}>{col.name}</h1>
           {col.note ? <p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{col.note}</p> : null}
-          <span className="muted" style={{ fontSize: 14 }}>{col.count} из {COLLECTION_ITEM_LIMIT} · приватная</span>
+          <span className="muted" style={{ fontSize: 13 }}>{col.count} из {COLLECTION_ITEM_LIMIT}</span>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Toggle compact on={!!col.isPublic} disabled={busy} label="В профиле" onChange={(v) => apply(() => api.put('/api/collections/' + col.id, { isPublic: v }), v ? 'Коллекция видна в профиле' : 'Коллекция снова личная')} />
+          {col.isPublic ? <button className="btn ghost sm" onClick={() => navigator.clipboard.writeText(location.origin + '/c/' + col.id).then(() => toast({ text: 'Ссылка на коллекцию скопирована', kind: 'success' }))}><I.copy size={14} />Ссылка</button> : null}
           <button className="btn ghost sm" onClick={() => setEditing(true)}><I.edit size={15} />Изменить</button>
           <button className="btn ghost sm" disabled={busy} onClick={async () => {
-            if (!confirm(`Удалить коллекцию «${col.name}»? Тайтлы останутся в трекере и каталоге.`)) return;
+            if (!(await confirm({ title: `Удалить коллекцию «${col.name}»?`, text: 'Тайтлы останутся в трекере и каталоге.', ok: 'Удалить', danger: true }))) return;
             try { await api.del('/api/collections/' + col.id); toast('Коллекция удалена'); nav('/collections'); } catch (e) { toast(message(e)); }
           }}><I.trash size={15} />Удалить</button>
         </div>
       </div>
-      {!col.items.length ? <div className="empty dashed">В коллекции пока пусто. Открой любое аниме и нажми «В коллекцию».</div> : null}
+      {!col.items.length ? <div className="empty dashed">Пусто</div> : null}
       <ol className="col pl-items" aria-label="Тайтлы коллекции">
         {col.items.map((it, i) => (
           <li key={it.animeId} className="card row pl-item">
             <span className="pl-num">{i + 1}</span>
             <Poster src={it.poster} alt="" style={{ width: 46, height: 64, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
-            <Link className="grow ellipsis pl-title" to={'/anime/' + it.url}>{it.title}</Link>
+            <Link className="grow pl-title" to={'/anime/' + it.url}>{it.title}</Link>
             <div className="row" style={{ gap: 4 }}>
               <button className="icon-btn" aria-label={`Поднять «${it.title}»`} disabled={busy || i === 0} onClick={() => apply(() => api.put('/api/collections/' + col.id + '/order', { animeIds: moveId(ids, it.animeId, -1) }))}><I.chevron style={{ transform: 'rotate(180deg)' }} /></button>
               <button className="icon-btn" aria-label={`Опустить «${it.title}»`} disabled={busy || i === col.items.length - 1} onClick={() => apply(() => api.put('/api/collections/' + col.id + '/order', { animeIds: moveId(ids, it.animeId, 1) }))}><I.chevron /></button>
@@ -128,6 +129,29 @@ export function CollectionPage() {
         const r = await api.put<{ collection: Collection }>('/api/collections/' + col.id, v);
         c.setData(() => r); setEditing(false); toast('Сохранено');
       }} /> : null}
+    </main>
+  );
+}
+
+/** Открытая коллекция другого пользователя: только просмотр. */
+export function PublicCollection() {
+  const { id } = useParams();
+  const c = useLoad(() => api.get<{ collection: Collection }>('/api/collections/' + encodeURIComponent(id!) + '/view'), [id]);
+  const col = c.data?.collection;
+  if (c.error) return <main className="wrap col pl-page"><ErrorBox text={c.error} /></main>;
+  if (!col) return <main className="wrap col pl-page"><Skeleton h={300} r={22} /></main>;
+  return (
+    <main className="wrap col pl-page" style={{ maxWidth: 900 }}>
+      {col.owner ? <Link className="row" to={'/u/' + col.owner.handle} style={{ gap: 10, alignSelf: 'flex-start' }}><Avatar a={col.owner} size={32} /><span className="muted" style={{ fontSize: 14 }}>Коллекция <b style={{ color: 'var(--text)' }}>{col.owner.displayName}</b></span></Link> : null}
+      <div className="col" style={{ gap: 6 }}>
+        <h1 className="h1" style={{ fontSize: 28, overflowWrap: 'anywhere' }}>{col.name}</h1>
+        {col.note ? <p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{col.note}</p> : null}
+        <span className="faint" style={{ fontSize: 13 }}>{col.count} {col.count % 10 === 1 && col.count % 100 !== 11 ? 'тайтл' : 'тайтлов'}</span>
+      </div>
+      {!col.items.length ? <div className="empty dashed">Пусто</div> : null}
+      <div className="grid5">
+        {col.items.map((it, i) => <PCard key={it.animeId} to={'/anime/' + it.url} poster={it.poster} title={it.title} badgeL={<span className="chip">{i + 1}</span>} />)}
+      </div>
     </main>
   );
 }

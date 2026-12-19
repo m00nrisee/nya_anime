@@ -16,4 +16,13 @@ export interface WrappedResult {
   genres: { name: string; count: number }[];
   favorite: WrappedTitle | null;
   skippedFillers: number | null;
+  /** Тайтлы года по числу серий. */
+  top?: WrappedTitle[];
+  streak?: number;
+  bestDay?: { day: string; episodes: number } | null;
+  /** Серии с полуночи до 5 утра. */
+  night?: number;
+  /** День недели с наибольшим числом серий: 0 — понедельник. */
+  weekday?: number | null;
+  persona?: { title: string; text: string } | null;
 }

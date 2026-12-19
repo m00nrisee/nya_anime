@@ -51,6 +51,10 @@ export interface AnimeFull extends AnimeCard {
   malId: number | null;
   shikimoriId: number | null;
   viewingOrder: ViewingItem[];
+  season?: string | null;       // «Осень 2023»
+  source?: string | null;       // первоисточник: манга, ранобэ…
+  directors?: string[];
+  views?: number | null;        // просмотры на Yummy
 }
 
 export interface Entry {
@@ -69,6 +73,8 @@ export interface Entry {
   genres: string[];
   kind: string | null;
   year: number | null;
+  /** Отметка «Избранное», не зависит от статуса. */
+  favorite?: boolean;
   updatedAt: number;
 }
 
@@ -80,6 +86,10 @@ export interface User {
   telegram: { linked: boolean; username: string | null };
   notifyEpisodes: boolean;
   notifyReports: boolean;
+  /** Часовой пояс IANA, например Asia/Tashkent. */
+  tz: string;
+  /** Настройки интерфейса (сырые; читать через readUiPrefs). */
+  uiPrefs?: Record<string, unknown>;
 }
 
 export interface TopItem {
@@ -147,6 +157,7 @@ export interface ScheduleItem {
   next: number;            // unix seconds
   episode: number;         // номер следующей серии
   total: number;           // 0 = неизвестно
+  aired?: boolean;         // уже вышедшая предыдущая серия
 }
 
 export interface ReportItem {

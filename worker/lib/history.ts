@@ -2,20 +2,20 @@
 import type { HistoryItem, PeriodStats, StatsBucket, StatsCoverage, StatsPoint } from '../../shared/platform';
 import { BANNED_GENRES } from './yani';
 
-/** Сдвиг Ташкента (UTC+5), как в /api/stats и wrapped. */
+/** Сдвиг по умолчанию — Ташкент (UTC+5). Для пользователя передаётся его смещение (userOffset). */
 export const TZ = 18000;
 const DAY = 86400;
 const demographic = new Set(['Сёнэн', 'Сэйнэн', 'Сёдзё', 'Дзёсэй']);
 
-/** YYYY-MM-DD → unix-время начала этого дня по Ташкенту; null для неверной даты. */
-export function parseDay(s: unknown): number | null {
+/** YYYY-MM-DD → unix-время начала этого дня в поясе пользователя; null для неверной даты. */
+export function parseDay(s: unknown, off = TZ): number | null {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const [y, m, d] = s.split('-').map(Number);
   const ms = Date.UTC(y, m - 1, d);
   if (y < 2000 || y > 2100 || new Date(ms).toISOString().slice(0, 10) !== s) return null;
-  return ms / 1000 - TZ;
+  return ms / 1000 - off;
 }
-export const dayOf = (at: number) => new Date((at + TZ) * 1000).toISOString().slice(0, 10);
+export const dayOf = (at: number, off = TZ) => new Date((at + off) * 1000).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00Z') + n * DAY * 1000).toISOString().slice(0, 10);
 /** Понедельник недели дня. */
 export function weekKey(day: string) {
@@ -45,8 +45,8 @@ export function decodeCursor(s: string | null): { at: number; id: number } | nul
 }
 
 export interface HistoryRow { id: number; anime_id: number; episode: number; minutes: number; at: number; filler_skipped: number | null; title: string | null; url: string | null; poster: string | null }
-export const toHistoryItem = (r: HistoryRow): HistoryItem => ({
-  id: r.id, animeId: r.anime_id, episode: r.episode, minutes: r.minutes, at: r.at, day: dayOf(r.at),
+export const toHistoryItem = (r: HistoryRow, off = TZ): HistoryItem => ({
+  id: r.id, animeId: r.anime_id, episode: r.episode, minutes: r.minutes, at: r.at, day: dayOf(r.at, off),
   fillerSkipped: !!r.filler_skipped, title: r.title, url: r.url, poster: r.poster,
 });
 
@@ -59,10 +59,13 @@ export interface PeriodInput {
   rows: PeriodRow[];              // серии, впервые зачтённые в периоде
   completed: number;
   genres: ReadonlyMap<number, string | null>; // anime_id → JSON жанров из трекера
+  /** Смещение часового пояса пользователя; по умолчанию Ташкент. */
+  offset?: number;
 }
 
 export function summarizePeriod(p: PeriodInput): PeriodStats {
-  const historySince = p.since === null ? null : dayOf(p.since);
+  const off = p.offset ?? TZ;
+  const historySince = p.since === null ? null : dayOf(p.since, off);
   const coverage: StatsCoverage = historySince === null || p.to < historySince ? 'none' : p.from >= historySince ? 'full' : 'partial';
   const points = new Map<string, StatsPoint>();
   for (let d = p.from; d <= p.to; d = addDays(d, 1)) {
@@ -78,7 +81,7 @@ export function summarizePeriod(p: PeriodInput): PeriodStats {
   let episodes = 0, minutes = 0, skipped = 0;
   const days = new Set<string>(), titles = new Set<number>();
   for (const r of p.rows) {
-    const day = dayOf(r.at);
+    const day = dayOf(r.at, off);
     if (day < p.from || day > p.to || !Number.isSafeInteger(r.episode) || r.episode < 1) continue;
     const mins = Number.isFinite(r.minutes) ? Math.max(0, r.minutes) : 0;
     episodes++; minutes += mins;

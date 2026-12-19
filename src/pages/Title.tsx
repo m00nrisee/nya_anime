@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
-import { AnimeEncyclopedia } from '../components/AnimeEncyclopedia';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -11,23 +10,28 @@ import { fullPoster } from '../lib/entry';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
-import { eps, plural } from '../lib/format';
+import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
+import { PCard, SecHead, Rating, SectionNav } from '../components/layout';
+import { Comments } from '../components/Comments';
+import { usePrefs } from '../lib/prefs';
+import { isExtra } from '../lib/filters';
 import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
-type Resp = { anime: AnimeFull; entry: Entry | null; progress?: { episode: number; pos: number; dur: number; updatedAt: number }[]; archive: { rank: number; hooks: string; why: string; mal: number } | null };
+type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
 export default function Title() {
   const { id } = useParams();
   const { user } = useAuth();
+  const prefs = usePrefs();
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
   useEffect(() => setEntry(r.data?.entry ?? null), [r.data]);
-  // Отметил серию в подсказке «Досмотрел?» или вернулся из Yummy, где отметил в расширении
+  // Отметил серию в подсказке «Досмотрел?» или в другой вкладке
   const animeId = r.data?.anime.id;
   const reload = useRef(r.reload);
   reload.current = r.reload;
@@ -42,6 +46,13 @@ export default function Title() {
     document.addEventListener('visibilitychange', onVis);
     return () => { window.removeEventListener('nya:entry', onEntry); document.removeEventListener('visibilitychange', onVis); };
   }, [animeId]);
+  // Переход по ссылке вида /anime/x#comments: страница грузится асинхронно, прокручиваем сами
+  const ready = !!r.data;
+  useEffect(() => {
+    if (!ready || !location.hash) return;
+    const t = setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
+    return () => clearTimeout(t);
+  }, [ready, id]);
   useEffect(() => {
     if (r.data) document.title = r.data.anime.title + ' — Nya Anime';
     return () => { document.title = 'Nya Anime'; };
@@ -58,7 +69,7 @@ export default function Title() {
   const total = a.episodes?.count || a.episodes?.aired || 0;
   const single = a.kindAlias === 'movie' || total === 1;
 
-  const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean }>, msg?: string) => {
+  const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean; favorite: boolean }>, msg?: string) => {
     if (!user) return toast({ text: 'Войди, чтобы вести трекер', action: { label: 'Войти', run: () => (location.href = '/login?next=' + encodeURIComponent(location.pathname)) } });
     try {
       const res = await api.put<{ entry: Entry }>('/api/entries/' + a.id, patch);
@@ -96,84 +107,114 @@ export default function Title() {
     } catch (e: any) { toast(e.message); }
   };
   const nextEp = Math.min(ep + 1, total || ep + 1);
-  const meta = [a.kind, a.year, total ? eps(total) : null, a.status, a.studios[0], a.minAge].filter(Boolean) as (string | number)[];
+
+  const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
+  const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
+  const nav = [
+    ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
+    ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
+    { id: 't-similar', label: 'Похожие' },
+    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение' }] : []),
+  ];
 
   return (
     <div className="page">
       <Ambient src={a.posterFull || fullPoster(a.poster)} />
-      <main className="wrap col" style={{ gap: 36, paddingTop: 36 }}>
-        <section className="row" style={{ gap: 40, alignItems: 'flex-start' }}>
-          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} style={{ width: 270, borderRadius: 18, boxShadow: '0 28px 60px #00000080', flexShrink: 0 }} />
-          <div className="grow col" style={{ gap: 18, paddingTop: 6 }}>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {meta.map((m, i) => <span key={i} className="chip" style={{ height: 30, fontSize: 14 }}>{m}</span>)}
-              {r.data.archive ? <span className="chip accent" style={{ height: 30, fontSize: 14 }}>#{r.data.archive.rank} в Топ-100</span> : null}
+      <main className="wrap col" style={{ gap: 28, paddingTop: 28, paddingBottom: 64 }}>
+        <section className="t-hero">
+          <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
+          <div className="col" style={{ gap: 14, minWidth: 0 }}>
+            <div className="col t-headblock" style={{ gap: 6 }}>
+              {r.data.archive ? <span className="chip accent" style={{ alignSelf: 'flex-start' }}>#{r.data.archive.rank} в Топ-100</span> : null}
+              <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
+              {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}
             </div>
-            <h1 style={{ fontSize: a.title.length > 40 ? 42 : 54, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.02, textShadow: '0 2px 24px #00000080' }}>{a.title}</h1>
-            {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div style={{ fontSize: 17, color: 'var(--muted)', marginTop: -10 }}>{a.otherTitles[0]}</div> : null}
-            <div className="row" style={{ gap: 28, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              {([['MyAnimeList', a.ratings.mal], ['Shikimori', a.ratings.shikimori], ['Yummy Anime', a.ratings.yummy]] as const).filter(([, v]) => v).map(([k, v]) => (
-                <div key={k}><div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1 }}>{Number(v).toFixed(2)}</div><div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{k}</div></div>
+            <div className="t-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {([['MAL', a.ratings.mal], ['Shikimori', a.ratings.shikimori]] as const).filter(([, v]) => v).map(([k, v]) => (
+                <span key={k} className="t-score x-rating"><I.star size={14} />{Number(v).toFixed(1)}<small>{k}</small></span>
               ))}
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 14, fontWeight: 600, color: 'var(--accent-pale)' }}>
-                {a.genres.map((g, i) => <span key={g}>{i ? '· ' : ''}{g}</span>)}
-              </div>
+              {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-              <a className="btn primary lg" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
-                <I.play />{entry && !single && ep < (total || Infinity) && ep > 0 ? `Смотреть ${nextEp}-ю на Yummy Anime` : 'Смотреть на Yummy Anime'}
+            <div className="t-actions">
+              <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
+                <I.play size={14} />{entry && !single && ep > 0 && ep < (total || Infinity) ? `Смотреть ${nextEp}-ю` : 'Смотреть'}
               </a>
-              {import.meta.env.DEV ? <Link className="btn lg ghost" to={'/watch-preview/' + a.url}>Тест плеера</Link> : null}
-              {!single ? <button className="btn lg" style={{ background: '#ffffff26' }} onClick={plus}>+1 серия</button> : null}
-              <button className="btn lg ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
-                <I.starLine style={{ color: 'var(--yellow)' }} />{entry?.score ? `Моя оценка: ${entry.score}` : 'Моя оценка'}
+              {import.meta.env.DEV && user?.role === 'admin' ? <Link className="btn ghost" to={'/watch-preview/' + a.url}><I.play size={14} />Тест плеера</Link> : null}
+              <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
+              {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
+              <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
+                <I.starLine size={15} style={{ color: 'var(--yellow)' }} />{entry?.score ? entry.score : 'Оценить'}
+              </button>
+              <button className={'icon-btn fav-btn' + (entry?.favorite ? ' on' : '')} aria-pressed={!!entry?.favorite} title={entry?.favorite ? 'Убрать из избранного' : 'В избранное'} aria-label={entry?.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+                onClick={() => save({ favorite: !entry?.favorite, ...(entry ? {} : { status: 'planned' as Status }) }, entry?.favorite ? 'Убрано из избранного' : 'Добавлено в избранное')}>
+                {entry?.favorite ? <I.heartFill size={17} /> : <I.heart size={17} />}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
-            </div>
-            {(() => {
-              // Где остановился в плеере Yummy (пишет расширение)
-              const p = (r.data.progress || []).filter((x) => x.episode > ep && x.pos > 30 && x.pos < x.dur * 0.9).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-              if (!p) return null;
-              const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
-              return (
-                <div className="row" style={{ gap: 12, fontSize: 15, color: 'var(--text-2)' }}>
-                  <span className="bar" style={{ width: 140 }}><i style={{ width: Math.round((p.pos / p.dur) * 100) + '%' }} /></span>
-                  <span>Остановился на <b style={{ color: 'var(--text)' }}>{single ? mm(p.pos) : `${p.episode}-й, ${mm(p.pos)}`}</b> из {mm(p.dur)}</span>
-                </div>
-              );
-            })()}
-            <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-              <div className="seg" role="radiogroup" aria-label="Статус в трекере" style={{ padding: 5 }}>
-                {STATUS_ORDER.map((s) => (
-                  <button key={s} role="radio" aria-checked={entry?.status === s} onClick={() => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))}>
-                    {STATUS_LABEL[s]}
-                  </button>
-                ))}
-              </div>
               {entry ? (
-                <>
-                  {!single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} /> : null}
-                  <button className="icon-btn" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления в Telegram включены' : 'Уведомления выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>
-                    <I.bell />
-                  </button>
-                  <button className="icon-btn" aria-label="Убрать из трекера" title="Убрать из трекера" onClick={remove}><I.trash /></button>
-                </>
+                <button className="icon-btn" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления о сериях включены' : 'Уведомления о сериях выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>
+                  <I.bell />
+                </button>
               ) : null}
             </div>
-            {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 15 }}>Почему бросил: {entry.dropReason}</div> : null}
+            {next ? <div className="t-next"><I.clock size={15} />{(a.episodes!.aired || 0) + 1}-я серия через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b><span className="muted">· {fmtDate(next)}, {hhmm(next)}</span></div> : null}
+            {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 13 }}>Почему бросил: {entry.dropReason}</div> : null}
+            <SpoilerGate enabled={readStrictSpoilers()} label="Описание"><About a={a} /></SpoilerGate>
           </div>
         </section>
 
-        <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
-        <AnimeEncyclopedia key={a.id} anime={a} />
+        <SectionNav items={nav} />
+
+        <div className="title-details">
+          <div className="col" style={{ gap: 28, minWidth: 0 }}>
+            <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
+            <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
+            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
+          </div>
+          <aside className="t-aside">
+            <section className="card pad col" style={{ gap: 10 }}>
+              <h2 className="h3">Информация</h2>
+              <Facts a={a} />
+            </section>
+            {a.otherTitles.length > 1 ? <div className="faint" style={{ fontSize: 13, padding: '0 6px', lineHeight: 1.5 }}>Другие названия: {a.otherTitles.slice(0, 4).join(' · ')}</div> : null}
+          </aside>
+        </div>
       </main>
       {scoreOpen ? <ScoreModal value={entry?.score ?? null} onClose={() => setScoreOpen(false)} onPick={(s) => { setScoreOpen(false); save({ score: s, ...(entry ? {} : { status: 'completed' as Status }) }, s ? `Оценка ${s} сохранена` : 'Оценка убрана'); }} /> : null}
-      {dropOpen ? <DropModal value={entry?.dropReason ?? ''} onClose={() => setDropOpen(false)} onSave={(reason) => { setDropOpen(false); save({ status: 'dropped', dropReason: reason || null }, 'Отмечено как брошенное. Похожее будет реже в топах.'); }} /> : null}
+      {dropOpen ? <DropModal value={entry?.dropReason ?? ''} onClose={() => setDropOpen(false)} onSave={(reason) => { setDropOpen(false); save({ status: 'dropped', dropReason: reason || null }, 'Отмечено как брошенное'); }} /> : null}
     </div>
   );
 }
 
-function EpisodeInput({ value, max, onSave }: { value: number; max: number; onSave: (n: number) => void }) {
+function StatusMenu({ entry, onPick, onRemove }: { entry: Entry | null; onPick: (s: Status) => void; onRemove?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button className={'btn ' + (entry ? 'status-on' : 'ghost')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {entry ? <><I.check size={15} />{STATUS_LABEL[entry.status]}</> : <><I.plus size={15} />В список</>}
+        <I.chevron size={14} style={{ opacity: 0.7 }} />
+      </button>
+      {open ? (
+        <div className="pop-menu" role="menu" style={{ top: 46 }}>
+          {STATUS_ORDER.map((s) => (
+            <button key={s} role="menuitemradio" aria-checked={entry?.status === s} onClick={() => { setOpen(false); onPick(s); }} style={entry?.status === s ? { color: 'var(--accent-pale)', fontWeight: 700 } : undefined}>{STATUS_LABEL[s]}</button>
+          ))}
+          {onRemove ? <button role="menuitem" onClick={() => { setOpen(false); onRemove(); }} style={{ color: 'var(--muted)', borderTop: '1px solid var(--border)', borderRadius: 0, marginTop: 4 }}>Убрать из списка</button> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function EpisodeInput({ value, max, onSave, onPlus }: { value: number; max: number; onSave: (n: number) => void; onPlus: () => void }) {
   const [v, setV] = useState(String(value));
   useEffect(() => setV(String(value)), [value]);
   const commit = () => {
@@ -182,10 +223,11 @@ function EpisodeInput({ value, max, onSave }: { value: number; max: number; onSa
     else setV(String(value));
   };
   return (
-    <label className="row" style={{ gap: 8, height: 50, padding: '0 8px 0 16px', borderRadius: 999, background: 'var(--pill)', fontSize: 15, fontWeight: 600 }}>
+    <label className="row" style={{ gap: 8, height: 40, padding: '0 6px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
       Серия
       <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
       <span className="muted">из {max || '?'}</span>
+      <button type="button" className="ep-plus" aria-label="Отметить следующую серию" title="+1 серия" disabled={!!max && value >= max} onClick={onPlus}><I.plus size={14} /></button>
     </label>
   );
 }
@@ -238,26 +280,15 @@ function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFu
   const g: GuideLoad = useLoad(() => enabled ? api.get<{ guide: Guide }>(`/api/anime/${a.id}/guide${n ? '?rebuild=1' : ''}`) : Promise.resolve(null), [a.id, n, enabled]);
   const rebuild = () => { if (g.loading) return; setN(x => x + 1); toast('Собираю гайд заново'); };
   return (
-  <div className="title-details">
-    <div className="col" style={{ gap: 24 }}>
-      {!single ? <GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /> : null}
+    <>
       {archive ? (
         <SpoilerGate enabled={strict} label="Почему в Топ-100">
-        <section className="card pad col" style={{ gap: 10 }}>
-          <h2 className="h3">Почему в Топ-100</h2>
-          <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6 }}>{archive.why}</p>
-          <div className="muted" style={{ fontSize: 14 }}>Затягивает с первых серий: {archive.hooks.toLowerCase()}</div>
-        </section>
+          <div className="t-why"><b>Почему в Топ-100.</b> {archive.why}</div>
         </SpoilerGate>
       ) : null}
-      {single ? <SpoilerGate enabled={strict} label="Описание"><About a={a} /></SpoilerGate> : null}
-    </div>
-    <aside className="col" style={{ gap: 24, minWidth: 0 }}>
-      {a.viewingOrder.length > 1 ? <SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate> : null}
-      {!single ? <SpoilerGate enabled={strict} label="Описание"><About a={a} /></SpoilerGate> : null}
-      {a.otherTitles.length ? <div className="faint" style={{ fontSize: 14, padding: '0 8px' }}>Другие названия: {a.otherTitles.slice(0, 4).join(' · ')}</div> : null}
-    </aside>
-  </div>
+      {!single ? <section id="t-guide" className="anchor"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></section> : null}
+      {a.viewingOrder.length > 1 ? <section id="t-order" className="anchor"><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></section> : null}
+    </>
   );
 }
 
@@ -278,8 +309,8 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
     // Раньше ошибка загрузки молча прятала весь блок (BUG-002)
     if (!g.error) return null;
     return (
-      <section className="card col" style={{ padding: 28, gap: 16 }}>
-        <h2 className="h2">Гайд по просмотру</h2>
+      <section className="card col" style={{ padding: 20, gap: 14 }}>
+        <h2 className="h2">Серии</h2>
         {isBusy(g.status) ? (
           <div className="row" style={{ gap: 14, alignItems: 'center' }}>
             <span className="muted grow" style={{ fontSize: 15 }}>Гайд сейчас собирается. Загляни через минуту.</span>
@@ -303,9 +334,9 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
   const hasSkip = skipCount > 0;
   const curIdx = guide.arcs.findIndex((x) => episode + 1 >= x.from && episode + 1 <= x.to);
   return (
-    <section className="card col" style={{ padding: 28, gap: 20 }}>
+    <section className="card col" style={{ padding: 20, gap: 16 }}>
       <div className="row" style={{ gap: 14 }}>
-        <h2 className="h2">Гайд по просмотру</h2>
+        <h2 className="h2">Серии</h2>
         {hasArcs || guide.notes.length ? (
           <button className="switch-btn" aria-pressed={spoil} onClick={() => { setSpoil(!spoil); if(!strict)saveGuideSpoilers(!spoil); }} style={{ marginLeft: 'auto', height: 40 }}>
             <Switch on={spoil} />Без спойлеров
@@ -316,7 +347,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
         ) : null}
       </div>
       <div className="row" style={{ gap: 16 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
+        <span style={{ fontSize: 18, fontWeight: 800, whiteSpace: 'nowrap' }}>{episode} / {total || '?'}</span>
         <ArcBar guide={{ ...guide, total }} episode={episode} height={12} />
       </div>
       {hasSkip ? <div className="guide-legend">
@@ -331,7 +362,6 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
           <div className="row pl-skip">
             <span className="grow col" style={{ gap: 2, minWidth: 220 }}>
               <span style={{ fontWeight: 600 }}>Дальше филлеры: {rangeText(ahead)}</span>
-              <span className="muted" style={{ fontSize: 14 }}>Можно пропустить: они засчитаются как просмотренные и отдельно покажутся в статистике.</span>
             </span>
             <button className="btn ghost sm" disabled={skipping} onClick={async () => { setSkipping(true); await skipFillers!(ahead); setSkipping(false); }}>{skipping ? 'Засчитываю…' : 'Пропустить и засчитать'}</button>
           </div>
@@ -346,7 +376,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
             const now = episode + 1 >= s.from && episode + 1 <= s.to;
             const hidden = x && hideArcName(spoil,strict,episode,x,s.arcIndex!,curIdx);
             const len = s.to - s.from + 1;
-            const tag = skip ? done ? 'Просмотрено · можно пропустить' : 'Можно пропустить' : done ? 'Просмотрено' : now ? `Сейчас · осталось ${s.to - episode} ${plural(s.to - episode, 'серия', 'серии', 'серий')}` : (x && s.to === x.to && showArcNote(spoil,episode,x) ? x.note : '') || (len >= 40 ? 'Длинная, удобно по 10–15 серий' : '');
+            const tag = skip ? done ? 'Просмотрено · можно пропустить' : 'Можно пропустить' : done ? 'Просмотрено' : now ? `Сейчас · осталось ${s.to - episode} ${plural(s.to - episode, 'серия', 'серии', 'серий')}` : (x && s.to === x.to && showArcNote(spoil,episode,x) ? x.note : '') || '';
             const label = skip ? s.kind === 'recap' ? 'Пересказ' : len === 1 ? 'Филлер' : 'Филлеры' : x ? hidden ? `Арка ${s.arcIndex! + 1}` : x.name : 'Серии вне размеченных арок';
             return (
               <div key={s.from} className={`guide-row${skip ? ' guide-row-skip' : ''}${now ? ' guide-row-current' : ''}`}>
@@ -358,9 +388,9 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
           })}
         </div>
       ) : (
-        <p className="muted" style={{ margin: 0, fontSize: 15 }}>{state.kind === 'guest-pending' ? 'Арки собираются автоматически для вошедших. Войди, и гайд соберётся.' : state.kind === 'partial' ? 'Деление на арки пока не готово.' : 'Деления на арки для этого тайтла пока нет.'}</p>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>{state.kind === 'guest-pending' ? 'Войди, чтобы увидеть арки.' : 'Арок пока нет.'}</p>
       )}
-      {state.kind === 'partial' ? (
+      {state.kind === 'partial' && user?.role === 'admin' ? (
         <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 14, background: '#ffffff0a', alignItems: 'center' }}>
           <span className="col grow" style={{ gap: 4, fontSize: 14, color: 'var(--muted)', lineHeight: 1.4 }}>
             <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>Гайд собран не полностью</span>
@@ -370,11 +400,10 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
           </span>
           <button className="btn ghost sm" disabled={g.loading} onClick={g.reload} style={{ flexShrink: 0 }}>{g.loading ? 'Проверяю…' : 'Проверить снова'}</button>
         </div>
-      ) : g.error ? <div className={isBusy(g.status) ? 'muted' : 'err'} style={{ fontSize: 14 }}>{isBusy(g.status) ? 'Гайд сейчас собирается, показана прежняя версия.' : 'Не удалось обновить гайд: ' + g.error}</div> : null}
-      {(guide.notes.length || guide.arcsApprox) ? (
-        <div className="col" style={{ gap: 8, fontSize: 14, color: 'var(--muted)' }}>
-          {spoil && guide.notes.length ? <span>Комментарии гайда скрыты режимом «Без спойлеров».</span> : guide.notes.filter(x => !hasSkip || !/^(Филлеры, можно пропустить:|Пересказы, можно пропустить:)/.test(x)).map((x, i) => <span key={i}>{x}</span>)}
-          {guide.arcsApprox ? <span>Арки собраны автоматически и могут быть неточны</span> : null}
+      ) : null}
+      {!spoil && guide.notes.length ? (
+        <div className="col" style={{ gap: 6, fontSize: 14, color: 'var(--muted)' }}>
+          {guide.notes.filter(x => !/^(Филлеры, можно пропустить:|Пересказы, можно пропустить:)/.test(x)).slice(0, 3).map((x, i) => <span key={i}>{x}</span>)}
         </div>
       ) : null}
     </section>
@@ -383,6 +412,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
 
 function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; loading: boolean; rebuild?: () => void }) {
   const [mode, setMode] = useState<'recommended' | 'release'>('recommended');
+  const [all, setAll] = useState(false);
   const byId = new Map(a.viewingOrder.map(o => [o.id, o]));
   const recommended = guide?.recommendedOrder?.items;
   const advice = guide?.orderAdvice;
@@ -393,22 +423,21 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
   }) : releases.map(item => ({ item, optional: false, note: item.note }));
   const showRows = mode === 'release' || !!recommended || !advice?.length;
   return (
-    <section className="card col" style={{ padding: 24, gap: 14 }}>
-      <div className="row" style={{ gap: 8 }}>
-        <h2 className="h3 grow" style={{ fontSize: 22 }}>Порядок просмотра</h2>
+    <section className="card col" style={{ padding: 20, gap: 12 }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <h2 className="h2 grow">Порядок просмотра</h2>
+        <div className="seg guide-order-tabs" role="group" aria-label="Вариант порядка просмотра">
+          <button aria-pressed={mode === 'recommended'} className={mode === 'recommended' ? 'guide-tab-active' : ''} onClick={() => setMode('recommended')}>Рекомендуемый</button>
+          <button aria-pressed={mode === 'release'} className={mode === 'release' ? 'guide-tab-active' : ''} onClick={() => setMode('release')}>По году</button>
+        </div>
         {rebuild ? <button className="icon-btn" title="Собрать гайд заново" aria-label="Собрать гайд заново" disabled={loading} onClick={rebuild}><I.refresh /></button> : null}
       </div>
-      <div className="seg guide-order-tabs" role="group" aria-label="Вариант порядка просмотра">
-        <button aria-pressed={mode === 'recommended'} className={mode === 'recommended' ? 'guide-tab-active' : ''} onClick={() => setMode('recommended')}>Рекомендуемый</button>
-        <button aria-pressed={mode === 'release'} className={mode === 'release' ? 'guide-tab-active' : ''} onClick={() => setMode('release')}>По году</button>
-      </div>
       {mode === 'recommended' ? <>
-        {advice?.length ? <><span className="muted" style={{ fontSize: 13 }}>Порядок из архива гайдов</span><ol className="guide-order-advice">{advice.map((step, i) => <li key={i}>{step}</li>)}</ol></> : null}
-        {recommended ? <span className="muted" style={{ fontSize: 13 }}>Порядок предложен ИИ и может быть неточным. Дополнения отмечены отдельно.</span> : !advice?.length ? <span className="muted" style={{ fontSize: 14 }}>{loading ? 'Загружаю порядок просмотра…' : 'Рекомендуемый порядок ещё не составлен. Ниже — список по году выхода.'}</span> : null}
-        {!recommended && !loading ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('release')}>Открыть список тайтлов</button> : null}
+        {advice?.length ? <ol className="guide-order-advice">{advice.map((step, i) => <li key={i}>{step}</li>)}</ol> : null}
+        {!recommended && advice?.length && !loading ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('release')}>Открыть список тайтлов</button> : null}
       </> : null}
-      {showRows ? <div className="col" style={{ gap: 4, maxHeight: 520, overflow: 'auto', margin: '0 -6px', padding: '0 6px' }}>
-        {rows.map(({item: o, optional, note}, i) => (
+      {showRows ? <div className="order-grid">
+        {(all ? rows : rows.slice(0, 8)).map(({item: o, optional, note}, i) => (
           <Link key={o.id} to={'/anime/' + o.url} className="lift row" style={{ gap: 10, padding: 8, borderRadius: 14, background: o.current ? 'var(--accent-bg)' : undefined }} aria-current={o.current ? 'page' : undefined}>
             {mode === 'recommended' && recommended ? <span className="guide-order-number">{i + 1}</span> : null}
             <Poster src={o.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
@@ -421,6 +450,7 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
           </Link>
         ))}
       </div> : null}
+      {showRows && rows.length > 8 ? <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(!all)}>{all ? 'Свернуть' : `Показать все ${rows.length}`}</button> : null}
     </section>
   );
 }
@@ -428,13 +458,57 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
 function About({ a }: { a: AnimeFull }) {
   const [full, setFull] = useState(false);
   const text = a.description || 'Описания пока нет.';
-  const long = text.length > 320;
+  const long = text.length > 300;
   return (
-    <section className="card col" style={{ padding: 24, gap: 14 }}>
-      <h2 className="h3" style={{ fontSize: 22 }}>О тайтле</h2>
-      <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{full || !long ? text : text.slice(0, 300).replace(/\s\S*$/, '') + '…'}</p>
-      {long ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Полное описание'}</button> : null}
+    <section className="col" style={{ gap: 6, maxWidth: 760 }}>
+      <p style={{ margin: 0, color: 'var(--text-2)', lineHeight: 1.6, whiteSpace: 'pre-line', fontSize: 15 }}>{full || !long ? text : text.slice(0, 280).replace(/\s\S*$/, '') + '…'}</p>
+      {long ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать дальше'}</button> : null}
     </section>
   );
 }
 
+/** Таблица фактов о тайтле вместо россыпи чипов. */
+function Facts({ a }: { a: AnimeFull }) {
+  const rows: [string, React.ReactNode][] = [
+    ['Длительность', a.durationMin ? `${a.durationMin} мин` : null],
+    ['Сезон', a.season || (a.year ? String(a.year) : null)],
+    ['Студия', a.studios.length ? a.studios.join(', ') : null],
+    ['Режиссёр', a.directors?.length ? a.directors.slice(0, 2).join(', ') : null],
+    ['Источник', a.source],
+    ['Жанры', a.genres.length ? a.genres.join(', ') : null],
+  ];
+  return (
+    <dl className="facts">
+      {rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+function Similar({ id }: { id: number }) {
+  const r = useLoad(() => api.get<{ items: AnimeFull[] }>(`/api/anime/${id}/similar`), [id]);
+  const { user } = useAuth();
+  const toast = useToast();
+  const prefs = usePrefs();
+  const [off, setOff] = useState<Set<number>>(new Set());
+  const items = (r.data?.items ?? []).filter((x) => !off.has(x.id) && !(prefs.hideExtras && isExtra(x.kind)));
+  const notSimilar = async (x: AnimeFull) => {
+    setOff((s) => new Set(s).add(x.id));
+    try {
+      await api.post('/api/rec-feedback', { animeId: x.id, otherId: id, title: x.title, poster: x.poster });
+      toast({ text: `Убрали «${x.title}» из похожих`, action: { label: 'Вернуть', run: () => { setOff((s) => { const n = new Set(s); n.delete(x.id); return n; }); void api.del(`/api/rec-feedback/${x.id}/${id}`).catch(() => {}); } } });
+    } catch (e: any) { setOff((s) => { const n = new Set(s); n.delete(x.id); return n; }); toast(e.message); }
+  };
+  if (!items.length) return null;
+  return (
+    <section className="sec">
+      <SecHead title="Похожие" />
+      <div className="grid6">
+        {items.slice(0, 6).map((x) => (
+          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} onHide={user ? () => notSimilar(x) : undefined} hideLabel="Не похоже" />
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom';
 import type { AnimeCard, Status } from '../../shared/types';
 import { STATUS_LABEL, yummyLink } from '../../shared/types';
 import { I, Poster } from './ui';
+import { PCard } from './layout';
+import { usePrefs } from '../lib/prefs';
+import { isExtra } from '../lib/filters';
 
 export type Mine = { status: Status; episode: number } | null;
 const PILL: Record<Status, [string, string]> = {
@@ -13,52 +16,52 @@ const PILL: Record<Status, [string, string]> = {
 };
 
 export const metaLine = (a: Pick<AnimeCard, 'kind' | 'year' | 'episodes' | 'genres'>, genres = 1) =>
-  [a.kind, a.year, a.episodes?.count ? `${a.episodes.count} эп.` : null, ...a.genres.slice(0, genres)].filter(Boolean).join(' · ');
+  [a.kind, a.year, a.episodes?.count ? `${a.episodes.count} сер.` : null, ...a.genres.slice(0, genres)].filter(Boolean).join(' · ');
 
-/** Карточка для сетки: постер с оценкой и моим статусом. */
+const StatusPill = ({ mine }: { mine: NonNullable<Mine> }) => (
+  <span className="chip badge-l" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1] }}>
+    {STATUS_LABEL[mine.status]}{mine.status === 'watching' ? ` · ${mine.episode}` : ''}
+  </span>
+);
+
+/** Карточка для сетки: постер с оценкой и моим статусом, полное название. */
 export function AnimeTile({ a, mine }: { a: AnimeCard; mine?: Mine }) {
+  const prefs = usePrefs();
+  // «Без OVA и спешлов»: прячем, если тайтла нет в моих списках
+  if (prefs.hideExtras && !mine && isExtra(a.kind)) return null;
   const total = a.episodes?.count || a.episodes?.aired || 0;
   return (
-    <Link to={'/anime/' + a.url} className="col tile" style={{ gap: 10, minWidth: 0 }}>
-      <span className="pz" style={{ position: 'relative', borderRadius: 16, display: 'block', boxShadow: '0 12px 30px #00000059' }}>
-        <Poster src={a.poster} alt={'Постер «' + a.title + '»'} />
-        {a.rating ? (
-          <span className="chip" style={{ position: 'absolute', left: 10, top: 10, height: 28, padding: '0 10px', gap: 4, fontSize: 13, background: '#000000a6', backdropFilter: 'blur(8px)' }}>
-            <I.star size={13} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}
-          </span>
-        ) : null}
-        {mine ? (
-          <span className="chip" style={{ position: 'absolute', left: 10, bottom: mine.status === 'watching' ? 16 : 10, height: 28, padding: '0 10px', fontSize: 13, fontWeight: 700, background: PILL[mine.status][0], color: PILL[mine.status][1] }}>
-            {STATUS_LABEL[mine.status]}{mine.status === 'watching' ? ` · ${mine.episode}` : ''}
-          </span>
-        ) : null}
-        {mine?.status === 'watching' && total ? (
-          <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 5, background: '#00000080' }}>
-            <span style={{ display: 'block', height: '100%', width: `${Math.min(100, (mine.episode / total) * 100)}%`, background: 'var(--accent)' }} />
-          </span>
-        ) : null}
-      </span>
-      <span className="clamp2" style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.3 }}>{a.title}</span>
-      <span style={{ fontSize: 14, color: 'var(--muted)', marginTop: -4 }}>{metaLine(a)}</span>
-    </Link>
+    <PCard
+      to={'/anime/' + a.url}
+      poster={a.poster}
+      title={a.title}
+      badge={a.rating ? <span className="x-rating row" style={{ gap: 4 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}</span> : null}
+      badgeL={mine ? <StatusPill mine={mine} /> : null}
+      progress={mine?.status === 'watching' && total ? mine.episode / total : undefined}
+      meta={metaLine(a)}
+    />
   );
 }
 
-/** Строка для списка. */
+/** Горизонтальная карточка для списка, как в каталоге AniLiberty. */
 export function AnimeRow({ a, mine, extra }: { a: AnimeCard; mine?: Mine; extra?: React.ReactNode }) {
   return (
-    <div className="card lift row" style={{ gap: 16, padding: 10, borderRadius: 18 }}>
-      <Link to={'/anime/' + a.url} className="pz" style={{ width: 64, borderRadius: 10, flexShrink: 0 }}>
+    <article className="hcard">
+      <Link to={'/anime/' + a.url} className="pz" style={{ position: 'relative', borderRadius: 10 }} tabIndex={-1} aria-hidden="true">
         <Poster src={a.poster} alt="" />
+        {a.rating ? <span className="chip badge x-rating"><I.star size={12} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}</span> : null}
       </Link>
-      <div className="grow col" style={{ gap: 4 }}>
-        <Link to={'/anime/' + a.url} className="ellipsis" style={{ fontWeight: 700, fontSize: 17 }}>{a.title}</Link>
-        <span style={{ fontSize: 14, color: 'var(--muted)' }}>{metaLine(a, 3)}</span>
+      <div className="col" style={{ gap: 6, minWidth: 0 }}>
+        <Link to={'/anime/' + a.url} className="ht">{a.title}</Link>
+        <span className="hm">{[a.kind, a.year, a.status, a.episodes?.count ? `${a.episodes.count} сер.` : null].filter(Boolean).join(' · ')}</span>
+        {a.genres.length ? <span className="hm">{a.genres.slice(0, 5).join(' · ')}</span> : null}
         {extra}
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <a className="btn primary xs" href={yummyLink(a.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + a.title + '» на Yummy Anime'}><I.play size={11} />Смотреть</a>
+          {mine ? <span className="chip" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1] }}>{STATUS_LABEL[mine.status]}</span> : null}
+        </div>
       </div>
-      {a.rating ? <span className="row" style={{ gap: 4, fontWeight: 700, width: 60 }}><I.star size={14} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}</span> : null}
-      {mine ? <span className="chip" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1], height: 30, fontSize: 13 }}>{STATUS_LABEL[mine.status]}</span> : null}
-      <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + a.title + '» на Yummy Anime'} style={{ width: 44, height: 44, padding: 0, boxShadow: 'none' }}><I.play size={16} /></a>
-    </div>
+      <span />
+    </article>
   );
 }

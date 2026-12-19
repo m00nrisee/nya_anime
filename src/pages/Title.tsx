@@ -29,8 +29,6 @@ export default function Title() {
   const prefs = usePrefs();
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
-  const [watchOpen,setWatchOpen]=useState(false);
-  useEffect(()=>{setWatchOpen(false);},[id]);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
@@ -142,7 +140,7 @@ export default function Title() {
               {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
             <div className="t-actions">
-              {localWatch?<button className="btn primary" onClick={()=>{setWatchOpen(true);requestAnimationFrame(()=>document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"}));}}><I.play size={14} />Смотреть</button>:null}
+              {localWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
@@ -165,7 +163,7 @@ export default function Title() {
           </div>
         </section>
 
-        {localWatch&&InlineWatch?<section id="t-watch" className="anchor">{watchOpen?<Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} status={null} statusError={null} embedded onSynced={()=>reload.current()}/></Suspense>:<button className="btn ghost" onClick={()=>setWatchOpen(true)}><I.play size={14}/>Открыть плеер</button>}</section>:null}
+        {localWatch&&InlineWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
         <SectionNav items={nav} />
 
         <div className="title-details">

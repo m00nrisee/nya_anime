@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes } from '../watchPreview';
+import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, selectPreviewTrack } from '../watchPreview';
 
 describe('local watch preview', () => {
   const anime = (count: number, aired: number, statusAlias = 'ongoing', kindAlias = 'tv') =>
@@ -22,4 +22,17 @@ describe('local watch preview', () => {
     expect(episodeWindow(220,220)).toEqual({start:181,end:220});
     expect(episodeWindow(0,null)).toEqual({start:0,end:0});
   });
+});
+
+describe('automatic source selection',()=>{
+ const catalog={state:'available' as const,animeId:111,episodes:[{number:1,tracks:[{id:'7',label:'A',kind:'dub' as const},{id:'8',label:'B',kind:'dub' as const}]},{number:3,tracks:[{id:'9',label:'C',kind:'sub' as const}]}]};
+ it('opens saved translation or first available one on the exact episode',()=>{
+  expect(selectPreviewTrack(catalog,1,'8')).toBe('8');
+  expect(selectPreviewTrack(catalog,1)).toBe('7');
+  expect(selectPreviewTrack(catalog,3,'8')).toBe('9');
+ });
+ it('does not open a different episode or disabled provider',()=>{
+  expect(selectPreviewTrack(catalog,2,'8')).toBeNull();
+  expect(selectPreviewTrack({state:'disabled',reason:'provider_not_configured'},1)).toBeNull();
+ });
 });

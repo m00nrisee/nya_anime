@@ -1,3 +1,4 @@
+import type {PlaybackCatalog} from '../../shared/playback';
 import type { AnimeCard } from '../../shared/types';
 
 export interface WatchProgress {
@@ -40,4 +41,11 @@ export function countCreditedEpisodes(count:number,contiguous:number,episodes:It
  if(!Number.isSafeInteger(count)||count<=0)return 0;
  const base=Number.isSafeInteger(contiguous)?Math.max(0,Math.min(count,contiguous)):0;
  return base+new Set([...episodes].filter(ep=>Number.isSafeInteger(ep)&&ep>base&&ep<=count)).size;
+}
+
+/** Automatically opens a valid source for the requested episode; never changes episode. */
+export function selectPreviewTrack(catalog:PlaybackCatalog,episode:number,preferred?:string):string|null{
+ if(catalog.state!=='available')return null;
+ const tracks=catalog.episodes.find(ep=>ep.number===episode)?.tracks??[];
+ return tracks.find(t=>t.id===preferred)?.id??tracks[0]?.id??null;
 }

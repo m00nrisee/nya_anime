@@ -39,7 +39,7 @@ export function exactKitsuAnime(raw:unknown,malId:number):string|null{
 async function readJson(res:Response):Promise<unknown>{
  if(!res.ok||!res.body||Number(res.headers.get('content-length'))>1000000)return null;
  const reader=res.body.getReader();const buf=new Uint8Array(1000000);let offset=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.byteLength>buf.length)return null;buf.set(value,offset);offset+=value.byteLength;}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf.subarray(0,offset)));}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.byteLength>buf.length)return null;buf.set(value,offset);offset+=value.byteLength;}return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(buf.subarray(0,offset)));}
  catch{return null;}finally{try{await reader.cancel();}catch{/* closed */}reader.releaseLock();}
 }
 export async function lookupEpisodeDetails(rawMalId:unknown,page:number,aired:number,fetcher:typeof fetch=fetch){

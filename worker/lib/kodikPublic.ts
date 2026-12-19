@@ -41,7 +41,7 @@ export async function readPlaybackBody(req:Request,maxBytes:number):Promise<Reco
    if(offset+value.byteLength>maxBytes)throw new HttpError(413,'Слишком большой запрос');
    buf.set(value,offset);offset+=value.byteLength;
   }
-  const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf.subarray(0,offset)));
+  const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(buf.subarray(0,offset)));
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('invalid object');
   return parsed;
  }catch(e){if(e instanceof HttpError)throw e;throw new HttpError(400,'Ожидался JSON-объект');}

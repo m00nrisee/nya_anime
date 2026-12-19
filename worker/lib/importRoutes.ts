@@ -86,7 +86,13 @@ export async function writeImported(env: Env, userId: number, a: Awaited<ReturnT
     VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
     ON CONFLICT(user_id, anime_id) DO UPDATE SET status = ?3, episode = ?4, score = COALESCE(?5, entries.score), updated_at = ?16, completed_at = COALESCE(entries.completed_at, ?15), mal_id = COALESCE(?17, entries.mal_id)`)
     .bind(userId, a.id, status, episode, score, a.title, a.url, a.poster, total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year, status === 'completed' ? t : null, t, a.malId ?? null).run();
-  await logEntryChange(env, userId, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at }, t, 'import');
+  // Был только в избранном — переносим отметку в запись
+  const loose = prev ? null : await env.DB.prepare('SELECT created_at FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id).first<{ created_at: number }>();
+  if (loose) await env.DB.batch([
+    env.DB.prepare('UPDATE entries SET favorite_at = COALESCE(favorite_at, ?) WHERE user_id = ? AND anime_id = ?').bind(loose.created_at, userId, a.id),
+    env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id),
+  ]);
+  await logEntryChange(env, userId, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at || !!loose }, t, 'import');
 }
 
 export function registerImportRoutes(router: Router<Ctx>) {

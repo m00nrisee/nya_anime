@@ -22,7 +22,7 @@ import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
 const InlineWatch=import.meta.env.DEV?lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview}))):null;
 
-type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
+type Resp = { anime: AnimeFull; entry: Entry | null; favOnly?: boolean };
 
 export default function Title() {
   const { id } = useParams();
@@ -31,9 +31,10 @@ export default function Title() {
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
   const [entry, setEntry] = useState<Entry | null>(null);
+  const [favOnly, setFavOnly] = useState(false);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
-  useEffect(() => setEntry(r.data?.entry ?? null), [r.data]);
+  useEffect(() => { setEntry(r.data?.entry ?? null); setFavOnly(!!r.data?.favOnly); }, [r.data]);
   // Отметил серию в подсказке «Досмотрел?» или в другой вкладке
   const animeId = r.data?.anime.id;
   const reload = useRef(r.reload);
@@ -72,6 +73,18 @@ export default function Title() {
   const total = a.episodes?.count || a.episodes?.aired || 0;
   const single = a.kindAlias === 'movie' || total === 1;
 
+  const fav = !!entry?.favorite || favOnly;
+  // Избранное не требует статуса в списке
+  const toggleFav = async () => {
+    if (!user) return save({});
+    try {
+      const res = await api.put<{ entry: Entry | null; favorite: boolean }>('/api/favorites/' + a.id, { on: !fav });
+      if (res.entry) setEntry(res.entry);
+      setFavOnly(!res.entry && res.favorite);
+      toast(res.favorite ? 'Добавлено в избранное' : 'Убрано из избранного');
+    } catch (e: any) { toast(e.message); }
+  };
+
   const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean; favorite: boolean }>, msg?: string) => {
     if (!user) return toast({ text: 'Войди, чтобы вести трекер', action: { label: 'Войти', run: () => (location.href = '/login?next=' + encodeURIComponent(location.pathname)) } });
     try {
@@ -97,6 +110,7 @@ export default function Title() {
     const prev = entry;
     await api.del('/api/entries/' + a.id).catch(() => {});
     setEntry(null);
+    if (prev?.favorite) setFavOnly(true);
     toast({ text: 'Убрано из трекера', action: prev ? { label: 'Вернуть', run: () => save({ status: prev.status, episode: prev.episode, score: prev.score }) } : undefined });
   };
 
@@ -131,7 +145,6 @@ export default function Title() {
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
             <div className="col t-headblock" style={{ gap: 6 }}>
-              {r.data.archive ? <span className="chip accent" style={{ alignSelf: 'flex-start' }}>#{r.data.archive.rank} в Топ-100</span> : null}
               <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
               {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}
             </div>
@@ -146,12 +159,11 @@ export default function Title() {
               {localWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
-              <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
-                <I.starLine size={15} style={{ color: 'var(--yellow)' }} />{entry?.score ? entry.score : 'Оценить'}
+              <button className={'btn ghost t-score-btn' + (entry?.score ? ' on' : '')} onClick={() => (user ? setScoreOpen(true) : save({}))}>
+                {entry?.score ? <I.star size={20} /> : <I.starLine size={20} />}{entry?.score ? <b>{entry.score}</b> : 'Оценить'}
               </button>
-              <button className={'icon-btn fav-btn' + (entry?.favorite ? ' on' : '')} aria-pressed={!!entry?.favorite} title={entry?.favorite ? 'Убрать из избранного' : 'В избранное'} aria-label={entry?.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-                onClick={() => save({ favorite: !entry?.favorite, ...(entry ? {} : { status: 'planned' as Status }) }, entry?.favorite ? 'Убрано из избранного' : 'Добавлено в избранное')}>
-                {entry?.favorite ? <I.heartFill size={17} /> : <I.heart size={17} />}
+              <button className={'icon-btn fav-btn' + (fav ? ' on' : '')} aria-pressed={fav} title={fav ? 'Убрать из избранного' : 'В избранное'} aria-label={fav ? 'Убрать из избранного' : 'Добавить в избранное'} onClick={toggleFav}>
+                {fav ? <I.heartFill size={22} /> : <I.heart size={22} />}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
               {entry ? (
@@ -170,7 +182,7 @@ export default function Title() {
 
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
-            <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
+            <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
             <section id="t-reviews" className="anchor"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></section>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
             {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
@@ -276,7 +288,7 @@ function DropModal({ value, onClose, onSave }: { value: string; onClose: () => v
 
 type GuideLoad = ReturnType<typeof useLoad<{ guide: Guide } | null>>;
 
-function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFull; episode: number; single: boolean; archive: Resp['archive']; skipFillers?: (eps: number[]) => Promise<void> }) {
+function TitleDetails({ a, episode, single, skipFillers }: { a: AnimeFull; episode: number; single: boolean; skipFillers?: (eps: number[]) => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
   const [n, setN] = useState(0);
@@ -286,11 +298,6 @@ function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFu
   const rebuild = () => { if (g.loading) return; setN(x => x + 1); toast('Собираю гайд заново'); };
   return (
     <>
-      {archive ? (
-        <SpoilerGate enabled={strict} label="Почему в Топ-100">
-          <div className="t-why"><b>Почему в Топ-100.</b> {archive.why}</div>
-        </SpoilerGate>
-      ) : null}
       {!single ? <section id="t-guide" className="anchor"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></section> : null}
       {a.viewingOrder.length > 1 ? <section id="t-order" className="anchor"><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></section> : null}
     </>

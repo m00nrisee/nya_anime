@@ -4,7 +4,9 @@ import type { Entry, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
-import { PageHead } from '../components/layout';
+import { PageHead, PCard } from '../components/layout';
+
+type LooseFav = { animeId: number; title: string; url: string; poster: string | null; kind: string | null; year: number | null };
 import { plural, tash } from '../lib/format';
 import { Select } from '../components/ds';
 
@@ -20,6 +22,8 @@ export default function Tracker() {
   const [q, setQ] = useState('');
   const all = useLoad(() => api.get<{ items: Entry[] }>('/api/entries'), []);
   const stats = useLoad(() => api.get<Stats>('/api/stats'), []);
+  // Тайтлы только в избранном, без статуса в списке
+  const loose = useLoad(() => api.get<{ items: LooseFav[] }>('/api/favorites/only'), []);
 
   const counts = useMemo(() => {
     const c: Partial<Record<Status, number>> = {};
@@ -77,7 +81,7 @@ export default function Tracker() {
               </button>
             ))}
             <button role="tab" aria-selected={tab === 'favorites'} onClick={() => setSp({ tab: 'favorites' }, { replace: true })}>
-              <I.heartFill size={12} style={{ color: tab === 'favorites' ? 'var(--accent)' : 'var(--accent-soft)' }} />Избранное<span style={{ opacity: 0.6, fontWeight: 700 }}>{(all.data?.items || []).filter((e) => e.favorite).length}</span>
+              <I.heartFill size={14} style={{ color: tab === 'favorites' ? 'var(--accent)' : 'var(--accent-soft)' }} />Избранное<span style={{ opacity: 0.6, fontWeight: 700 }}>{(all.data?.items || []).filter((e) => e.favorite).length + (loose.data?.items.length ?? 0)}</span>
             </button>
           </div>
         </div>
@@ -85,7 +89,15 @@ export default function Tracker() {
         <div className="col" style={{ gap: 8 }}>
           {all.loading && !all.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={96} r={14} />) : null}
           {list.map((e) => <Row key={e.animeId} e={e} onPlus={() => plus(e)} onUpdate={(p) => update(e, p)} onRemove={() => remove(e)} />)}
-          {all.data && !list.length ? (
+          {tab === 'favorites' && loose.data?.items.length ? (
+            <div className="col" style={{ gap: 10, marginTop: list.length ? 14 : 0 }}>
+              <span className="sec-sub">Только в избранном · {loose.data.items.length}</span>
+              <div className="grid6">
+                {loose.data.items.map((f) => <PCard key={f.animeId} to={'/anime/' + f.url} poster={f.poster} title={f.title} meta={[f.kind, f.year].filter(Boolean).join(' · ')} />)}
+              </div>
+            </div>
+          ) : null}
+          {all.data && !list.length && !(tab === 'favorites' && loose.data?.items.length) ? (
             <div className="empty">
               {q ? 'Не найдено' : EMPTY[tab]}
               {!q && (tab === 'watching' || tab === 'planned') ? <div style={{ marginTop: 12 }}><Link className="btn ghost sm" to="/top">Топ аниме</Link></div> : null}

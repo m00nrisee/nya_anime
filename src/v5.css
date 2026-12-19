@@ -171,3 +171,10 @@ a.news-anime:hover { background: rgb(var(--ink) / 7.1%); }
 .pill-warn { background: #ffc94d22; color: var(--yellow); }
 html[data-theme='light'] .pill-ok, html[data-theme='light'] .ok-note { color: #1c7a47; }
 html[data-theme='light'] .pill-warn { color: #8a5a00; }
+
+/* V7: крупнее избранное и оценка на странице тайтла */
+.t-actions .fav-btn { width: 46px; height: 46px; }
+.t-actions .btn { height: 46px; }
+.t-score-btn { gap: 8px; }
+.t-score-btn svg { color: var(--yellow); }
+.t-score-btn.on b { font-size: 17px; color: var(--hi); }

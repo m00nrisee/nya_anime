@@ -386,9 +386,9 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u!.id, a.id)
       .run();
   }
-  // Топ-100 — личный архив владельца: на странице тайтла его видит только он
-  const t = u?.role === 'admin' ? (top100 as any[]).find((x) => x.id === a.id) : null;
-  return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+  // Избранное без статуса в списке
+  const favOnly = u && !e ? !!(await env.DB.prepare('SELECT 1 FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(u.id, a.id).first()) : false;
+  return json({ anime: a, entry: e ? toEntry(e) : null, favOnly });
 });
 
 /** Похожие тайтлы по рекомендациям Yummy. */
@@ -494,11 +494,45 @@ router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
   return json({ entry: await plusOne(env, u.id, id) });
 });
 
+/** Избранное: у тайтла в списке — отметка в записи, без списка — отдельная строка. */
+router.put('/api/favorites/:id', async (req, { env }, { id }) => {
+  const u = await requireUser(req, env);
+  const b = await body<{ on?: unknown }>(req);
+  if (typeof b.on !== 'boolean') throw bad('on');
+  const animeId = Number(id);
+  if (!Number.isSafeInteger(animeId) || animeId <= 0) throw bad('id');
+  const prev = await getEntry(env, u.id, animeId);
+  if (prev) {
+    const a = await getAnime(animeId).catch(() => null);
+    if (!a) throw notFound('Тайтл не найден');
+    const entry = await upsertEntry(env, u.id, a, { favorite: b.on });
+    return json({ entry, favorite: b.on });
+  }
+  if (!b.on) {
+    await env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(u.id, animeId).run();
+    return json({ entry: null, favorite: false });
+  }
+  const a = await getAnime(animeId).catch(() => null);
+  if (!a) throw notFound('Тайтл не найден');
+  await env.DB.prepare('INSERT OR IGNORE INTO fav_only (user_id, anime_id, title, url, poster, kind, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(u.id, a.id, a.title, a.url, a.poster, a.kind, a.year, now()).run();
+  return json({ entry: null, favorite: true });
+});
+
+router.get('/api/favorites/only', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  const rows = (await env.DB.prepare('SELECT anime_id, title, url, poster, kind, year, created_at FROM fav_only WHERE user_id = ? ORDER BY created_at DESC LIMIT 500').bind(u.id).all<any>()).results;
+  return json({ items: rows.map((r) => ({ animeId: r.anime_id, title: r.title, url: r.url, poster: r.poster, kind: r.kind, year: r.year, addedAt: r.created_at })) });
+});
+
 router.del('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
   const prev = await getEntry(env, u.id, Number(id));
   if (prev) await logRemoval(env, u.id, prev, now());
   await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
+  // Убрали из списка, но тайтл в избранном — сердечко остаётся
+  if (prev?.favorite_at) await env.DB.prepare('INSERT OR IGNORE INTO fav_only (user_id, anime_id, title, url, poster, kind, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(u.id, prev.anime_id, prev.title, prev.url, prev.poster, prev.kind, prev.year, prev.favorite_at).run();
   return json({ ok: true });
 });
 

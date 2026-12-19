@@ -43,7 +43,10 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
     // Только статус, название и прогресс; оценки, причины и заметки остаются личными
     const [rows, favs, sched] = await Promise.all([
       env.DB.prepare(`SELECT * FROM (SELECT anime_id, url, title, poster, status, episode, episodes_total, year, ROW_NUMBER() OVER (PARTITION BY status ORDER BY ${ORDER[prefs.sort]}) AS rn FROM entries WHERE user_id = ?) WHERE rn <= ${LIST_LIMIT} ORDER BY rn`).bind(id).all<any>().then((r) => r.results),
-      env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, year FROM entries WHERE user_id = ? AND favorite_at IS NOT NULL ORDER BY favorite_at DESC LIMIT 60').bind(id).all<any>().then((r) => r.results),
+      env.DB.prepare(`SELECT * FROM (
+        SELECT anime_id, url, title, poster, status, episode, episodes_total, year, favorite_at AS fav FROM entries WHERE user_id = ?1 AND favorite_at IS NOT NULL
+        UNION ALL SELECT anime_id, url, title, poster, NULL AS status, 0 AS episode, NULL AS episodes_total, year, created_at AS fav FROM fav_only WHERE user_id = ?1
+      ) ORDER BY fav DESC LIMIT 60`).bind(id).all<any>().then((r) => r.results),
       schedule().catch(() => [] as ScheduleItem[]),
     ]);
     // Таймер до следующей серии — для тайтлов, которые сейчас выходят
@@ -56,7 +59,7 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
       const item: ProfileListItem = { id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total, year: r.year ?? null, next: nextOf.get(r.anime_id) ?? null };
       (lists[r.status as Status] ??= []).push(item);
     }
-    lists.favorites = favs.filter((r) => shown(r.status)).map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total, year: r.year ?? null, next: nextOf.get(r.anime_id) ?? null }));
+    lists.favorites = favs.filter((r) => r.status === null || shown(r.status)).map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total, year: r.year ?? null, next: nextOf.get(r.anime_id) ?? null }));
   }
   let canMessage = false;
   if (viewer && viewer !== id && mayInteract) {

@@ -48,7 +48,7 @@ async function validate(env: Env, userId: number, raw: { title?: unknown; body?:
   const min = kind === 'review' ? REVIEW_MIN : kind === 'article' ? ARTICLE_MIN : 10;
   const title = cleanBody(raw.title, NEWS_TITLE_MAX), text = cleanBody(raw.body, max);
   if (!title || title.length < 3) throw bad(`Заголовок: от 3 до ${NEWS_TITLE_MAX} символов`);
-  if (!text || text.length < min) throw bad(kind === 'review' ? `Рецензия: от ${REVIEW_MIN} символов — расскажи подробнее` : kind === 'article' ? `Статья: от ${ARTICLE_MIN} символов` : `Текст: от 10 до ${max} символов`);
+  if (!text || text.length < min) throw bad(kind === 'review' ? `Рецензия: от ${REVIEW_MIN} символов — пара предложений о впечатлениях` : kind === 'article' ? `Статья: от ${ARTICLE_MIN} символов` : `Текст: от 10 до ${max} символов`);
   if (hasLink(title + ' ' + text)) {
     const u = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(userId).first<{ created_at: number }>();
     if (now() - (u?.created_at ?? now()) < LINK_AGE) throw bad('Ссылки можно добавлять через 3 дня после регистрации');

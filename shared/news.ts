@@ -5,8 +5,8 @@ export const NEWS_TITLE_MAX = 120;
 export const NEWS_BODY_MAX = 5000;
 /** Статьи и рецензии могут быть длиннее новостей. */
 export const LONG_BODY_MAX = 20000;
-export const REVIEW_MIN = 200;
-export const ARTICLE_MIN = 300;
+export const REVIEW_MIN = 40;
+export const ARTICLE_MIN = 80;
 
 export type PostKind = 'news' | 'official' | 'review' | 'article';
 export const POST_KINDS: PostKind[] = ['news', 'official', 'review', 'article'];

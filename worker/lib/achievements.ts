@@ -72,15 +72,18 @@ export async function achievementsFor(env: Env, userId: number): Promise<Achieve
         (SELECT COALESCE(SUM(likes), 0) FROM comments WHERE user_id = ?1 AND state = 'visible') AS liked,
         (SELECT COUNT(*) FROM social_follows f JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id WHERE f.follower_id = ?1) AS followers,
         (SELECT COUNT(*) FROM collections WHERE user_id = ?1) AS curator,
-        (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND state = 'visible') AS author`).bind(userId).first<{ voice: number; mentor: number; liked: number; followers: number; curator: number; author: number }>(),
+        (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND state = 'visible') AS author,
+        (SELECT COUNT(*) FROM fav_only WHERE user_id = ?1) AS favOnly`).bind(userId).first<{ voice: number; mentor: number; liked: number; followers: number; curator: number; author: number; favOnly: number }>(),
   ]);
   const runs = dayRuns(days.results);
+  const em = entryMetrics(entries.results, year);
   const metrics: AchievementMetrics = {
-    ...entryMetrics(entries.results, year),
+    ...em,
     owl: log?.owl ?? 0, early: log?.early ?? 0, weekend: log?.weekend ?? 0, skipper: log?.skipper ?? 0,
     streak: runs.streak, binge: runs.binge, loyal: days.results.length,
     voice: people?.voice ?? 0, mentor: people?.mentor ?? 0, liked: people?.liked ?? 0, followers: people?.followers ?? 0, curator: people?.curator ?? 0,
     author: people?.author ?? 0,
+    favorites: em.favorites + (people?.favOnly ?? 0),
     veteran: owner?.created_at ? Math.floor((Date.now() / 1000 - owner.created_at) / DAY) : 0,
   };
   return evaluate(metrics);

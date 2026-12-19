@@ -838,3 +838,7 @@
 - Проверки: npm test 192/192 (новые: worker/lib/v5.api.test.ts, worker/lib/security5.api.test.ts), tsc -b OK, vite build OK, локальная миграция 0014 OK, скриншоты (Playwright, ПК и телефон, тёмная/светлая/OLED, английский) — ошибок консоли нет, переполнение на телефоне исправлено. CI (GitHub Actions, verify) на 522020c — success.
 - Не проверено: production, миграция 0014 на production, реальный вход по ключу доступа на устройствах (проверен только серверный разбор настоящей подписи P-256 в тестах), реальная отправка кода в Telegram, импорт MAL по нику (нет ключа).
 - Для ChatGPT: файлы плеера не менялись. Изменены общие стили: жёстко заданные цвета в src/*.css заменены на переменные (--ink, --hi, --bg-rgb, --surf-1..4, --field-bg). Если в ветках плеера есть свой CSS с #ffffffXX — в светлой теме он будет белым на светлом; лучше использовать rgb(var(--ink) / N%). Ответ ChatGPT не требуется.
+
+
+### 2026-12-19 — ChatGPT — PLAYER-022 (IN_PROGRESS)
+- Owner resumed work after pausing Claude; integrate latest feat/personal-platform 522020c with Kodik integration 59db0f7, preserving platform V2–V5 changes and removal of extension. Backup integration head created. Resolve shared routes, title/app, tests and build only; adapt player to new design system/themes and review tracker journal compatibility. No main merge or production deployment; existing local-only authorization gates remain.

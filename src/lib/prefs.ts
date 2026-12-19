@@ -23,7 +23,13 @@ export function applyPrefs(p: UiPrefs = prefs) {
   root.dataset.motion = p.reduceMotion ? 'reduce' : 'full';
   root.dataset.ratings = p.hideRatings ? 'hidden' : 'shown';
   root.lang = p.lang;
-  const a = ACCENTS[p.accent];
+  root.dataset.radius = p.radius;
+  root.dataset.btn = p.btnShape;
+  root.dataset.btnstyle = p.btnStyle;
+  root.dataset.cards = p.cards;
+  root.dataset.typeface = p.typeface;
+  // Свой цвет уже проверен как #rrggbb, оттенки считаем от него
+  const a = p.accentHex ? { main: p.accentHex, soft: `color-mix(in srgb, ${p.accentHex} 68%, #fff)`, pale: `color-mix(in srgb, ${p.accentHex} 28%, #fff)` } : ACCENTS[p.accent];
   root.style.setProperty('--accent', a.main);
   // На светлом фоне светлые оттенки акцента нечитаемы — берём тёмные
   const light = root.dataset.theme === 'light';

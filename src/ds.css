@@ -29,8 +29,8 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border-radius: 6px; bord
 .btn { position: relative; transition: background var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast), filter var(--t-fast), color var(--t-fast); user-select: none; }
 .btn:hover:not(:disabled) { filter: brightness(1.1); }
 .btn:active:not(:disabled) { transform: scale(0.97); }
-.btn.primary { background: linear-gradient(180deg, #ff6b7d, var(--accent)); box-shadow: 0 1px 0 rgb(var(--ink) / 20%) inset, 0 6px 18px #ff5a6e33; }
-.btn.primary:hover:not(:disabled) { box-shadow: 0 1px 0 rgb(var(--ink) / 20%) inset, 0 8px 24px #ff5a6e4d; }
+.btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, #fff), var(--accent)); box-shadow: 0 1px 0 rgb(var(--ink) / 20%) inset, 0 6px 18px color-mix(in srgb, var(--accent) 20%, transparent); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 1px 0 rgb(var(--ink) / 20%) inset, 0 8px 24px color-mix(in srgb, var(--accent) 30%, transparent); }
 .btn.ghost:hover:not(:disabled) { background: rgb(var(--ink) / 5.9%); box-shadow: inset 0 0 0 1px rgb(var(--ink) / 30.2%); }
 .btn.danger { background: #ff4d6126; color: #ffb3bd; box-shadow: inset 0 0 0 1px #ff4d6166; }
 .btn.danger:hover:not(:disabled) { background: var(--danger); color: #fff; filter: none; }

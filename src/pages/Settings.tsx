@@ -15,6 +15,7 @@ import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { NotifySettings } from './SettingsNotify';
 import { t } from '../lib/i18n';
+import { BuilderSettings, HomeBlocksSettings } from './SettingsBuilder';
 import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
 
@@ -27,6 +28,8 @@ export default function Settings() {
       <div className="rail-layout">
       <aside className="rail-side"><SectionNav variant="rail" title="Разделы" items={[
         { id: 's-look', label: t('Оформление'), icon: <I.palette size={15} /> },
+        { id: 's-builder', label: t('Конструктор'), icon: <I.layers size={15} /> },
+        { id: 's-home', label: t('Главная'), icon: <I.grid size={15} /> },
         { id: 's-filters', label: t('Фильтры'), icon: <I.eyeOff size={15} /> },
         { id: 's-lang', label: t('Язык'), icon: <I.globe size={15} /> },
         { id: 's-notify', label: t('Уведомления'), icon: <I.bell size={15} /> },
@@ -40,6 +43,8 @@ export default function Settings() {
       ]} /></aside>
       <div className="col" style={{ gap: 18, minWidth: 0 }}>
       <div id="s-look" className="anchor"><AppearanceSettings /></div>
+      <div id="s-builder" className="anchor"><BuilderSettings /></div>
+      <div id="s-home" className="anchor"><HomeBlocksSettings /></div>
       <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
       <div id="s-lang" className="anchor"><LanguageSettings /></div>
       <div id="s-notify" className="anchor"><NotifySettings /></div>

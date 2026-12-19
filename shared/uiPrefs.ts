@@ -5,6 +5,25 @@ export type Accent = 'coral' | 'violet' | 'blue' | 'teal' | 'amber' | 'pink';
 export type Backdrop = 'poster' | 'aurora' | 'plain' | 'sakura' | 'night';
 export type FontScale = 'sm' | 'md' | 'lg';
 export type Lang = 'ru' | 'en';
+export type Radius = 'sharp' | 'soft' | 'round';
+export type BtnShape = 'pill' | 'rounded' | 'square';
+export type BtnStyle = 'gradient' | 'solid' | 'outline';
+export type CardStyle = 'soft' | 'solid' | 'outline' | 'glass';
+export type Typeface = 'sans' | 'rounded' | 'serif' | 'mono';
+
+/** Блоки главной, которые можно переставлять и скрывать. Слайдер «Смотрю сейчас» всегда сверху. */
+export const HOME_BLOCKS = [
+  { id: 'continue', label: 'Продолжить просмотр' },
+  { id: 'news', label: 'Новое на Nya' },
+  { id: 'schedule', label: 'Сегодня в эфире' },
+  { id: 'ongoing', label: 'Онгоинги' },
+  { id: 'planned', label: 'В планах' },
+  { id: 'top', label: 'Популярное' },
+  { id: 'personal', label: 'Подборки для тебя' },
+] as const;
+export type HomeBlock = (typeof HOME_BLOCKS)[number]['id'];
+const HOME_IDS = HOME_BLOCKS.map((b) => b.id) as HomeBlock[];
+const HEX = /^#[0-9a-f]{6}$/i;
 
 export interface UiPrefs {
   theme: Theme;
@@ -26,11 +45,22 @@ export interface UiPrefs {
   /** Не показывать рейтинги MAL и Shikimori. */
   hideRatings: boolean;
   lang: Lang;
+  /** Свой цвет акцента (#rrggbb) вместо готового; пусто — готовый. */
+  accentHex: string;
+  radius: Radius;
+  btnShape: BtnShape;
+  btnStyle: BtnStyle;
+  cards: CardStyle;
+  /** Только системные шрифты — ничего не грузится со сторонних сайтов. */
+  typeface: Typeface;
+  homeOrder: HomeBlock[];
+  homeHidden: HomeBlock[];
 }
 
 export const DEFAULT_UI: UiPrefs = {
   theme: 'dark', accent: 'coral', backdrop: 'poster', font: 'md', compact: false, reduceMotion: false,
   holiday: true, profanity: true, hideExtras: false, hideComments: false, hideRatings: false, lang: 'ru',
+  accentHex: '', radius: 'soft', btnShape: 'pill', btnStyle: 'gradient', cards: 'soft', typeface: 'sans', homeOrder: [...HOME_IDS], homeHidden: [],
 };
 
 export const ACCENTS: Record<Accent, { label: string; main: string; soft: string; pale: string }> = {
@@ -44,6 +74,9 @@ export const ACCENTS: Record<Accent, { label: string; main: string; soft: string
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+const blocks = (v: unknown): HomeBlock[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is HomeBlock => HOME_IDS.includes(x)))] : []);
+/** Порядок: известные блоки без повторов, недостающие — в конец (новые блоки появятся сами). */
+export const readHomeOrder = (v: unknown): HomeBlock[] => { const o = blocks(v); return [...o, ...HOME_IDS.filter((x) => !o.includes(x))]; };
 
 /** Мягкое чтение: неизвестные значения заменяются стандартными. */
 export function readUiPrefs(raw: unknown): UiPrefs {
@@ -63,12 +96,25 @@ export function readUiPrefs(raw: unknown): UiPrefs {
     hideComments: bool(v.hideComments, DEFAULT_UI.hideComments),
     hideRatings: bool(v.hideRatings, DEFAULT_UI.hideRatings),
     lang: pick(v.lang, ['ru', 'en'] as const, DEFAULT_UI.lang),
+    accentHex: typeof v.accentHex === 'string' && HEX.test(v.accentHex) ? v.accentHex.toLowerCase() : '',
+    radius: pick(v.radius, ['sharp', 'soft', 'round'] as const, DEFAULT_UI.radius),
+    btnShape: pick(v.btnShape, ['pill', 'rounded', 'square'] as const, DEFAULT_UI.btnShape),
+    btnStyle: pick(v.btnStyle, ['gradient', 'solid', 'outline'] as const, DEFAULT_UI.btnStyle),
+    cards: pick(v.cards, ['soft', 'solid', 'outline', 'glass'] as const, DEFAULT_UI.cards),
+    typeface: pick(v.typeface, ['sans', 'rounded', 'serif', 'mono'] as const, DEFAULT_UI.typeface),
+    homeOrder: readHomeOrder(v.homeOrder),
+    homeHidden: blocks(v.homeHidden),
   };
 }
 
 /** Дизайн — часть настроек, которой можно делиться с другими. */
-export type DesignData = Pick<UiPrefs, 'theme' | 'accent' | 'backdrop' | 'font' | 'compact'>;
-export const designOf = (p: UiPrefs): DesignData => ({ theme: p.theme, accent: p.accent, backdrop: p.backdrop, font: p.font, compact: p.compact });
+export type DesignData = Pick<UiPrefs, 'theme' | 'accent' | 'backdrop' | 'font' | 'compact' | 'accentHex' | 'radius' | 'btnShape' | 'btnStyle' | 'cards' | 'typeface'>;
+export const designOf = (p: UiPrefs): DesignData => ({
+  theme: p.theme, accent: p.accent, backdrop: p.backdrop, font: p.font, compact: p.compact,
+  accentHex: p.accentHex, radius: p.radius, btnShape: p.btnShape, btnStyle: p.btnStyle, cards: p.cards, typeface: p.typeface,
+});
+/** Основной цвет акцента с учётом своего цвета. */
+export const accentMain = (p: Pick<UiPrefs, 'accent' | 'accentHex'>) => p.accentHex || ACCENTS[p.accent].main;
 export function readDesign(raw: unknown): DesignData | null {
   let v: any = raw;
   if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch { return null; } }

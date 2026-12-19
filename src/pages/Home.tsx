@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { HomeBlock } from '../../shared/uiPrefs';
+import { usePrefs } from '../lib/prefs';
 import { Link } from 'react-router-dom';
 import type { AnimeCard, Entry, Guide, ScheduleItem } from '../../shared/types';
 import type { NewsPage } from '../../shared/news';
@@ -51,6 +53,36 @@ function MyHome() {
     }
   };
 
+  const prefs = usePrefs();
+  const order = prefs.homeOrder;
+  const hidden = new Set(prefs.homeHidden);
+  // Блоки главной: порядок и видимость выбираются в настройках оформления
+  const blocks: Record<HomeBlock, ReactNode> = {
+    continue: list.length > 1 ? (
+      <section className="sec">
+        <SecHead title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
+        <div className="grid6">
+          {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} onPlus={() => plus(e)} />)}
+        </div>
+      </section>
+    ) : null,
+    news: <OfficialNews />,
+    schedule: <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />,
+    ongoing: <OngoingRow />,
+    planned: planned.data?.items.length ? (
+      <section className="sec">
+        <SecHead title="В планах" to="/tracker?tab=planned" count={planned.data.items.length} />
+        <div className="grid6">
+          {planned.data.items.slice(0, 6).map((e) => (
+            <PCard key={e.animeId} to={'/anime/' + e.url} poster={e.poster} title={e.title} meta={[e.kind, e.year].filter(Boolean).join(' · ')} />
+          ))}
+        </div>
+      </section>
+    ) : null,
+    top: <TopRow />,
+    personal: <PersonalHome />,
+  };
+
   return (
     <div className="page">
       <Ambient src={list[0] ? fullPoster(list[0].poster) : null} />
@@ -71,32 +103,8 @@ function MyHome() {
         ) : null}
         {list.length ? <Slider items={list.slice(0, 6)} smap={smap} nowSec={nowSec} onPlus={plus} /> : null}
 
-        {list.length > 1 ? (
-          <section className="sec">
-            <SecHead title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
-            <div className="grid6">
-              {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} onPlus={() => plus(e)} />)}
-            </div>
-          </section>
-        ) : null}
-
-        <OfficialNews />
-        <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />
-        <OngoingRow />
-
-        {planned.data?.items.length ? (
-          <section className="sec">
-            <SecHead title="В планах" to="/tracker?tab=planned" count={planned.data.items.length} />
-            <div className="grid6">
-              {planned.data.items.slice(0, 6).map((e) => (
-                <PCard key={e.animeId} to={'/anime/' + e.url} poster={e.poster} title={e.title} meta={[e.kind, e.year].filter(Boolean).join(' · ')} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        <TopRow />
-        <PersonalHome />
+        {order.filter((b) => !hidden.has(b)).map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
+        <Link className="home-tune" to="/settings#s-home"><I.drag size={14} />Настроить главную</Link>
       </main>
     </div>
   );

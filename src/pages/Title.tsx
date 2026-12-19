@@ -188,7 +188,7 @@ export default function Title() {
             <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
             <Fold id="t-reviews" store="t-reviews" title="Рецензии" icon={<I.star size={17} />} hint="мнения зрителей"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></Fold>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
-            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
+            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} episodes={single ? 0 : a.episodes?.aired || a.episodes?.count || 0} progress={entry ? ep : null} /></section> : null}
           </div>
           <aside className="t-aside">
             <SectionNav items={nav} variant="rail" />

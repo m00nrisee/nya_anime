@@ -60,6 +60,7 @@ export function Header() {
               {tr(s.label)}
             </Link>
           ))}
+          <NavLink to="/random" className="nav-random" title={tr('Случайный тайтл')}><I.shuffle size={15} />{tr('Случайное')}</NavLink>
         </nav>
         <Search open={searchOpen} setOpen={setSearchOpen} />
         <button className="icon-btn ghost search-toggle" aria-label={tr('Поиск аниме')} onClick={() => setSearchOpen(true)}><I.search size={19} /></button>
@@ -135,6 +136,7 @@ function Drawer({ sections, current, path, counts, onClose }: { sections: Sectio
         )}
         <nav className="col" style={{ gap: 14 }} aria-label={tr('Разделы')}>
           <NavLink to="/" end className="drawer-link"><I.home size={18} />Главная</NavLink>
+          <NavLink to="/random" className="drawer-link"><I.shuffle size={18} />{tr('Случайное')}</NavLink>
           {sections.map((s) => (
             <div key={s.key} className="col" style={{ gap: 2 }}>
               <span className={'drawer-sec' + (current === s.key ? ' on' : '')}>{SECTION_ICON[s.key]?.({ size: 17 })}{tr(s.label)}</span>
@@ -186,13 +188,16 @@ function Search({ open: shown, setOpen: setShown }: { open: boolean; setOpen: (v
   const box = useRef<HTMLDivElement>(null);
   const nav = useNavigate();
 
-  // «/» — быстрый переход к поиску
+  // «/» и Ctrl+K (⌘K) — быстрый переход к поиску
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) {
+      const cmdK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK');
+      if (cmdK || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable)) {
         e.preventDefault();
+        setShown(true);
         input.current?.focus();
+        input.current?.select();
       }
     };
     const c = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);

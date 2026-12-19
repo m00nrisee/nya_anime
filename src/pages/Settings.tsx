@@ -19,6 +19,7 @@ import { BuilderSettings, HomeBlocksSettings } from './SettingsBuilder';
 import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
 import { ShikimoriSettings } from './SettingsShikimori';
+import { DeleteAccount } from './SettingsDelete';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -40,6 +41,7 @@ export default function Settings() {
         { id: 's-public', label: t('Публичный профиль'), icon: <I.eye size={15} /> },
         { id: 's-spoilers', label: t('Спойлеры'), icon: <I.lock size={15} /> },
         { id: 's-data', label: t('Данные'), icon: <I.upload size={15} /> },
+        { id: 's-delete', label: t('Удаление'), icon: <I.trash size={15} /> },
         ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация'), icon: <I.flag size={15} /> }] : []),
       ]} /></aside>
       <div className="col" style={{ gap: 18, minWidth: 0 }}>
@@ -55,6 +57,7 @@ export default function Settings() {
       <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
       <div id="s-data" className="anchor col" style={{ gap: 18 }}><ShikimoriSettings /><Data /></div>
+      <div id="s-delete" className="anchor"><DeleteAccount /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
       </div>
       </div>

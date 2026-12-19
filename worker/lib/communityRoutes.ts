@@ -64,7 +64,7 @@ async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow
 // ---------- Комментарии ----------
 
 /** Общая выборка: комментарий, автор, адресат ответа и отметка «нравится». ?1 — id зрителя (0 для гостя). */
-const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.anime_id, c.anime_url, c.anime_title,
+const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.episode, c.anime_id, c.anime_url, c.anime_title,
   p.handle, p.display_name, p.avatar, p.enabled, p.moderated, p.badge,
   rp.handle AS r_handle, rp.display_name AS r_name, rp.avatar AS r_avatar, rp.enabled AS r_enabled, rp.moderated AS r_moderated,
   c.reply_cid AS q_id, qc.body AS q_body, qc.spoiler AS q_spoiler, qc.state AS q_state,
@@ -75,7 +75,7 @@ const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, 
 const COMMENT_VISIBLE = `COALESCE(p.moderated, 0) = 0 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = c.user_id)
   AND (c.state = 'visible' OR c.replies > 0 OR (c.state = 'hidden' AND (c.user_id = ?1 OR ?2 = 1)))`;
 type CommentRow = {
-  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null;
+  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null; episode: number | null;
   anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null; badge?: string | null;
   r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number;
   q_id: number | null; q_body: string | null; q_spoiler: number | null; q_state: string | null;
@@ -104,6 +104,7 @@ function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = fa
     replies: r.replies,
     createdAt: r.created_at,
     editedAt: r.edited_at,
+    episode: r.episode ?? null,
     mine: r.user_id === viewer,
     ...(withAnime ? { anime: { id: r.anime_id, url: r.anime_url, title: r.anime_title } } : {}),
   };
@@ -112,12 +113,21 @@ async function loadComment(env: Env, id: number, viewer = 0) {
   return env.DB.prepare(`${COMMENT_SELECT} WHERE c.id = ?2`).bind(viewer, id).first<CommentRow>();
 }
 
-async function listComments(env: Env, animeId: number, viewer: UserRow | null, sort: 'new' | 'top', offset: number): Promise<CommentPage> {
+/** Номер серии из запроса/тела: 1…5000, иначе null. */
+export const episodeParam = (v: unknown): number | null => {
+  const n = typeof v === 'string' && /^\d{1,4}$/.test(v) ? Number(v) : typeof v === 'number' ? v : NaN;
+  return Number.isSafeInteger(n) && n >= 1 && n <= 5000 ? n : null;
+};
+
+async function listComments(env: Env, animeId: number, viewer: UserRow | null, sort: 'new' | 'top', offset: number, episode: number | null = null): Promise<CommentPage> {
   const v = viewer?.id ?? 0, admin = isAdmin(viewer) ? 1 : 0;
   const order = sort === 'top' ? 'c.likes DESC, c.id DESC' : 'c.id DESC';
-  const [roots, total, me] = await Promise.all([
-    env.DB.prepare(`${COMMENT_SELECT} WHERE c.anime_id = ?3 AND c.parent_id IS NULL AND ${COMMENT_VISIBLE} ORDER BY ${order} LIMIT ?4 OFFSET ?5`).bind(v, admin, animeId, PAGE + 1, offset).all<CommentRow>(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id WHERE c.anime_id = ? AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0").bind(animeId).first<{ n: number }>(),
+  const epRoot = episode ? ' AND c.episode = ?6' : '';
+  const epAll = episode ? ' AND COALESCE(c.episode, (SELECT r.episode FROM comments r WHERE r.id = c.parent_id)) = ?2' : '';
+  const [roots, total, eps, me] = await Promise.all([
+    env.DB.prepare(`${COMMENT_SELECT} WHERE c.anime_id = ?3 AND c.parent_id IS NULL${epRoot} AND ${COMMENT_VISIBLE} ORDER BY ${order} LIMIT ?4 OFFSET ?5`).bind(v, admin, animeId, PAGE + 1, offset, ...(episode ? [episode] : [])).all<CommentRow>(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id WHERE c.anime_id = ?1${epAll} AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0`).bind(animeId, ...(episode ? [episode] : [])).first<{ n: number }>(),
+    env.DB.prepare("SELECT c.episode AS e, COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id WHERE c.anime_id = ? AND c.parent_id IS NULL AND c.episode IS NOT NULL AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0 GROUP BY c.episode ORDER BY c.episode LIMIT 500").bind(animeId).all<{ e: number; n: number }>(),
     viewer ? ownProfile(env, viewer.id) : Promise.resolve(null),
   ]);
   const page = roots.results.slice(0, PAGE);
@@ -136,6 +146,7 @@ async function listComments(env: Env, animeId: number, viewer: UserRow | null, s
     total: total?.n ?? 0,
     items: page.map((r): CommentThread => ({ ...toComment(r, v, !!admin), latest: latest.get(r.id) ?? [] })),
     nextCursor: roots.results.length > PAGE ? offset + PAGE : null,
+    episodes: eps.results.map((r) => ({ episode: r.e, count: r.n })),
     me: commenterState(viewer, me),
   };
 }
@@ -185,7 +196,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const animeId = validId(id);
     if (!animeId) throw bad('Некорректный тайтл');
     const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'new';
-    return json(await listComments(env, animeId, await currentUser(req, env), sort, intParam(url.searchParams.get('cursor'), 0, 0, 100000)));
+    return json(await listComments(env, animeId, await currentUser(req, env), sort, intParam(url.searchParams.get('cursor'), 0, 0, 100000), episodeParam(url.searchParams.get('episode'))));
   });
 
   router.get('/api/comments/:id/replies', async (req, { env }, { id }) => {
@@ -200,15 +211,16 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const animeId = validId(id);
     if (!animeId) throw bad('Некорректный тайтл');
     const { u } = await requireAuthor(req, env);
-    const b = await body<{ body?: unknown; spoiler?: unknown; parentId?: unknown }>(req);
+    const b = await body<{ body?: unknown; spoiler?: unknown; parentId?: unknown; episode?: unknown }>(req);
+    if (b.episode !== undefined && b.episode !== null && episodeParam(b.episode) === null) throw bad('Некорректный номер серии');
     const text = cleanBody(b.body, COMMENT_MAX);
     if (!text) throw bad(`Комментарий: от 1 до ${COMMENT_MAX} символов`);
     if (hasLink(text) && (await accountAge(env, u.id)) < LINK_AGE) throw bad('Ссылки можно оставлять через три дня после регистрации');
-    let parent: { id: number; parent_id: number | null; user_id: number } | null = null;
+    let parent: { id: number; parent_id: number | null; user_id: number; episode: number | null } | null = null;
     if (b.parentId !== undefined && b.parentId !== null) {
       const pid = typeof b.parentId === 'number' && Number.isSafeInteger(b.parentId) && b.parentId > 0 ? b.parentId : null;
       if (!pid) throw bad('Некорректный ответ');
-      parent = await env.DB.prepare("SELECT id, parent_id, user_id FROM comments WHERE id = ? AND anime_id = ? AND state = 'visible'").bind(pid, animeId).first();
+      parent = await env.DB.prepare("SELECT id, parent_id, user_id, episode FROM comments WHERE id = ? AND anime_id = ? AND state = 'visible'").bind(pid, animeId).first();
       if (!parent) throw notFound('Комментарий, на который ты отвечаешь, удалён');
       if (await blockedEither(env, u.id, parent.user_id)) throw new HttpError(403, 'Ответить этому пользователю нельзя');
     }
@@ -221,8 +233,10 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const root = parent ? parent.parent_id ?? parent.id : null;
     const replyTo = parent && parent.parent_id ? parent.user_id : null;
     const replyCid = parent && parent.parent_id ? parent.id : null;
-    const r = await env.DB.prepare('INSERT INTO comments (anime_id, anime_url, anime_title, user_id, parent_id, reply_to, reply_cid, body, spoiler, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(animeId, a.url, a.title.slice(0, 200), u.id, root, replyTo, replyCid, text, b.spoiler === true ? 1 : 0, now()).run();
+    // Ответ живёт в серии корня; у корня — серия из запроса (или общее обсуждение).
+    const episode = parent ? (parent.parent_id ? (await env.DB.prepare('SELECT episode FROM comments WHERE id = ?').bind(root).first<{ episode: number | null }>())?.episode ?? null : parent.episode) : episodeParam(b.episode);
+    const r = await env.DB.prepare('INSERT INTO comments (anime_id, anime_url, anime_title, user_id, parent_id, reply_to, reply_cid, body, spoiler, episode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(animeId, a.url, a.title.slice(0, 200), u.id, root, replyTo, replyCid, text, b.spoiler === true ? 1 : 0, episode, now()).run();
     const newId = Number(r.meta.last_row_id);
     if (root) {
       await env.DB.prepare('UPDATE comments SET replies = replies + 1 WHERE id = ?').bind(root).run();

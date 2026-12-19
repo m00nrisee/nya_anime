@@ -652,3 +652,25 @@ html[data-theme='light'] .streak-badge.hot { color: #a8420d; }
 .sec-ico.t-violet { --tc: #a58ae6; }
 .sec-head:has(.sec-ico) { gap: 10px; }
 .compact-title-wrap{min-width:0;max-width:100%;overflow-wrap:anywhere}.compact-title:not(.expanded){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.compact-title-more{font-size:12px;margin-top:4px;display:inline-block}
+
+/* Документы сайта и подвал */
+.legal { max-width: 860px; }
+.legal-tabs { margin: 4px 0 22px; }
+.legal-tabs .seg-link { background: var(--pill); box-shadow: inset 0 0 0 1px rgb(var(--ink) / 8%); }
+.legal-tabs .seg-link.active { background: var(--hi); color: var(--bg); box-shadow: none; }
+.legal-body { font-size: 15px; line-height: 1.65; color: var(--text); }
+.legal-body h2 { font-size: 18px; margin: 26px 0 8px; color: var(--hi); }
+.legal-body p { margin: 0 0 10px; }
+.legal-body ul { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 5px; }
+.legal-upd { margin-top: 26px; font-size: 13px; }
+.site-footer { margin-top: 64px; border-top: 1px solid rgb(var(--ink) / 8%); padding: 22px 0 28px; font-size: 13px; color: var(--text-2); }
+.site-footer-in { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.site-footer a { color: var(--text-2); }
+.site-footer a:hover { color: var(--hi); }
+@media (max-width: 900px) { .site-footer { padding-bottom: 96px; } }
+
+/* «Случайное» в главном меню */
+.nav a.nav-random { display: inline-flex; align-items: center; gap: 6px; }
+.nav a.nav-random svg { opacity: 0.8; }
+@media (max-width: 1180px) { .nav a.nav-random { padding-inline: 10px; font-size: 0; gap: 0; } .nav a.nav-random svg { opacity: 1; } }

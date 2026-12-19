@@ -119,6 +119,32 @@ router.post('/api/auth/login', async (req, { env, url }) => {
   return json({ user: toUser((await userById(env, row.id))!) }, { headers: { 'set-cookie': cookie } });
 });
 
+/** Удаление аккаунта самим пользователем: по паролю, сразу и со всеми данными (каскад в базе).
+ * Счётчики ответов и лайков у чужих записей пересчитываются. Владелец сайта удалить себя отсюда не может. */
+router.post('/api/me/delete', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  const b = await body<{ password?: string }>(req);
+  await limitAuth(req, env, 'login', 'delete:' + u.login);
+  if (u.role === 'admin') throw new HttpError(403, 'Аккаунт администратора так удалить нельзя');
+  const row = await env.DB.prepare('SELECT pass_hash, pass_salt FROM users WHERE id = ?').bind(u.id).first<{ pass_hash: string; pass_salt: string }>();
+  const pw = String(b.password || '');
+  if (!row || pw.length > 1024 || !safeEqual((await hashPassword(pw, row.pass_salt)).hash, row.pass_hash)) throw new HttpError(401, 'Неверный пароль');
+  const roots = (await env.DB.prepare('SELECT DISTINCT parent_id AS id FROM comments WHERE user_id = ? AND parent_id IS NOT NULL').bind(u.id).all<{ id: number }>()).results.map((r) => r.id);
+  const liked = (await env.DB.prepare('SELECT comment_id AS id FROM comment_likes WHERE user_id = ?').bind(u.id).all<{ id: number }>()).results.map((r) => r.id);
+  const likedPosts = (await env.DB.prepare('SELECT post_id AS id FROM post_likes WHERE user_id = ?').bind(u.id).all<{ id: number }>()).results.map((r) => r.id);
+  await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id).run();
+  const recount = [...roots, ...liked];
+  for (let i = 0; i < recount.length; i += 50) {
+    const part = recount.slice(i, i + 50);
+    await env.DB.prepare(`UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = comments.id), replies = (SELECT COUNT(*) FROM comments ch WHERE ch.parent_id = comments.id AND ch.state = 'visible') WHERE id IN (${part.map(() => '?').join(',')})`).bind(...part).run();
+  }
+  for (let i = 0; i < likedPosts.length; i += 50) {
+    const part = likedPosts.slice(i, i + 50);
+    await env.DB.prepare(`UPDATE posts SET likes = (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = posts.id) WHERE id IN (${part.map(() => '?').join(',')})`).bind(...part).run();
+  }
+  return json({ ok: true }, { headers: { 'set-cookie': 'nya_s=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' } });
+});
+
 router.post('/api/auth/logout', async (req, { env }) => json({ ok: true }, { headers: { 'set-cookie': await destroySession(req, env) } }));
 
 router.get('/api/me', async (req, { env }) => {

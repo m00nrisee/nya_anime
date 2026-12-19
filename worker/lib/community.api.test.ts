@@ -110,6 +110,29 @@ describe('comments', () => {
     expect(feed.data.items[0].anime).toEqual({ id: 5, url: 'anime-5', title: 'Тайтл 5' });
   });
 
+  it('discusses a single episode: filter, counts, replies inherit the episode', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice');
+    await profile(b, 'bob');
+    const general = (await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'Про тайтл в целом' } })).data.comment;
+    expect(general.episode).toBeNull();
+    const e3 = (await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'Третья серия огонь', episode: 3 } })).data.comment;
+    expect(e3.episode).toBe(3);
+    await call('/api/anime/5/comments', { method: 'POST', as: b, body: { body: 'Финал седьмой', episode: 7 } });
+    const reply = (await call('/api/anime/5/comments', { method: 'POST', as: b, body: { body: 'Согласен', parentId: e3.id, episode: 9 } })).data.comment;
+    expect(reply.episode).toBe(3);
+    expect((await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'x', episode: 0 } })).status).toBe(400);
+    expect((await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'x', episode: 'три' } })).status).toBe(400);
+    const all = (await call('/api/anime/5/comments')).data;
+    expect(all.items).toHaveLength(3);
+    expect(all.total).toBe(4);
+    expect(all.episodes).toEqual([{ episode: 3, count: 1 }, { episode: 7, count: 1 }]);
+    const only3 = (await call('/api/anime/5/comments?episode=3')).data;
+    expect(only3.items.map((c: any) => c.id)).toEqual([e3.id]);
+    expect(only3.total).toBe(2);
+    expect(only3.items[0].latest.map((c: any) => c.id)).toEqual([reply.id]);
+    expect((await call('/api/anime/5/comments?episode=abc')).data.items).toHaveLength(3);
+  });
   it('keeps a placeholder for deleted comments with replies and hides blocked authors', async () => {
     const a = user('alice'), b = user('bob');
     await profile(a, 'alice');

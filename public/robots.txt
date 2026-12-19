@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /tg/
+Disallow: /settings
+Disallow: /messages
+Disallow: /notifications
+
+Sitemap: https://nyani.uk/sitemap.xml

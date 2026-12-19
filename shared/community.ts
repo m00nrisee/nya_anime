@@ -47,12 +47,14 @@ export interface Comment {
   replies: number;
   createdAt: number;
   editedAt: number | null;
+  /** Номер серии, к которой относится обсуждение (у ответов — серия корня); null — общее обсуждение. */
+  episode?: number | null;
   mine: boolean;
   /** Только в ленте и в профиле: к какому тайтлу комментарий. */
   anime?: { id: number; url: string; title: string };
 }
 export interface CommentThread extends Comment { latest: Comment[] }
-export interface CommentPage { total: number; items: CommentThread[]; nextCursor: number | null; me: CommenterState }
+export interface CommentPage { total: number; items: CommentThread[]; nextCursor: number | null; me: CommenterState; /** Серии, у которых есть обсуждение, и число веток. */ episodes?: { episode: number; count: number }[] }
 /** Может ли текущий посетитель писать: гость, нет профиля, профиль закрыт или скрыт модератором. */
 export type CommenterState = { state: 'guest' | 'no_profile' | 'disabled' | 'moderated' | 'ok'; author: Author | null; admin: boolean };
 

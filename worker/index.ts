@@ -10,6 +10,7 @@ import { sendReport } from './lib/notify';
 import { pushNotice } from './lib/notices';
 import { shikiCron } from './lib/shikimori';
 import { guardPlaybackEdge } from './lib/kodikPublic';
+import { META_PATHS, pageWithMeta, siteOrigin, sitemap } from './lib/seo';
 
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -20,6 +21,8 @@ export default {
       url.hostname = url.hostname.slice(4);
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === '/sitemap.xml' && req.method === 'GET') return sitemap(env, siteOrigin(url)).catch(() => new Response('', { status: 503 }));
+    if (req.method === 'GET' && META_PATHS.test(url.pathname)) return pageWithMeta(req, env, url);
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/tg/')) return env.ASSETS.fetch(req);
     // Защита от CSRF: изменяющие запросы только со своего сайта
     if (req.method !== 'GET' && url.pathname.startsWith('/api/')) {

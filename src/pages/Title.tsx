@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
 import { ArcBar } from '../components/ArcBar';
@@ -117,6 +118,7 @@ export default function Title() {
     ...(localWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
     ...(!single ? [{ id: 't-guide', label: 'Серии', icon: <I.list size={15} /> }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length, icon: <I.layers size={15} /> }] : []),
+    { id: 't-reviews', label: 'Рецензии', icon: <I.star size={15} /> },
     { id: 't-similar', label: 'Похожие', icon: <I.grid size={15} /> },
     ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение', icon: <I.chat size={15} /> }] : []),
   ];
@@ -169,6 +171,7 @@ export default function Title() {
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
             <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
+            <section id="t-reviews" className="anchor"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></section>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
             {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
           </div>

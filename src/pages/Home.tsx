@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AnimeCard, Entry, Guide, ScheduleItem } from '../../shared/types';
+import type { NewsPage } from '../../shared/news';
+import { OFFICIAL_TAGS } from '../../shared/news';
+import '../components/community.css';
 import { yummyLink } from '../../shared/types';
 import { ArcBar, arcLine } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
@@ -10,7 +13,7 @@ import { useAuth } from '../lib/auth';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
 import { readStrictSpoilers } from '../lib/spoilerSettings';
-import { compactNum, countdown, dayIndex, hhmm, plural } from '../lib/format';
+import { ago, compactNum, countdown, dayIndex, hhmm, plural } from '../lib/format';
 
 type Sched = { now: number; items: (ScheduleItem & { mine: { status: string; episode: number } | null })[] };
 
@@ -77,6 +80,7 @@ function MyHome() {
           </section>
         ) : null}
 
+        <OfficialNews />
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />
         <OngoingRow />
 
@@ -234,6 +238,27 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
 
 type Card = AnimeCard & { mine: { status: string; episode: number } | null };
 
+/** Официальные новости модерации: что нового на сайте. Блок отличается от пользовательских новостей. */
+function OfficialNews() {
+  const r = useLoad(() => api.get<NewsPage>('/api/news' + qs({ kind: 'official', limit: 3 })), []);
+  const items = r.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <section className="sec">
+      <SecHead title="Новое на Nya" to="/news?tab=official" side={<span className="sec-note"><I.shield size={13} style={{ verticalAlign: '-2px' }} /> От команды сайта</span>} />
+      <div className="official-strip">
+        {items.map((n) => (
+          <Link key={n.id} to={'/news/' + n.id} className="official-item">
+            <span className="row"><span className="news-kind k-official" style={{ marginLeft: 0 }}>{n.tag ? OFFICIAL_TAGS[n.tag] : 'Официально'}</span>{ago(n.createdAt)}</span>
+            <b>{n.title}</b>
+            <p>{n.body}</p>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Онгоинги: что выходит сейчас, по популярности на Yummy. Лента с прокруткой, у каждой — сколько серий вышло и когда следующая. */
 function OngoingRow() {
   const r = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', status: 'ongoing', limit: 18 })), []);
@@ -317,6 +342,7 @@ function GuestHome() {
             </Link>
           ) : <span />}
         </section>
+        <OfficialNews />
         <OngoingRow />
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} />
         <TopRow />

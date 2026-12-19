@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { safeNext } from '../lib/safeNext';
 import { ApiError } from '../lib/api';
 import { useLoad } from '../components/ui';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,7 +30,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const cfg = useLoad(() => api.get<{ email: boolean }>('/api/auth/config'), []);
   const needEmail = !!cfg.data?.email;
   const reg = mode === 'register';
-  const next = sp.get('next')?.startsWith('/') ? sp.get('next')! : '/';
+  const next = safeNext(sp.get('next'));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

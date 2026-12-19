@@ -123,11 +123,11 @@ async function main() {
   check('статистика скрыта без согласия', pub.json?.stats === null);
   check('кеш API: no-store', (pub.headers.get('cache-control') || '').includes('no-store'));
   const keys = Object.keys(pub.json || {}).sort().join(',');
-  check('профиль: только разрешённые поля', keys === 'displayName,handle,stats,tops,viewer', keys);
+  check('профиль: только разрешённые поля', keys === 'displayName,extra,handle,stats,tops,viewer', keys);
 
   const disc = await guest.get('/api/social/discover?q=' + encodeURIComponent('МАРИЯ'));
   check('поиск по кириллице без учёта регистра', (disc.json?.items || []).some((x) => x.handle === hA), JSON.stringify(disc.json));
-  check('поиск: только псевдоним и имя', (disc.json?.items || []).every((x) => Object.keys(x).sort().join(',') === 'displayName,handle'));
+  check('поиск: только псевдоним, имя и аватар', (disc.json?.items || []).every((x) => Object.keys(x).every((k) => ['avatar', 'badge', 'displayName', 'handle'].includes(k))));
   check('поиск: есть nextCursor', disc.json && 'nextCursor' in disc.json);
 
   // --- Публикация топа

@@ -45,6 +45,7 @@ export function protectApi(res: Response, keepCache = false): Response {
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
   headers.set('x-frame-options', 'DENY');
+  headers.set('strict-transport-security', 'max-age=31536000');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 

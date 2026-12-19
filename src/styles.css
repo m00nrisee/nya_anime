@@ -465,3 +465,42 @@ main.wrap > a.link:first-child { display: inline-block; margin-top: 24px; }
 .nt-unread { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--k); }
 .nt-day { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k); }
+
+/* ---------- V6: ленты, топ ---------- */
+.sec-note { font-size: 13px; color: var(--muted); }
+.hscroll { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, calc((100% - 5 * 16px) / 6)); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: thin; }
+.hscroll-item { scroll-snap-align: start; min-width: 0; }
+@media (max-width: 900px) { .hscroll { grid-auto-columns: 42%; gap: 12px; } }
+@media (max-width: 560px) { .hscroll { grid-auto-columns: 46%; } }
+.rank-badge { background: #000000b3; color: #fff; font-weight: 800; }
+.rank-badge.gold { background: var(--accent); }
+.top-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.top-tabs button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.top-tabs button b { font-size: 15px; color: var(--hi); }
+.top-tabs button span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.top-tabs button:hover { border-color: var(--border-hover); }
+.top-tabs button[aria-selected='true'] { border-color: var(--accent); background: var(--accent-bg); }
+@media (max-width: 900px) { .top-tabs { display: flex; overflow-x: auto; scrollbar-width: none; } .top-tabs button { flex: 0 0 auto; } .top-tabs button span { display: none; } }
+.top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.top-row { display: grid; grid-template-columns: 56px 84px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 10px 16px 10px 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--border); transition: background var(--t-fast), border-color var(--t-fast); }
+.top-row:hover { background: var(--card-hover); border-color: var(--border-hover); }
+.top-rank { font-size: 28px; font-weight: 900; text-align: center; color: var(--muted-2); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.top-row.podium .top-rank { color: var(--accent-soft); font-size: 34px; }
+.top-row.p1 { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.top-poster { border-radius: 10px; overflow: hidden; }
+.top-title { font-weight: 700; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; color: var(--hi); }
+.top-meta { font-size: 13px; color: var(--muted-2); }
+.top-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.top-score { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 16px; }
+.top-score svg { color: var(--yellow); }
+.top-views { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+@media (max-width: 640px) {
+  .top-row { grid-template-columns: 34px 64px minmax(0, 1fr); gap: 10px; padding: 8px; }
+  .top-rank { font-size: 20px; } .top-row.podium .top-rank { font-size: 24px; }
+  .top-side { grid-column: 3; flex-direction: row; align-items: center; justify-content: flex-start; flex-wrap: wrap; }
+}
+.chip-link { cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
+.chip-link:hover { background: var(--accent-bg); color: var(--hi); }
+.fact-links { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.fact-links a { color: var(--text); text-decoration: underline; text-decoration-color: rgb(var(--ink) / 25%); text-underline-offset: 3px; }
+.fact-links a:hover { color: var(--accent-soft); text-decoration-color: currentColor; }

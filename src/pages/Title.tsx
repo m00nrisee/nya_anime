@@ -137,7 +137,7 @@ export default function Title() {
               {([['MAL', a.ratings.mal], ['Shikimori', a.ratings.shikimori]] as const).filter(([, v]) => v).map(([k, v]) => (
                 <span key={k} className="t-score x-rating"><I.star size={14} />{Number(v).toFixed(1)}<small>{k}</small></span>
               ))}
-              {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
+              {a.genres.slice(0, 5).map((g) => <Link key={g} className="chip chip-link" to={'/catalog?genre=' + encodeURIComponent(g)} title={'Каталог: ' + g}>{g}</Link>)}
             </div>
             <div className="t-actions">
               {localWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
@@ -476,7 +476,7 @@ function Facts({ a }: { a: AnimeFull }) {
     ['Студия', a.studios.length ? a.studios.join(', ') : null],
     ['Режиссёр', a.directors?.length ? a.directors.slice(0, 2).join(', ') : null],
     ['Источник', a.source],
-    ['Жанры', a.genres.length ? a.genres.join(', ') : null],
+    ['Жанры', a.genres.length ? <span className="fact-links">{a.genres.map((g) => <Link key={g} to={'/catalog?genre=' + encodeURIComponent(g)}>{g}</Link>)}</span> : null],
   ];
   return (
     <dl className="facts">

@@ -14,7 +14,7 @@ type Section = { key: string; label: string; tabs: Tab[]; also?: string[] };
 export const SECTIONS: Section[] = [
   { key: 'find', label: 'Каталог', tabs: [
     { to: '/catalog', label: 'Все', exact: true }, { to: '/catalog/ongoing', label: 'Онгоинги' }, { to: '/catalog/announces', label: 'Анонсы' },
-    { to: '/top100', label: 'Топ-100' }, { to: '/genres', label: 'Жанры' }, { to: '/franchises', label: 'Франшизы', also: ['/guides'] },
+    { to: '/top', label: 'Топ', also: ['/top100'] }, { to: '/genres', label: 'Жанры' }, { to: '/franchises', label: 'Франшизы', also: ['/guides'] },
   ] },
   { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
   { key: 'mine', label: 'Мой список', tabs: [

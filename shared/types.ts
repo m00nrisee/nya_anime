@@ -26,6 +26,7 @@ export interface AnimeCard {
   rating: number | null;        // средняя на Yummy
   genres: string[];
   episodes: { count: number; aired: number; next: number | null; prev: number | null } | null;
+  views?: number | null;        // просмотры на Yummy (мерило популярности)
 }
 
 export interface ViewingItem {

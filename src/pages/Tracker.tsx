@@ -88,7 +88,7 @@ export default function Tracker() {
           {all.data && !list.length ? (
             <div className="empty">
               {q ? 'Не найдено' : EMPTY[tab]}
-              {!q && (tab === 'watching' || tab === 'planned') ? <div style={{ marginTop: 12 }}><Link className="btn ghost sm" to="/top100">Топ-100</Link></div> : null}
+              {!q && (tab === 'watching' || tab === 'planned') ? <div style={{ marginTop: 12 }}><Link className="btn ghost sm" to="/top">Топ аниме</Link></div> : null}
             </div>
           ) : null}
         </div>

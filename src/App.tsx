@@ -14,7 +14,7 @@ const Catalog = lazy(() => import('./pages/Catalog'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Tops = lazy(() => import('./pages/Tops'));
 const Tracker = lazy(() => import('./pages/Tracker'));
-const Top100 = lazy(() => import('./pages/Top100'));
+const Top = lazy(() => import('./pages/Top'));
 const Community = lazy(() => import('./pages/Community'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const People = lazy(() => import('./pages/People'));
@@ -81,7 +81,8 @@ export default function App() {
           <Route path="/franchises" element={<Franchises />} />
           <Route path="/franchises/:key" element={<FranchisePage />} />
           <Route path="/calendar" element={<Calendar />} />
-          <Route path="/top100" element={<Top100 />} />
+          <Route path="/top" element={<Top />} />
+          <Route path="/top100" element={<Navigate to="/top" replace />} />
           <Route path="/community" element={<Community />} />
           <Route path="/u/:handle" element={<PublicProfile />} />
           <Route path="/people" element={<People />} />

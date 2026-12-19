@@ -329,3 +329,41 @@ input.field:focus-visible, textarea.field:focus-visible { box-shadow: 0 0 0 4px 
 .cbx.pl-pick { width: 100%; align-items: center; padding: 10px 12px; }
 .cbx.pl-pick .cbx-box { margin-top: 0; }
 @media (max-width: 640px) { .search-inline-field { width: 100%; } }
+
+/* ---------- Окна фильтров ---------- */
+.fbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-radius: 18px; background: var(--card); border: 1px solid var(--border); }
+.fpop { position: relative; }
+.fpop-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px 0 14px; border-radius: 12px; border: 1px solid rgb(var(--ink) / 12%); background: var(--field-bg); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color var(--t-fast), background var(--t-fast); }
+.fpop-btn:hover { border-color: rgb(var(--ink) / 24%); }
+.fpop-btn.on { border-color: var(--accent-soft); background: var(--accent-bg); color: var(--hi); }
+.fpop-btn[aria-expanded='true'] { border-color: #ff8a98aa; box-shadow: 0 0 0 4px #ff5a6e1f; }
+.fpop-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.fpop-panel { position: absolute; z-index: 70; top: calc(100% + 8px); left: 0; width: 340px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; border-radius: 18px; background: var(--pop-bg); border: 1px solid var(--pop-border); box-shadow: var(--pop-shadow); animation: pop-in var(--t-mid) var(--ease); transform-origin: top left; }
+.fpop-panel.wide { width: 720px; }
+.fpop-panel.right { left: auto; right: 0; transform-origin: top right; }
+.fpop-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px 18px; border-bottom: 1px solid var(--border); }
+.fpop-head b { font-size: 16px; margin-right: auto; color: var(--hi); }
+.fpop-body { padding: 14px 18px; max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; }
+.fpop-foot { display: flex; justify-content: flex-end; padding: 10px 14px 14px; border-top: 1px solid var(--border); }
+.fpop-group > h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-2); }
+.fpop-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gchip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgb(var(--ink) / 14%); background: rgb(var(--ink) / 4%); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.gchip:hover { background: rgb(var(--ink) / 9%); color: var(--hi); }
+.gchip.inc { background: var(--hi); color: var(--bg); border-color: transparent; }
+.gchip.exc { background: #ff5a6e24; color: var(--red, #ff6b7d); border-color: #ff5a6e66; text-decoration: line-through; }
+.fpop-legend { font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+.optlist { display: flex; flex-direction: column; gap: 4px; }
+.optlist button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.optlist button:hover { background: rgb(var(--ink) / 6%); color: var(--hi); }
+.optlist button[aria-pressed='true'], .optlist button[aria-checked='true'] { background: var(--accent-bg); color: var(--hi); }
+.optlist .tick { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid rgb(var(--ink) / 30%); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.optlist [aria-pressed='true'] .tick, .optlist [aria-checked='true'] .tick { background: var(--accent); border-color: var(--accent); color: #fff; }
+.optlist [role='radio'] .tick { border-radius: 999px; }
+/* Сегменты больше не сливаются с фоном карточек: своя обводка */
+.seg { box-shadow: inset 0 0 0 1px rgb(var(--ink) / 10%); }
+@media (max-width: 640px) {
+  .fbar { padding: 8px; gap: 6px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .fpop { position: static; }
+  .fpop-panel, .fpop-panel.wide, .fpop-panel.right { position: fixed; z-index: 131; top: auto; bottom: 0; left: 0; right: 0; width: auto; max-width: none; border-radius: 20px 20px 0 0; animation: sheet-in 0.28s var(--ease) both; padding-bottom: env(safe-area-inset-bottom); }
+  .fpop-body { max-height: 62vh; }
+}

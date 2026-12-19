@@ -15,7 +15,7 @@ import { Router, json, body, bad, notFound, HttpError, now, intParam } from './l
 import { DEFAULT_TZ, isTimeZone } from '../shared/timezone';
 import { readUiPrefs } from '../shared/uiPrefs';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, userOffset, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
-import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
+import { getAnime, search, catalog, schedule, recommendations, GENRES, yani, BANNED_GENRE_IDS, BANNED_GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow, logRemoval } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
@@ -236,12 +236,24 @@ router.post('/api/me/import', async (req, { env }) => {
 
 // ---------- Тайтлы ----------
 
-router.get('/api/genres', () => json({ genres: GENRES }));
+/** Полный список жанров Yummy с группами (Японские / Классические / Другие), как в их каталоге. */
+router.get('/api/genres', async () => {
+  try {
+    const r = await yani<{ genres: any[]; groups: { title: string; id: number }[] }>('/anime/genres', 24 * 3600);
+    const genres = (r.genres || [])
+      .filter((g) => typeof g?.value === 'number' && typeof g?.title === 'string' && !BANNED_GENRE_IDS.includes(String(g.value)) && !BANNED_GENRES.has(g.title))
+      .map((g) => ({ id: g.value as number, title: g.title as string, group: g.group_id < 0 ? g.group_id as number : null, parent: g.group_id > 0 ? g.group_id as number : null }));
+    if (genres.length < 10) throw new Error('short');
+    return json({ genres, groups: (r.groups || []).map((g) => ({ id: g.id, title: g.title })) });
+  } catch {
+    return json({ genres: GENRES, groups: [] });
+  }
+});
 
 /** Плитки жанров: по три постера самых популярных тайтлов жанра (запросы к Yummy кэшируются). */
 router.get('/api/genres/overview', async () => {
   const lists = await Promise.all(GENRES.map(async (g) => {
-    const p = new URLSearchParams({ sort: 'top', limit: '15', offset: '0' });
+    const p = new URLSearchParams({ sort: 'views', sort_forward: 'false', limit: '15', offset: '0' });
     p.append('genres', String(g.id));
     return catalog(p).catch(() => []);
   }));
@@ -287,14 +299,19 @@ const HOOKS = new Map((top100 as any[]).map((t) => [t.id, t.hooks]));
 router.get('/api/anime/catalog', async (req, { env, url }) => {
   const sp = url.searchParams;
   const p = new URLSearchParams();
-  const sort = sp.get('sort') || 'top';
-  if (!['top', 'rating', 'views', 'year', 'title', 'id'].includes(sort)) throw bad('sort');
+  // «popular» — как на Yummy: больше всего просмотров сверху. У Yummy views/rating/year по умолчанию идут по возрастанию,
+  // поэтому для них явно разворачиваем порядок. «top» — их собственный топ (лучшие сверху уже при прямом порядке).
+  const want = sp.get('sort') || 'popular';
+  if (!['popular', 'top', 'rating', 'views', 'year', 'title', 'id'].includes(want)) throw bad('sort');
+  const sort = want === 'popular' ? 'views' : want;
   p.set('sort', sort);
-  if (sp.get('forward') === '0' || sort === 'year' || sort === 'id') p.set('sort_forward', 'false');
+  const desc = sort === 'views' || sort === 'rating' || sort === 'year' || sort === 'id';
+  if (sp.get('forward') === '1' ? false : sp.get('forward') === '0' || desc) p.set('sort_forward', 'false');
   p.set('limit', String(intParam(sp.get('limit'), 36, 1, 100)));
   p.set('offset', String(intParam(sp.get('offset'), 0, 0, 100000)));
   if (sp.get('q')) p.set('q', sp.get('q')!.slice(0, 80));
   for (const g of sp.getAll('genres')) if (/^\d+$/.test(g)) p.append('genres', g);
+  for (const g of sp.getAll('exclude_genres').slice(0, 30)) if (/^\d+$/.test(g)) p.append('exclude_genres', g);
   for (const t of sp.getAll('types')) if (['tv', 'movie', 'ova', 'ona', 'special'].includes(t)) p.append('types', t);
   for (const s of sp.getAll('status')) if (['released', 'ongoing', 'announcement'].includes(s)) p.append('status', s);
   for (const k of ['ep_from', 'ep_to', 'from_year', 'to_year']) if (sp.get(k)) p.set(k, String(intParam(sp.get(k), 0, 0, 10000)));
@@ -310,12 +327,27 @@ router.get('/api/anime/catalog', async (req, { env, url }) => {
         status: null, statusAlias: null, rating: null, genres: t.genres, episodes: null,
       }));
   } else items = await catalog(p);
+  // В списке каталога Yummy не отдаёт серии: для онгоингов берём их из расписания (оно кэшируется)
+  if (items.some((a) => !a.episodes && a.statusAlias === 'ongoing')) {
+    const sched = await schedule(true).catch(() => []);
+    const by = new Map<number, { count: number; aired: number; next: number | null; prev: number | null }>();
+    for (const x of sched) {
+      const e = by.get(x.id) || { count: x.total || 0, aired: 0, next: null, prev: null };
+      if (x.aired) { e.aired = Math.max(e.aired, x.episode); e.prev = x.next; } else { e.next = x.next; e.aired = Math.max(e.aired, x.episode - 1); }
+      by.set(x.id, e);
+    }
+    items = items.map((a) => (!a.episodes && by.has(a.id) ? { ...a, episodes: by.get(a.id)! } : a));
+  }
   const u = await currentUser(req, env);
   const mine: Record<number, { status: Status; episode: number }> = {};
   if (u && items.length) {
+    // D1 принимает не больше 100 параметров в запросе: делим на части
     const ids = items.map((a) => a.id);
-    const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${ids.map(() => '?').join(',')})`).bind(u.id, ...ids).all<any>()).results;
-    for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+    for (let i = 0; i < ids.length; i += 90) {
+      const part = ids.slice(i, i + 90);
+      const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${part.map(() => '?').join(',')})`).bind(u.id, ...part).all<any>()).results;
+      for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+    }
   }
   if (sp.get('hide_watched') === '1') items = items.filter((a) => mine[a.id]?.status !== 'completed');
   return json({ items: items.map((a) => ({ ...a, hooks: HOOKS.get(a.id) ?? null, mine: mine[a.id] ?? null })) });
@@ -336,7 +368,8 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u!.id, a.id)
       .run();
   }
-  const t = (top100 as any[]).find((x) => x.id === a.id);
+  // Топ-100 — личный архив владельца: на странице тайтла его видит только он
+  const t = u?.role === 'admin' ? (top100 as any[]).find((x) => x.id === a.id) : null;
   return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
 });
 

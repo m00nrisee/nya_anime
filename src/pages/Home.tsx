@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Entry, Guide, ScheduleItem, Top100Item } from '../../shared/types';
+import type { AnimeCard, Entry, Guide, ScheduleItem } from '../../shared/types';
 import { yummyLink } from '../../shared/types';
 import { ArcBar, arcLine } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { PCard, SecHead } from '../components/layout';
-import { api } from '../lib/api';
+import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
 import { readStrictSpoilers } from '../lib/spoilerSettings';
-import { countdown, dayIndex, hhmm } from '../lib/format';
+import { compactNum, countdown, dayIndex, hhmm, plural } from '../lib/format';
 
 type Sched = { now: number; items: (ScheduleItem & { mine: { status: string; episode: number } | null })[] };
 
@@ -60,7 +60,7 @@ function MyHome() {
             <div className="col" style={{ gap: 14 }}>
               <h1 className="h1">Сейчас ничего не смотришь</h1>
               <div className="row">
-                <Link className="btn primary" to="/top100">Топ-100</Link>
+                <Link className="btn primary" to="/top">Топ аниме</Link>
                 <Link className="btn" to="/catalog" style={{ background: '#ffffff26' }}>Каталог</Link>
               </div>
             </div>
@@ -78,6 +78,7 @@ function MyHome() {
         ) : null}
 
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />
+        <OngoingRow />
 
         {planned.data?.items.length ? (
           <section className="sec">
@@ -231,23 +232,59 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
   );
 }
 
-function TopRow() {
-  const top = useLoad(() => api.get<{ items: Top100Item[] }>('/api/top100'), []);
+type Card = AnimeCard & { mine: { status: string; episode: number } | null };
+
+/** Онгоинги: что выходит сейчас, по популярности на Yummy. Лента с прокруткой, у каждой — сколько серий вышло и когда следующая. */
+function OngoingRow() {
+  const r = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', status: 'ongoing', limit: 18 })), []);
+  const now = Math.floor(Date.now() / 1000);
   return (
     <section className="sec">
-      <SecHead title="Топ-100" to="/top100" />
+      <SecHead title="Онгоинги" to="/catalog/ongoing" side={<span className="sec-note">Выходят сейчас · по популярности</span>} />
+      {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
+      {!r.data && !r.error ? <Sk6 /> : null}
+      <div className="hscroll" role="list">
+        {(r.data?.items || []).map((a) => {
+          const aired = a.episodes?.aired || 0, total = a.episodes?.count || 0;
+          const next = a.episodes?.next && a.episodes.next > now ? a.episodes.next : null;
+          return (
+            <div role="listitem" key={a.id} className="hscroll-item">
+              <PCard
+                to={'/anime/' + a.url}
+                poster={a.poster}
+                title={a.title}
+                badge={<>{aired}<span style={{ opacity: 0.6 }}>/{total || '?'}</span></>}
+                badgeL={a.mine && a.mine.status !== 'dropped' ? <span className="chip red badge-l">Твоё</span> : null}
+                ep={next ? `${aired + 1}-я через ${countdown(next - now)}` : `${aired} ${plural(aired, 'серия', 'серии', 'серий')} вышло`}
+                hot={!!next && next - now < 86400}
+                progress={total ? aired / total : undefined}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Популярное на Yummy Anime: общий топ сайта (не личный список). */
+function TopRow() {
+  const top = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', limit: 12 })), []);
+  return (
+    <section className="sec">
+      <SecHead title="Популярное" to="/top" side={<span className="sec-note">По просмотрам на Yummy Anime</span>} />
       {top.error ? <ErrorBox text={top.error} retry={top.reload} /> : null}
       {!top.data && !top.error ? <Sk6 /> : null}
       <div className="grid6">
-        {(top.data?.items || []).slice(0, 6).map((t) => (
+        {(top.data?.items || []).slice(0, 12).map((t, i) => (
           <PCard
             key={t.id}
             to={'/anime/' + t.url}
             poster={t.poster}
             title={t.title}
-            badgeL={<span className="chip white badge-l">#{t.rank}</span>}
-            badge={t.mal ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{t.mal.toFixed(2)}</> : null}
-            meta={[t.type, t.year].filter(Boolean).join(' · ')}
+            badgeL={<span className={'chip badge-l rank-badge' + (i < 3 ? ' gold' : '')}>#{i + 1}</span>}
+            badge={t.rating ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{t.rating.toFixed(1)}</> : null}
+            meta={[t.kind, t.year, t.views ? compactNum(t.views) + ' просм.' : null].filter(Boolean).join(' · ')}
           />
         ))}
       </div>
@@ -256,7 +293,7 @@ function TopRow() {
 }
 
 function GuestHome() {
-  const top = useLoad(() => api.get<{ items: Top100Item[] }>('/api/top100'), []);
+  const top = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', status: 'ongoing', limit: 1 })), []);
   const sched = useLoad(() => api.get<Sched>('/api/schedule'), []);
   const first = top.data?.items[0];
   return (
@@ -280,6 +317,7 @@ function GuestHome() {
             </Link>
           ) : <span />}
         </section>
+        <OngoingRow />
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} />
         <TopRow />
       </main>

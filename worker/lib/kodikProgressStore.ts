@@ -2,6 +2,7 @@ import type {Env} from '../env';
 import type {AnimeFull} from '../../shared/types';
 import type {KodikCreditRow} from './kodikProgressPlan';
 import {now} from './http';
+import {logEntryChange,type EntryRow} from './entries';
 
 export async function readKodikHistory(env:Env,userId:number,animeId:number){
  const entry=await env.DB.prepare('SELECT episode FROM entries WHERE user_id=? AND anime_id=?').bind(userId,animeId).first<{episode:number}>();
@@ -18,9 +19,10 @@ export async function readKodikHistory(env:Env,userId:number,animeId:number){
 export async function writeKodikCredit(env:Env,userId:number,a:AnimeFull,aired:number,row:KodikCreditRow){
  const t=now(),total=a.episodes?.count||(a.kindAlias==='movie'?1:null),minutes=row.seconds===null?0:Math.round(row.seconds/60);
  const db=env.DB;
- const ensure=db.prepare(`INSERT INTO entries (user_id,anime_id,status,episode,title,url,poster,episodes_total,episodes_aired,duration_min,genres,kind,year,started_at,updated_at)
- VALUES (?1,?2,'watching',0,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12)
- ON CONFLICT(user_id,anime_id) DO NOTHING`).bind(userId,a.id,a.title,a.url,a.poster,total,aired,a.durationMin??null,JSON.stringify(a.genres||[]),a.kind,a.year,t);
+ const snapshot=()=>db.prepare('SELECT * FROM entries WHERE user_id=? AND anime_id=?').bind(userId,a.id);
+ const ensure=db.prepare(`INSERT INTO entries (user_id,anime_id,status,episode,title,url,poster,episodes_total,episodes_aired,duration_min,genres,kind,year,started_at,updated_at,mal_id)
+ VALUES (?1,?2,'watching',0,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12,?13)
+ ON CONFLICT(user_id,anime_id) DO UPDATE SET mal_id=excluded.mal_id WHERE entries.mal_id IS NULL AND excluded.mal_id IS NOT NULL`).bind(userId,a.id,a.title,a.url,a.poster,total,aired,a.durationMin??null,JSON.stringify(a.genres||[]),a.kind,a.year,t,a.malId??null);
  const insert=db.prepare(`INSERT INTO watch_log (user_id,anime_id,episode,minutes,at,filler_skipped,kodik_kind,kodik_seconds)
  SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE
  NOT EXISTS(SELECT 1 FROM watch_log WHERE user_id=?1 AND anime_id=?2 AND episode=?3)
@@ -40,6 +42,15 @@ export async function writeKodikCredit(env:Env,userId:number,a:AnimeFull,aired:n
  AND EXISTS(SELECT 1 FROM watch_log WHERE user_id=?1 AND anime_id=?2 AND episode=entries.episode+1)`).bind(userId,a.id,aired,t);
  const finish=db.prepare(`UPDATE entries SET status='completed',completed_at=COALESCE(completed_at,?4),updated_at=?4
  WHERE user_id=?1 AND anime_id=?2 AND episode>=?3 AND status NOT IN ('completed','dropped') AND ?5=1`).bind(userId,a.id,total??aired,t,total!==null&&aired>=total&&a.statusAlias==='released'?1:0);
- const result=await db.batch([ensure,insert,...(row.kind==='played'?[replace]:[]),advance,finish]);
- return {changed:(result[1].meta.changes??0)>0||(row.kind==='played'&&(result[2].meta.changes??0)>0)};
+ // Snapshot both sides in the same transaction. The V5 journal helper uses
+ // the actual transition, not the submitted episode (which may leave gaps).
+ const result=await db.batch<EntryRow>([snapshot(),ensure,insert,...(row.kind==='played'?[replace]:[]),advance,finish,snapshot()]);
+ const before=result[0].results[0]??null,after=result[result.length-1].results[0];
+ if(after&&(!before||before.episode!==after.episode||before.status!==after.status)){
+  // The tracker journal is secondary, like the normal V5 entry path.
+  // A journal outage must not reject an already committed playback credit.
+  try{await logEntryChange(env,userId,a,before,{status:after.status,episode:after.episode,score:after.score,favorite:!!after.favorite_at},t);}
+  catch{console.warn('Playback credit saved; entry journal write failed');}
+ }
+ return {changed:(result[2].meta.changes??0)>0||(row.kind==='played'&&(result[3].meta.changes??0)>0)};
 }

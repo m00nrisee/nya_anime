@@ -3,12 +3,12 @@ import type {PlaybackCatalog} from '../../shared/playback';
 import type {PlaybackSource} from '../../shared/playbackSource';
 import {creditedPlayback,playbackResumePoint,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {PlayerPreferences} from '../../shared/playerPreferences';
-import {activeSkipSegment,validVideoDuration,type SkipTimesResult} from '../../shared/skipTimes';
+import {validVideoDuration,type SkipTimesResult} from '../../shared/skipTimes';
 import {Select} from './ds';
 import {api} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
-import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip} from '../lib/kodikSession';
+import {newKodikSession,reduceKodikSession,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip} from '../lib/kodikSession';
 
 type Source=Extract<PlaybackSource,{state:'available'}>;
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
@@ -23,7 +23,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
  const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
- const [loaded,setLoaded]=useState(false),[resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
+ const [resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
  const latestTimes=useRef(times);latestTimes.current=times;
  function send(command:KodikCommand){
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
@@ -58,7 +58,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
     if(resumeOffered.current&&next.checkpoint.position>=resumeOffered.current){resumeOffered.current=0;setResume(0);}
     latest.current.onCheckpoint(resumeOffered.current&&!next.checkpoint.complete?{...next.checkpoint,position:resumeOffered.current}:next.checkpoint,event.type==='pause');
    }
-   if(next.ended&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint);}
+   if(next.endedEvent&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint);}
   };
   window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive);
  },[source.origin]);
@@ -78,26 +78,14 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   return()=>{alive=false;};
  },[source.animeId,source.episode,hasMalId,session.confirmed,duration]);
  const cp=session.checkpoint;
- const segment=times?.state==='available'&&cp&&Math.abs(times.duration-cp.duration)<=.25?activeSkipSegment(cp.position,cp.duration,times.segments):null;
- function skip(){
-  if(!segment)return;const prev=current.current,next=requestKodikSkip(prev,segment,performance.now());
-  if(next!==prev){current.current=next;setSession(next);send({method:'seek',seconds:segment.end});}
- }
- return <div className="col" style={{gap:12}}>
-  <div className="watch-preview-screen kodik-screen"><iframe ref={frame} src={source.url} title="Официальный тестовый видеоплеер" onLoad={()=>setLoaded(true)} sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
-   {segment&&!session.pendingSkip&&session.playing?<button className="watch-skip-segment btn primary" onClick={skip}>{segment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} →</button>:null}
-  </div>
-  <div className="kodik-toolbar">
-   <button className="btn ghost sm" disabled={!loaded} onClick={()=>send({method:session.playing?'pause':'play'})}>{session.playing?'Пауза':'Воспроизвести'}</button>
-   <button className="btn ghost sm" disabled={!loaded} onClick={()=>send({method:prefs.muted?'unmute':'mute'})}>{prefs.muted?'Включить звук':'Выключить звук'}</button>
-   <label className="row" style={{gap:6}}>Громкость <input aria-label="Громкость плеера" type="range" min={0} max={1} step={.05} value={prefs.volume} disabled={!loaded} onChange={e=>{const volume=Number(e.target.value);onPrefs({volume});send({method:'volume',volume});}}/></label>
-   <div className="row kodik-speed" style={{gap:6}}>Скорость <Select<number> label="Скорость воспроизведения" size="sm" value={Math.min(2,prefs.rate)} disabled={!loaded} onChange={speed=>{onPrefs({rate:speed});send({method:'speed',speed});}} options={Array.from(new Set([.25,.5,.75,1,1.25,1.5,1.75,2,Math.min(2,prefs.rate)])).sort((a,b)=>a-b).map(n=>({value:n,label:n+'×'}))}/></div>
-   <button className="btn ghost sm" disabled={!loaded} onClick={()=>send({method:'enter_pip'})}>Картинка в картинке</button>
-   {resume>0&&session.confirmed&&!session.ended?<button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});}}>Продолжить с {clock(resume)}</button>:null}
-  </div>
-  <div className="watch-preview-note" role="status">{!session.confirmed?'Нажми Play внутри плеера. Ожидаю подтверждения серии и озвучки.':cp?'Позиция '+clock(cp.position)+' / '+clock(cp.duration)+' · зачтено '+Math.min(100,Math.floor(creditedPlayback(cp)/cp.duration*100))+'%'+(session.ended?' · завершение зафиксировано':''):'Серия и озвучка подтверждены; ожидаю время и длительность.'}</div>
-  {cp?<progress max={100} value={Math.min(100,100*creditedPlayback(cp)/cp.duration)} aria-label="Зачтённое покрытие просмотра"/>:null}
-  {times?.state==='available'?<span className="watch-preview-note">Таймкоды: <a className="link" href="https://aniskip.com/" target="_blank" rel="noreferrer">AniSkip</a>. Пропуск засчитывается только после подтверждения перехода.</span>:null}
+ return <div className="watch-video-stack">
+  <div className="watch-preview-screen kodik-screen"><iframe ref={frame} src={source.url} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/></div>
+  {resume>0&&session.confirmed&&!session.ended&&!prefs.autoResume?<div className="watch-resume"><span>Сохранённая позиция: {clock(resume)}</span><button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});}}>Продолжить</button></div>:null}
+  <details className="watch-diagnostics"><summary>Сведения о воспроизведении</summary>
+   <div className="watch-preview-note" role="status">{!session.confirmed?'Ожидается подтверждение серии и озвучки.':cp?'Позиция '+clock(cp.position)+' / '+clock(cp.duration)+' · зачтено '+Math.min(100,Math.floor(creditedPlayback(cp)/cp.duration*100))+'%'+(session.ended?' · завершение зафиксировано':''):'Ожидается время и длительность.'}</div>
+   {cp?<progress max={100} value={Math.min(100,100*creditedPlayback(cp)/cp.duration)} aria-label="Зачтённое покрытие просмотра"/>:null}
+   <div className="watch-preview-note">{times?.state==='available'?'Таймкоды OP/ED найдены. Используй кнопку пропуска внутри плеера.': 'Точные таймкоды OP/ED пока недоступны.'}</div>
+  </details>
  </div>;
 }
 export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,onChooseEpisode}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;onChooseEpisode:(episode:number)=>void;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
@@ -134,8 +122,11 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  useEffect(()=>{
   generation.current++;setSource(null);setBusy(false);setError('');
   const target=autoTarget.current;autoTarget.current=null;
-  if(target?.episode===episode){setTrack(target.track);void openFor(episode,target.track);}
-  else setTrack(old=>available(episode).some(t=>t.id===old)?old:'');
+  const previousTrack=target?.episode===episode?target.track:track;
+  if(previousTrack&&available(episode).some(t=>t.id===previousTrack)){
+   setTrack(previousTrack);
+   void openFor(episode,previousTrack);
+  }else setTrack('');
  },[episode]);
  const load=async()=>{const n=++generation.current;setBusy(true);setError('');setSource(null);try{const c=await api.get<PlaybackCatalog>('/api/playback/preview-catalog/'+animeId);if(n===generation.current){setCatalog(c);setTrack(old=>c.state==='available'&&c.episodes.find(x=>x.number===episode)?.tracks.some(t=>t.id===old)?old:'');}}catch{if(n===generation.current)setError('Не удалось загрузить каталог. Нужен локальный аккаунт администратора.');}finally{if(n===generation.current)setBusy(false);}};
  useEffect(()=>{void load();},[]);
@@ -169,20 +160,20 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  }
  function finish(s:Source,cp:PlaybackCheckpoint){
   persist(s,cp,true);
-  const advance=cp.complete&&prefs.autoAdvance&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
+  const advance=prefs.autoAdvance&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
   if(advance&&nextEpisode!==null)autoTarget.current={episode:nextEpisode,track:s.trackId};
-  else if(cp.complete&&prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
+  else if(prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
   onComplete(cp,advance,s);
  }
  const show=source?.episode===episode&&source.trackId===track?source:null;
- return <div className="col" style={{gap:12}}>
-  <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><h2 className="h3">Видеоплеер</h2><button className="btn ghost sm" disabled={busy} onClick={load}>{catalog?'Обновить озвучки':'Загрузить озвучки'}</button></div>
-  {syncEnabled&&lastSaved!==null&&lastSaved!==episode&&!show?<button className="btn ghost sm" onClick={()=>onChooseEpisode(lastSaved)}>Последняя сохранённая серия: {lastSaved} →</button>:null}
-  {catalog?.state==='disabled'?<p className="muted">Каталог отключён в локальных настройках.</p>:catalog?.state==='unavailable'?<p className="muted">Каталог недоступен.</p>:null}
-  {catalog?.state==='available'?tracks.length?<div className="row" style={{gap:8,flexWrap:'wrap'}}><div className="col grow" style={{gap:4}}>Озвучка для серии {episode}<Select<string> block search={tracks.length>6} label={'Озвучка для серии '+episode} placeholder="Выбрать озвучку" value={track||null} disabled={busy} onChange={value=>{setTrack(value);setSource(null);setError('');}} options={tracks.map(t=>({value:t.id,label:t.label,hint:t.kind==='sub'?'Субтитры':'Озвучка'}))}/></div><button className="btn primary" disabled={!track||busy} onClick={()=>void openFor(episode,track)}>{busy?'Загрузка…':'Открыть плеер'}</button>{show?<button className="btn ghost" onClick={()=>{const cp=checkpoints.current.get(sourceKey(show));if(cp)persist(show,cp,true);setSource(null);}}>Закрыть</button>:null}</div>:<p className="muted">Для этой серии нет доступных озвучек.</p>:null}
-  {error?<p className="err" role="alert">{error}</p>:null}
-  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force)=>remember(show,cp,force)} onEnd={cp=>finish(show,cp)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty"><p className="muted">Выбери доступную озвучку и открой разрешённый плеер.</p></div></div>}
-  {syncEnabled&&resumeNotice?<span className="watch-preview-note" role="status">{resumeNotice}</span>:null}
-  <span className="watch-preview-note">Локальный тест официального источника.</span>
+ return <div className="watch-provider">
+  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force)=>remember(show,cp,force)} onEnd={cp=>finish(show,cp)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty"><span className="watch-play-symbol" aria-hidden="true">▶</span><p>{busy?'Загружаем видео…':catalog?.state==='disabled'?'Источник отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?(tracks.length?'Выбери озвучку':'Нет доступных озвучек'):'Загрузка каталога…'}</p>{!busy&&catalog?.state!=='available'?<button className="btn ghost sm" onClick={load}>Повторить</button>:null}</div></div>}
+  <div className="watch-source-row">
+   <div className="watch-track"><span className="watch-control-label">Озвучка</span>{tracks.length?<Select<string> block search={tracks.length>6} label={'Озвучка для серии '+episode} placeholder="Выбрать озвучку" value={track||null} disabled={busy} onChange={value=>{if(value===track&&show)return;setTrack(value);setError('');void openFor(episode,value);}} options={tracks.map(t=>({value:t.id,label:t.label,hint:t.kind==='sub'?'Субтитры':'Озвучка'}))}/>:<span className="muted">{catalog?.state==='available'?'Нет озвучек':'Недоступно'}</span>}</div>
+   {!show&&track?<button className="btn primary" disabled={busy} onClick={()=>void openFor(episode,track)}>{busy?'Загрузка…':'Смотреть'}</button>:null}
+   {syncEnabled&&lastSaved!==null&&lastSaved!==episode&&!show?<button className="btn ghost sm" onClick={()=>onChooseEpisode(lastSaved)}>Продолжить серию {lastSaved}</button>:null}
+   {error?<p className="err watch-source-error" role="alert">{error}</p>:null}
+  </div>
+  <details className="watch-diagnostics"><summary>Источник видео</summary><div className="row" style={{gap:8,flexWrap:'wrap'}}><button className="btn ghost sm" disabled={busy} onClick={load}>Обновить озвучки</button>{show?<button className="btn ghost sm" onClick={()=>{const cp=checkpoints.current.get(sourceKey(show));if(cp)persist(show,cp,true);setSource(null);}}>Закрыть видео</button>:null}</div>{syncEnabled&&resumeNotice?<p className="watch-preview-note" role="status">{resumeNotice}</p>:null}</details>
  </div>;
 }

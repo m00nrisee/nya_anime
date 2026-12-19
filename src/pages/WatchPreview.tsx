@@ -35,6 +35,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const watched = Math.min(count, Math.max(0, entry?.episode ?? 0));
   const [selected, setSelected] = useState(() => chooseEpisode(count, watched, data.progress ?? [], requested));
   const [pageAnchor, setPageAnchor] = useState<number | null>(selected);
+  const [jump,setJump]=useState('');
   const markersRequest = useLoad(() => api.get<WatchMarkers>(`/api/anime/${anime.id}/watch-markers`), [anime.id]);
   const markings = markersRequest.data?.animeId === anime.id ? markersRequest.data : null;
   const marks = (markings?.markers ?? []).filter(m => m.ep <= count);
@@ -177,6 +178,7 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
     closeFile();
     setNavigationNotice('');
+    setJump('');
     setSelected(ep);
     setPageAnchor(ep);
   }
@@ -198,22 +200,21 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     if (target !== null) go(next, true);
   }
   return (
-    <div className="page">
+    <div className="page watch-page">
       <Ambient src={anime.posterFull || anime.poster} />
       <main className="wrap watch-preview">
-        <Link className="link" to={'/anime/' + anime.url}>← К странице аниме</Link>
+        <Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link>
         <div className="watch-preview-heading">
-          <Poster src={anime.poster} alt="" style={{ width: 62, borderRadius: 10, flexShrink: 0 }} />
+          <Poster src={anime.poster} alt="" style={{ width: 48, borderRadius: 8, flexShrink: 0 }} />
           <div className="grow col" style={{ gap: 6, minWidth: 0 }}>
-            <h1 className="h2">{anime.title}</h1>
+            <h1>{anime.title}</h1>
             <span className="muted">{[anime.kind, anime.year, selected ? `Серия ${selected}` : null].filter(Boolean).join(' · ')}</span>
           </div>
           <button className="btn ghost sm watch-theater-toggle" aria-pressed={theater} onClick={() => changePrefs({theater:!theater})}>{theater ? 'Обычный режим' : 'Широкий экран'}</button>
-          <span className="watch-preview-label">Локальный тест</span>
+          
         </div>
         <div className={`watch-preview-grid${theater ? ' theater' : '' }`}>
-          <section className="card watch-preview-main">
-            <div className="row" style={{gap:8,flexWrap:'wrap'}}><button className={`btn ${mode==='official'?'primary':'ghost'}`} onClick={()=>{closeFile();setMode('official');}} aria-pressed={mode==='official'}>Онлайн-плеер (тест)</button><button className={`btn ${mode==='file'?'primary':'ghost'}`} onClick={()=>setMode('file')} aria-pressed={mode==='file'}>Свой видеофайл</button></div>
+          <section className="watch-preview-main">
             {mode==='official'&&selected!==null?<KodikPreview key={anime.id} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} onChooseEpisode={choose} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} onComplete={(cp,advance,source)=>{recordCompletion(cp);if(cp.complete)enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next,true);}}/>:null}
             {mode==='file'?<>
             <div className="watch-preview-screen">
@@ -250,14 +251,20 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               </div>
               <button className="btn ghost" disabled={next.episode === null} aria-label={next.episode === null ? 'Следующая серия недоступна' : `Следующая серия ${next.episode}`} onClick={() => go(next)}>{next.episode === null ? 'Следующая' : `${next.episode} серия`} →</button>
             </div>
+            {currentKind && selected!==null && selected>contiguous && !displayedHistory.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
+            {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
+            <details className="watch-settings"><summary>Настройки просмотра</summary>
             <div className="watch-preview-options">
               <Checkbox checked={skipFillers} disabled={!marks.length} onChange={v=>changePrefs({skipFillers:v})} label="Пропускать филлеры и пересказы" />
               {mode==='official'?<Checkbox checked={autoResume} onChange={v=>changePrefs({autoResume:v})} label="Автоматически продолжать просмотр" />:null}
               <Checkbox checked={autoAdvance} onChange={v=>changePrefs({autoAdvance:v})} label="Автопереход к следующей серии" />
             </div>
-            {currentKind && selected!==null && selected>contiguous && !displayedHistory.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
+            <div className="watch-setting-source"><span className="muted">Источник для локальной проверки</span><div className="row" style={{gap:8,flexWrap:'wrap'}}><button className={`btn sm ${mode==='official'?'primary':'ghost'}`} onClick={()=>{closeFile();setMode('official');}} aria-pressed={mode==='official'}>Онлайн</button><button className={`btn sm ${mode==='file'?'primary':'ghost'}`} onClick={()=>setMode('file')} aria-pressed={mode==='file'}>Свой файл</button></div></div>
+
+            </details>
+            <details className="watch-diagnostics watch-account"><summary>Локальный тест и сохранение</summary>
             {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. </div>:null}
-            {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
+
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
             {mode==='official'?<div className="col" style={{gap:8}}>
               <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранение прогресса и озвучки" sub="Локальный аккаунт" />
@@ -265,13 +272,16 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               {historyWarning?<div className="watch-preview-note" role="status">{historyWarning}</div>:null}
               {syncError?<div className="err" role="alert">{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить</button></div>:null}
             </div>:<div className="watch-preview-note">Свой файл не изменяет историю аккаунта.</div>}
+            </details>
           </section>
-          <aside className="card watch-preview-episodes">
+          <aside className="watch-preview-episodes">
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
               <h2 className="h3">Серии</h2>
-              <span className="muted" style={{ fontSize: 13 }}>{doneCount} / {count}</span>
+              <span className="watch-done-count">{doneCount} / {count}</span>
             </div>
             {count ? <>
+              <div className="watch-series-progress"><span style={{width:Math.min(100,100*doneCount/count)+'%'}}/></div>
+              <form className="watch-jump" onSubmit={e=>{e.preventDefault();const ep=Number(jump);if(Number.isInteger(ep)&&ep>=1&&ep<=count){choose(ep);setPageAnchor(ep);setJump('');}}}><input type="number" min={1} max={count} inputMode="numeric" placeholder="Номер серии" aria-label="Номер серии" value={jump} onChange={e=>setJump(e.target.value)}/><button className="btn ghost sm" disabled={!jump||Number(jump)<1||Number(jump)>count||!Number.isInteger(Number(jump))}>Перейти</button></form>
               <div className="watch-preview-episode-grid">{episodes.map(ep => {
                 const kind = markerByEpisode.get(ep);
                 const credited=displayedHistory.get(ep),done=ep<=contiguous||!!credited;
@@ -283,10 +293,10 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
                 <span className="muted">{page.start}–{page.end}</span>
                 <button className="btn ghost sm" disabled={page.end >= count} onClick={() => setPageAnchor(page.end + 1)}>→</button>
               </div> : null}
-              <div className="watch-preview-note">Зелёный номер — просмотрено, жёлтый — пропущено и засчитано. Точка — известный филлер или пересказ.</div>
+              <div className="watch-legend"><span><i className="watch-legend-dot seen"/>Просмотрено</span><span><i className="watch-legend-dot skipped"/>Пропущено</span><span><i className="watch-legend-dot filler"/>Филлер / пересказ</span></div>
               {markersRequest.loading ? <span className="watch-preview-note">Загружаю сохранённые метки гайда…</span> : markersRequest.error ? <div className="watch-preview-note">Метки гайда недоступны. <button className="link" onClick={markersRequest.reload}>Повторить</button></div> : markings?.status === 'partial' ? <span className="watch-preview-note">Гайд неполный: пропускаются только известные метки.</span> : !marks.length ? <span className="watch-preview-note">Нет сохранённых меток для вышедших серий.</span> : null}
             </> : <p className="muted">Нет вышедших серий.</p>}
-            <a className="btn ghost" href={yummyLink(anime.url)} target="_blank" rel="noreferrer">Открыть карточку на Yummy Anime</a>
+            <a className="watch-external link" href={yummyLink(anime.url)} target="_blank" rel="noreferrer">Карточка на Yummy Anime ↗</a>
           </aside>
         </div>
       </main>

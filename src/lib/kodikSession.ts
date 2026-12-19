@@ -5,10 +5,10 @@ export interface SessionSelection{episode:number;season:number;trackId:string;si
 interface PendingSkip {from:number;segment:SkipSegment;requestedAt:number;acknowledged:boolean}
 export interface KodikSession{
  selection:SessionSelection;confirmed:boolean;playing:boolean;speed:number;duration:number|null;checkpoint:PlaybackCheckpoint|null;
- anchor:{position:number;at:number}|null;ended:boolean;pendingSkip:PendingSkip|null;
+ anchor:{position:number;at:number}|null;ended:boolean;endedEvent:boolean;pendingSkip:PendingSkip|null;
 }
 export function newKodikSession(selection:SessionSelection):KodikSession{
- return {selection,confirmed:false,playing:false,speed:1,duration:null,checkpoint:null,anchor:null,ended:false,pendingSkip:null};
+ return {selection,confirmed:false,playing:false,speed:1,duration:null,checkpoint:null,anchor:null,ended:false,endedEvent:false,pendingSkip:null};
 }
 /** Caller only invokes for an explicit user click on a duration-matched segment. No credit until actual seek and following tick. */
 export function requestKodikSkip(s:KodikSession,segment:SkipSegment,at:number):KodikSession{
@@ -18,7 +18,7 @@ export function requestKodikSkip(s:KodikSession,segment:SkipSegment,at:number):K
 }
 /** A missing provider acknowledgement must not leave the controls locked. */
 export function acceptKodikNativeSkip(s:KodikSession,label:string,segments:readonly SkipSegment[],at:number):KodikSession{
- const kind=label==='Пропустить опенинг'?'op':label==='Пропустить эндинг'?'ed':null;
+ const kind=['Пропустить опенинг','Пропустить вступление'].includes(label)?'op':['Пропустить эндинг','Пропустить титры'].includes(label)?'ed':null;
  if(!kind||!s.anchor||s.duration===null)return reduceKodikSession(s,{type:'skip',label},at);
  const segment=activeSkipSegment(s.anchor.position,s.duration,segments.filter(x=>x.kind===kind));
  if(!segment)return reduceKodikSession(s,{type:'skip',label},at);
@@ -55,16 +55,16 @@ export function reduceKodikSession(s:KodikSession,e:KodikEvent,at:number):KodikS
  case 'duration':{
   if(!Number.isFinite(e.seconds)||e.seconds<=0)return s;
   const changed=s.duration!==null&&Math.abs(s.duration-e.seconds)>1;
-  return {...clear,duration:e.seconds,checkpoint:changed?null:s.checkpoint,ended:changed?false:s.ended};
+  return {...clear,duration:e.seconds,checkpoint:changed?null:s.checkpoint,ended:changed?false:s.ended,endedEvent:changed?false:s.endedEvent};
  }
- case 'play':case 'started':return {...clear,playing:true,ended:false};
- case 'pause':return {...clear,playing:false};
- case 'speed':return {...clear,speed:e.speed};
+ case 'play':case 'started':return {...clear,pendingSkip:pending,playing:true,ended:false,endedEvent:false};
+ case 'pause':return {...clear,pendingSkip:pending,playing:false};
+ case 'speed':return {...clear,pendingSkip:pending,speed:e.speed};
  case 'seek':{
-  const acknowledged=pending&&!pending.acknowledged&&Math.abs(e.seconds-pending.segment.end)<=1.1?{...pending,acknowledged:true}:null;
+  const acknowledged=pending&&Math.abs(e.seconds-pending.segment.end)<=1.1?{...pending,acknowledged:true}:null;
   return {...clear,pendingSkip:acknowledged,checkpoint:s.confirmed&&s.duration!==null?updatePlaybackCheckpoint(s.checkpoint,{position:e.seconds,duration:s.duration,played:[]}):s.checkpoint};
  }
- case 'position':return {...clear,checkpoint:s.confirmed&&s.duration!==null?updatePlaybackCheckpoint(s.checkpoint,{position:e.seconds,duration:s.duration,played:[]}):s.checkpoint};
+ case 'position':return {...clear,pendingSkip:pending,checkpoint:s.confirmed&&s.duration!==null?updatePlaybackCheckpoint(s.checkpoint,{position:e.seconds,duration:s.duration,played:[]}):s.checkpoint};
  case 'skip':return clear; // native label lacks times; never credit from this event alone
  case 'time':{
   if(!s.confirmed||s.duration===null||!Number.isFinite(e.seconds)||e.seconds<0||e.seconds>s.duration+1)return clear;
@@ -84,7 +84,16 @@ export function reduceKodikSession(s:KodikSession,e:KodikEvent,at:number):KodikS
   // If a skip request expired, anchor was unreliable; do not include that first interval.
   return {...s,pendingSkip:null,anchor:s.playing?{position,at}:null,checkpoint:updatePlaybackCheckpoint(cp,{position,duration:s.duration,played:s.pendingSkip?[]:played})};
  }
- case 'ended':return {...clear,playing:false,ended:s.confirmed&&!!s.checkpoint?.complete};
+ case 'ended':{
+  // The end notification drives navigation, not watching credit. If the
+  // provider skipped a verified ED to the very end, it may omit the final tick.
+  let cp=s.checkpoint;
+  if(s.confirmed&&s.duration!==null&&pending?.acknowledged&&pending.segment.kind==='ed'&&Math.abs(pending.segment.end-s.duration)<=.5){
+   cp=creditExplicitSkip(cp,{position:pending.from,duration:s.duration,played:[]},pending.segment);
+  }
+  const terminal=s.confirmed&&!!cp&&s.duration!==null&&cp.position>=s.duration-3;
+  return {...clear,checkpoint:cp,playing:false,ended:s.confirmed&&!!cp?.complete,endedEvent:terminal};
+ }
  default:return {...s,pendingSkip:pending};
  }
 }

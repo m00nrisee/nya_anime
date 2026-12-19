@@ -6,7 +6,7 @@ import type {PlaybackSource} from '../../shared/playbackSource';
 import {playbackResumePoint,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {PlayerPreferences} from '../../shared/playerPreferences';
 import {validVideoDuration,type SkipTimesResult} from '../../shared/skipTimes';
-import {api} from '../lib/api';
+import {api,ApiError} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
 import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment} from '../lib/kodikSession';
@@ -99,7 +99,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
 
  </div>;
 }
-export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
+export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const [resumeNotice,setResumeNotice]=useState('');
@@ -124,7 +124,7 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
       if(n!==generation.current)return;
       if(saved.sourceHash===hash){hashes.current.set(key,hash);if(!previous.current)previous.current=parseKodikResume(saved.checkpoint);}
       else setResumeNotice('Источник изменился; сохранённая позиция не перенесена.');
-     }catch{if(n===generation.current)setResumeNotice('Не удалось загрузить позицию аккаунта.');}
+     }catch(e){if(n===generation.current)setResumeNotice('Не удалось загрузить позицию аккаунта.'+(e instanceof ApiError?' HTTP '+e.status:''));}
     }
     if(n===generation.current)setSource(resolved);
    }else setError(raw.state==='disabled'?'Локальный просмотр не разрешён в настройках.':'Выбранный разрешённый источник недоступен.');}
@@ -184,7 +184,7 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
    <div className="watch-track">
     <Select<string> block search={tracks.length>6} label="Озвучка" placeholder={busy?'Загрузка…':'Озвучка'} value={track||null} disabled={!tracks.length||busy} options={tracks.map(t=>({value:t.id,label:t.label,hint:t.kind==='sub'?'Субтитры':'Озвучка'}))} onChange={value=>{if(value===track&&show)return;preferredTrack.current=value;setTrack(value);void openFor(episode,value);}}/>
    </div>
-   {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null)}
+   {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
   {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch)=>finish(show,cp,watch)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
@@ -192,6 +192,5 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
    {!busy&&(error||catalog?.state!=='available')?<button className="btn ghost sm" onClick={()=>track&&tracks.some(t=>t.id===track)?void openFor(episode,track):void load()}>Повторить</button>:null}
   </div></div>}
   {show&&error?<p className="err watch-player-error" role="alert">{error}</p>:null}
-  {resumeNotice?<p className="watch-player-error muted" role="status">{resumeNotice}</p>:null}
  </div>;
 }

@@ -8,8 +8,8 @@ import { adjacentEpisode, type EpisodeStep, type WatchMarkers, type SkipKind } f
 import { type PlaybackCheckpoint, type PlayedRange } from '../../shared/playbackProgress';
 import { Checkbox, Toggle } from '../components/ds';
 import { KodikPreview } from '../components/KodikPreview';
-import { Ambient, ErrorBox, Poster, Skeleton, useLoad } from '../components/ui';
-import { api } from '../lib/api';
+import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
+import { api, ApiError } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
 
@@ -61,14 +61,15 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   const [syncedEpisode,setSyncedEpisode]=useState(watched);
   const [accountHistory,setAccountHistory]=useState<Map<number,EpisodeCredit['kind']>>(()=>new Map());
   const [historyWarning,setHistoryWarning]=useState('');
+  const [historyAttempt,setHistoryAttempt]=useState(0);
   useEffect(()=>{
     if(!syncEnabled)return;
     let alive=true;
     api.get<{contiguous:number;episodes:[number,EpisodeCredit['kind']][];marks:[number,boolean][]}>(`/api/playback/preview-progress/${anime.id}`)
       .then(r=>{if(alive){setAccountHistory(new Map(r.episodes));setManualMarks(Object.fromEntries(r.marks??[]));setSyncedEpisode(old=>Math.max(old,r.contiguous));setHistoryWarning('');}})
-      .catch(()=>{if(alive)setHistoryWarning('Не удалось загрузить сохранённые отметки серий.');});
+      .catch(e=>{if(alive)setHistoryWarning('Не удалось загрузить отметки серий.'+(e instanceof ApiError?' HTTP '+e.status:''));});
     return()=>{alive=false;};
-  },[syncEnabled,anime.id]);
+  },[syncEnabled,anime.id,historyAttempt]);
   const inFlight=useRef(false);
   function enqueue(claims:ProgressClaim[]){
     if(!syncEnabled||!claims.length)return;
@@ -101,7 +102,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     if(markBusy!==null||!syncEnabled||queue.length||inFlight.current)return;
     setMarkBusy(ep);
     try{const value=!isDone(ep);await api.put('/api/playback/preview-mark/'+anime.id,{episode:ep,watched:value});setManualMarks(old=>({...old,[ep]:value}));setHistoryWarning('');}
-    catch{setHistoryWarning('Не удалось сохранить отметку. Попробуй ещё раз.');}
+    catch(e){setHistoryWarning('Не удалось сохранить отметку.'+(e instanceof ApiError?' HTTP '+e.status:''));}
     finally{setMarkBusy(null);}
   }
   function creditRange(from:number,to:number) {
@@ -139,10 +140,11 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     creditRange(selected,selected);
     if(next.episode!==null)go(next);
   }
-  function controls(savedEpisode:number|null){
+  function controls(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void){
+    const warning=syncEnabled&&!!(historyWarning||syncError||resumeNotice);
     return <>
-      <div className="watch-settings-anchor">
-        <button type="button" className="watch-top-button" aria-expanded={settingsOpen} aria-controls="watch-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}>Настройки <span aria-hidden="true">⌄</span></button>
+      <div className={'watch-settings-anchor'+(warning?' has-warning':'')}>
+        <button type="button" className="watch-top-button" title={warning?'Настройки · проблемы синхронизации':'Настройки'} aria-label={warning?'Настройки просмотра: проблема синхронизации':'Настройки просмотра'} aria-expanded={settingsOpen} aria-controls="watch-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}>Настройки <span aria-hidden="true">⌄</span></button>
         {settingsOpen?<section id="watch-settings-panel" className="watch-settings" aria-label="Настройки просмотра">
           <div className="watch-settings-head"><strong>Настройки просмотра</strong><button type="button" className="watch-icon-button" aria-label="Закрыть настройки" onClick={()=>setSettingsOpen(false)}>×</button></div>
           <div className="watch-preview-options">
@@ -154,6 +156,12 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
             <Checkbox checked={theater} onChange={v=>changePrefs({theater:v})} label="Широкий экран" />
           </div>
           <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранять прогресс и озвучку" />
+          {warning?<div className="watch-sync-warning" role="status">
+            <strong>Синхронизация аккаунта</strong>
+            {historyWarning?<div>{historyWarning} <button className="link" disabled={markBusy!==null||queue.length>0} onClick={()=>setHistoryAttempt(v=>v+1)}>Повторить загрузку</button></div>:null}
+            {syncError?<div>{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить сохранение</button></div>:null}
+            {resumeNotice?<div>{resumeNotice} <button className="link" onClick={retryResume}>Перезагрузить плеер</button></div>:null}
+          </div>:null}
           {selected!==null&&syncEnabled?<button type="button" className="watch-top-button" disabled={markBusy!==null||queue.length>0} onClick={()=>void markEpisode(selected)}>{isDone(selected)?'Отметить непросмотренной':'Отметить просмотренной'}</button>:null}
           {currentKind&&selected!==null&&!isDone(selected)?<button className="watch-top-button" onClick={()=>{skipEpisode();setSettingsOpen(false);}}>Пропустить {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
           {skipFillers&&next.skipped>0&&next.episode===null&&selected!==null?<button className="watch-top-button" onClick={()=>creditRange(selected+1,count)}>Пропустить оставшиеся филлеры</button>:null}
@@ -188,12 +196,12 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
               <div ref={episodeList} className="watch-preview-episode-grid">{episodes.map(ep=>{
                 const kind=markerByEpisode.get(ep),done=isDone(ep),detail=episodeMeta.get(ep);
                 const skipped=manualMarks[ep]===undefined&&done&&['filler','recap'].includes(displayedHistory.get(ep)??'');
-                return <article key={ep} className={'watch-episode-card'+(ep===selected?' selected':'')+(done?' finished':'')}>
+                return <article key={ep} className={'watch-episode-card'+(ep===selected?' selected':'')+(done?' finished':'')+(skipped?' skipped':'')}>
                   <button className="watch-episode-open" aria-current={ep===selected?'true':undefined} onClick={()=>choose(ep)}>
                     <EpisodeCover image={detail?.thumbnail} poster={anime.poster} number={ep}/>
                     <span className="watch-episode-copy"><strong>Серия {ep}</strong>{detail?.title?<span className="watch-episode-name" title={detail.title}>{detail.title}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span>
                   </button>
-                  <button className={'watch-mark'+(done?' marked':'')} disabled={!syncEnabled||markBusy!==null||queue.length>0} aria-pressed={done} title={done?'Отметить непросмотренной':'Отметить просмотренной'} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>void markEpisode(ep)}>{skipped?'↷':done?'✓':'○'}</button>
+                  <button className="watch-mark" disabled={!syncEnabled||markBusy!==null||queue.length>0} aria-pressed={done} title={done?'Отметить непросмотренной':'Отметить просмотренной'} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>void markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
                 </article>;
               })}</div>
               {count > 20 ? <div className="watch-preview-pagination">
@@ -205,8 +213,6 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
           </aside>
           </div>
         </div>
-        {historyWarning?<p className="err" role="alert">{historyWarning}</p>:null}
-        {syncError?<div className="err" role="alert">{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить</button></div>:null}
       </div>
     </div>
   );

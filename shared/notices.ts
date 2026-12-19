@@ -2,8 +2,8 @@
 import type { Author } from './community';
 
 /** follow — заявка в друзья, friend — заявку приняли. */
-export type NoticeKind = 'reply' | 'like' | 'follow' | 'friend' | 'post_like' | 'episode' | 'achievement' | 'news';
-export const NOTICE_KINDS: NoticeKind[] = ['reply', 'like', 'follow', 'friend', 'post_like', 'news', 'episode', 'achievement'];
+export type NoticeKind = 'reply' | 'like' | 'follow' | 'friend' | 'post_like' | 'episode' | 'achievement' | 'news' | 'stale';
+export const NOTICE_KINDS: NoticeKind[] = ['reply', 'like', 'follow', 'friend', 'post_like', 'news', 'episode', 'achievement', 'stale'];
 export const NOTICE_LABEL: Record<NoticeKind, string> = {
   reply: 'Ответы на комментарии',
   like: 'Лайки комментариев',
@@ -13,6 +13,7 @@ export const NOTICE_LABEL: Record<NoticeKind, string> = {
   news: 'Новости друзей',
   episode: 'Новые серии в моих списках',
   achievement: 'Новые достижения',
+  stale: 'Напоминания о заброшенных тайтлах',
 };
 
 export interface NotifyPrefs {
@@ -25,7 +26,7 @@ export interface NotifyPrefs {
   quiet: { on: boolean; from: number; to: number };
 }
 export const DEFAULT_NOTIFY: NotifyPrefs = {
-  types: { reply: true, like: true, follow: true, friend: true, post_like: true, news: true, episode: true, achievement: true },
+  types: { reply: true, like: true, follow: true, friend: true, post_like: true, news: true, episode: true, achievement: true, stale: true },
   popup: true,
   browser: false,
   quiet: { on: false, from: 23, to: 8 },
@@ -72,7 +73,7 @@ export interface Notice {
   post: { id: number; title: string } | null;
   anime: { url: string; title: string; poster: string | null } | null;
   /** Номер серии, достижение и прочее по типу. */
-  data: { episode?: number; achievement?: { id: string; title: string; tier: number } };
+  data: { episode?: number; count?: number; achievement?: { id: string; title: string; tier: number } };
   /** Для заявки в друзья: принята ли она уже. */
   state?: 'pending' | 'friends' | null;
   at: number;

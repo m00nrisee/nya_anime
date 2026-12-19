@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { noteNightEpisode, skippedText } from '../lib/afterPlus';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Entry, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
@@ -42,9 +43,12 @@ export default function Tracker() {
   const patch = (e: Entry) => all.setData((d) => d && { items: d.items.map((x) => (x.animeId === e.animeId ? e : x)) });
   const plus = async (e: Entry) => {
     try {
-      const r = await api.post<{ entry: Entry }>(`/api/entries/${e.animeId}/plus`);
+      const r = await api.post<{ entry: Entry; skippedFillers?: number[] }>(`/api/entries/${e.animeId}/plus`);
       patch(r.entry);
       if (r.entry.status === 'completed') toast(`«${e.title}» досмотрено и перенесено в «Просмотрено»`);
+      else { const sk = skippedText(r.skippedFillers); if (sk) toast(sk); }
+      const night = noteNightEpisode();
+      if (night) toast({ text: night, kind: 'info' });
     } catch (err: any) { toast(err.message); }
   };
   const update = async (e: Entry, p: Partial<{ status: Status; score: number | null }>) => {

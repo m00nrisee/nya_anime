@@ -55,12 +55,17 @@ export interface UiPrefs {
   typeface: Typeface;
   homeOrder: HomeBlock[];
   homeHidden: HomeBlock[];
+  /** Трекер: «+1» перепрыгивает известные филлеры (они засчитываются как пропущенные). */
+  skipFillers: boolean;
+  /** Ночной лимит серий (23:00–05:00), 0 — выключен. */
+  nightLimit: number;
 }
+export const NIGHT_LIMITS = [0, 1, 2, 3, 4, 5, 6, 8, 10] as const;
 
 export const DEFAULT_UI: UiPrefs = {
   theme: 'dark', accent: 'coral', backdrop: 'poster', font: 'md', compact: false, reduceMotion: false,
   holiday: true, profanity: true, hideExtras: false, hideComments: false, hideRatings: false, lang: 'ru',
-  accentHex: '', radius: 'soft', btnShape: 'pill', btnStyle: 'gradient', cards: 'soft', typeface: 'sans', homeOrder: [...HOME_IDS], homeHidden: [],
+  accentHex: '', radius: 'soft', btnShape: 'pill', btnStyle: 'gradient', cards: 'soft', typeface: 'sans', homeOrder: [...HOME_IDS], homeHidden: [], skipFillers: false, nightLimit: 0,
 };
 
 export const ACCENTS: Record<Accent, { label: string; main: string; soft: string; pale: string }> = {
@@ -104,6 +109,8 @@ export function readUiPrefs(raw: unknown): UiPrefs {
     typeface: pick(v.typeface, ['sans', 'rounded', 'serif', 'mono'] as const, DEFAULT_UI.typeface),
     homeOrder: readHomeOrder(v.homeOrder),
     homeHidden: blocks(v.homeHidden),
+    skipFillers: bool(v.skipFillers, DEFAULT_UI.skipFillers),
+    nightLimit: (NIGHT_LIMITS as readonly number[]).includes(v.nightLimit) ? v.nightLimit : DEFAULT_UI.nightLimit,
   };
 }
 

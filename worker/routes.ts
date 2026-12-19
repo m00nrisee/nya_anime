@@ -1,6 +1,7 @@
 import { registerKodikRoutes } from './lib/kodikRoutes';
 import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
+import { registerTrackerPlus, skipFillersAfter } from './lib/trackerPlus';
 import { registerCommunityRoutes } from './lib/communityRoutes';
 import { registerAvatarRoutes } from './lib/avatarRoutes';
 import { registerPostRoutes } from './lib/postRoutes';
@@ -46,6 +47,7 @@ export interface Ctx {
 export const router = new Router<Ctx>();
 registerSocialRoutes(router);
 registerPlatformRoutes(router);
+registerTrackerPlus(router);
 registerCommunityRoutes(router);
 registerAvatarRoutes(router);
 registerPostRoutes(router);
@@ -517,7 +519,13 @@ async function plusOne(env: Env, userId: number, id: number | string) {
 
 router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
-  return json({ entry: await plusOne(env, u.id, id) });
+  const entry = await plusOne(env, u.id, id);
+  // Настройка «Пропускать филлеры»: следующие подряд известные филлеры засчитываются как пропущенные
+  if (readUiPrefs(u.ui_prefs).skipFillers) {
+    const s = await skipFillersAfter(env, u.id, entry).catch(() => null);
+    if (s?.entry) return json({ entry: s.entry, skippedFillers: s.skipped });
+  }
+  return json({ entry });
 });
 
 /** Избранное: у тайтла в списке — отметка в записи, без списка — отдельная строка. */
@@ -752,7 +760,7 @@ router.get('/api/dismissed', async (req, { env, url }) => {
 router.post('/api/dismissed', async (req, { env }) => {
   const u = await requireUser(req, env);
   const b = await body<{ animeId: number; kind: string; title?: string; poster?: string }>(req);
-  if (!['calendar', 'top', 'report', 'rec'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
+  if (!['calendar', 'top', 'report', 'rec', 'stale'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
   await env.DB.prepare('INSERT OR REPLACE INTO dismissed (user_id, anime_id, kind, title, poster, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(u.id, b.animeId | 0, b.kind, b.title?.slice(0, 200) ?? null, b.poster?.slice(0, 300) ?? null, now())
     .run();

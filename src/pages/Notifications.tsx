@@ -15,7 +15,7 @@ const GROUPS: [Group, string, NoticeKind[]][] = [
   ['all', 'Все', []],
   ['talk', 'Общение', ['reply', 'like', 'post_like']],
   ['friends', 'Друзья', ['follow', 'friend', 'news']],
-  ['episodes', 'Серии', ['episode']],
+  ['episodes', 'Серии', ['episode', 'stale']],
   ['achievements', 'Достижения', ['achievement']],
 ];
 
@@ -29,6 +29,7 @@ const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => Re
   news: { cls: 'k-news', icon: (p) => <I.edit {...p} /> },
   episode: { cls: 'k-episode', icon: (p) => <I.play {...p} /> },
   achievement: { cls: 'k-ach', icon: (p) => <I.trophy {...p} /> },
+  stale: { cls: 'k-episode', icon: (p) => <I.clock {...p} /> },
 };
 
 function text(n: Notice): React.ReactNode {
@@ -41,10 +42,11 @@ function text(n: Notice): React.ReactNode {
     case 'news': return 'опубликовал(а) новость';
     case 'episode': return <>вышла <b>{n.data.episode}-я серия</b></>;
     case 'achievement': return <>новое достижение: <b>{n.data.achievement?.title}</b></>;
+    case 'stale': return (n.data.count ?? 1) > 1 ? <>и ещё {(n.data.count ?? 1) - 1} — давно без новых серий. <b>Продолжишь?</b></> : <>давно без новых серий. <b>Продолжишь?</b></>;
   }
 }
 const linkOf = (n: Notice) =>
-  n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
+  n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
 
 function dayLabel(t: number) {
   const d = new Date(t * 1000), now = new Date();

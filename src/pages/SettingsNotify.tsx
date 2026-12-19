@@ -10,7 +10,7 @@ const HOUR_OPTS = Array.from({ length: 24 }, (_, h) => ({ value: h, label: Strin
 const GROUPS: { title: string; kinds: NoticeKind[] }[] = [
   { title: t('Общение'), kinds: ['reply', 'like', 'post_like', 'news'] },
   { title: t('Друзья'), kinds: ['follow', 'friend'] },
-  { title: t('Списки и прогресс'), kinds: ['episode', 'achievement'] },
+  { title: t('Списки и прогресс'), kinds: ['episode', 'achievement', 'stale'] },
 ];
 
 /** Какие уведомления получать на сайте, всплывающие окна, браузер и тихие часы. */

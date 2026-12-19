@@ -560,7 +560,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
         comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null,
         post: r.po_id ? { id: r.po_id, title: r.po_title } : null,
         anime: data.anime && typeof data.anime.url === 'string' ? { url: data.anime.url, title: String(data.anime.title ?? ''), poster: typeof data.anime.poster === 'string' ? data.anime.poster : null } : null,
-        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
+        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, count: typeof data.count === 'number' ? data.count : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
         state: r.kind === 'follow' ? (r.i_follow && r.they_follow ? 'friends' : r.they_follow ? 'pending' : null) : null,
       }];
     });

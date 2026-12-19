@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { noteNightEpisode } from '../lib/afterPlus';
 import type { AnimeFull, Entry } from '../../shared/types';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { I, Poster } from './ui';
+import { I, Poster, useToast } from './ui';
 
 // Ушёл смотреть на Yummy → вернулся во вкладку: спрашиваем, досмотрел ли серию.
 const KEY = 'nya-watch';
@@ -21,6 +22,7 @@ export function WatchReturn() {
   const { user } = useAuth();
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     if (!user) return;
@@ -72,6 +74,8 @@ export function WatchReturn() {
         ? await api.put<{ entry: Entry }>('/api/entries/' + a.id, { status: 'completed' })
         : await api.post<{ entry: Entry }>(`/api/entries/${a.id}/plus`);
       entryChanged(r.entry);
+      const night = noteNightEpisode();
+      if (night) toast({ text: night, kind: 'info' });
       setAsk(null);
     } catch { setBusy(false); }
   };

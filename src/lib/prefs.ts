@@ -73,3 +73,6 @@ if (typeof window !== 'undefined') {
   window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => prefs.theme === 'system' && applyPrefs());
   applyPrefs();
 }
+
+/** Текущие настройки вне React-компонентов. */
+export const getPrefs = (): UiPrefs => prefs;

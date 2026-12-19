@@ -20,6 +20,7 @@ import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } 
 import { SecuritySettings } from './SettingsSecurity';
 import { ShikimoriSettings } from './SettingsShikimori';
 import { DeleteAccount } from './SettingsDelete';
+import { CalendarFeed, TrackerSettings } from './SettingsTracker';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -34,6 +35,7 @@ export default function Settings() {
         { id: 's-home', label: t('Главная'), icon: <I.grid size={15} /> },
         { id: 's-filters', label: t('Фильтры'), icon: <I.eyeOff size={15} /> },
         { id: 's-lang', label: t('Язык'), icon: <I.globe size={15} /> },
+        { id: 's-tracker', label: t('Трекер'), icon: <I.check size={15} /> },
         { id: 's-notify', label: t('Уведомления'), icon: <I.bell size={15} /> },
         { id: 's-tg', label: t('Telegram'), icon: <I.send size={15} /> },
         { id: 's-account', label: t('Аккаунт'), icon: <I.user size={15} /> },
@@ -50,6 +52,7 @@ export default function Settings() {
       <div id="s-home" className="anchor"><HomeBlocksSettings /></div>
       <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
       <div id="s-lang" className="anchor"><LanguageSettings /></div>
+      <div id="s-tracker" className="anchor col" style={{ gap: 18 }}><TrackerSettings /><CalendarFeed /></div>
       <div id="s-notify" className="anchor"><NotifySettings /></div>
       <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
       <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>

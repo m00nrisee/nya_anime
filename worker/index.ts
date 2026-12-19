@@ -10,6 +10,7 @@ import { sendReport } from './lib/notify';
 import { pushNotice } from './lib/notices';
 import { shikiCron } from './lib/shikimori';
 import { guardPlaybackEdge } from './lib/kodikPublic';
+import { staleReminders } from './lib/trackerPlus';
 import { META_PATHS, pageWithMeta, siteOrigin, sitemap } from './lib/seo';
 
 export default {
@@ -37,7 +38,7 @@ export default {
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
     setYaniBase(env.YANI_BASE);
     exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
-    if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env));
+    if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env).then(() => staleReminders(env)).catch(() => console.warn('Weekly jobs failed')));
     else exec.waitUntil(shikiCron(env).catch(() => console.warn('Shikimori sync failed')));
     if (ev.cron !== '0 4 * * 1') exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
   },

@@ -7,6 +7,7 @@ import { registerPostRoutes } from './lib/postRoutes';
 import { registerImportRoutes } from './lib/importRoutes';
 import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
 import { registerDesignRoutes } from './lib/designRoutes';
+import { registerShikimoriRoutes } from './lib/shikimori';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -49,6 +50,7 @@ registerPostRoutes(router);
 registerImportRoutes(router);
 registerSecurityRoutes(router);
 registerDesignRoutes(router);
+registerShikimoriRoutes(router);
 registerKodikRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);

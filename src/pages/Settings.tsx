@@ -18,6 +18,7 @@ import { t } from '../lib/i18n';
 import { BuilderSettings, HomeBlocksSettings } from './SettingsBuilder';
 import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
+import { ShikimoriSettings } from './SettingsShikimori';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -53,7 +54,7 @@ export default function Settings() {
       <div id="s-security" className="anchor"><SecuritySettings /></div>
       <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
-      <div id="s-data" className="anchor"><Data /></div>
+      <div id="s-data" className="anchor col" style={{ gap: 18 }}><ShikimoriSettings /><Data /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
       </div>
       </div>

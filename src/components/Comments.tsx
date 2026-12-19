@@ -11,15 +11,19 @@ import { useConfirm } from './ds';
 import { ErrorBox, I, Skeleton, useLoad, useToast } from './ui';
 import './community.css';
 import { cleanText } from '../lib/filters';
+import { fmtTimecode, parseTimecode } from '../../shared/communityPlus';
+import { seekTo } from '../lib/seek';
+import { EpisodeMoments } from './Moments';
 
 type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
 
 /** Обсуждение серий: сколько серий посмотрено (для скрытия спойлеров) и переход к ветке серии. */
 const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void }>({ progress: null });
+const tcLabel = (c: Comment) => (c.timecode != null && c.episode ? fmtTimecode(c.timecode) : null);
 
 /** Обсуждение тайтла: читать может любой, писать — с открытым профилем. episodes — сколько серий вышло, progress — сколько посмотрено. */
-export function Comments({ animeId, episodes = 0, progress = null }: { animeId: number; episodes?: number; progress?: number | null }) {
+export function Comments({ animeId, episodes = 0, progress = null, animeUrl }: { animeId: number; episodes?: number; progress?: number | null; animeUrl?: string }) {
   const [sort, setSort] = useState<Sort>('new');
   const [episode, setEpisode] = useState<number | null>(null);
   const epq = episode ? `&episode=${episode}` : '';
@@ -70,6 +74,7 @@ export function Comments({ animeId, episodes = 0, progress = null }: { animeId: 
           <button className="btn ghost sm" onClick={() => setEpisode(null)}>Все серии</button>
         </div>
       ) : null}
+      {episode && (progress == null || episode <= progress) ? <EpisodeMoments animeId={animeId} episode={episode} canReact={progress != null && episode <= progress} animeUrl={animeUrl} /> : null}
       {page ? <Composer key={episode ?? 0} me={page.me} animeId={animeId} episode={episode} onPosted={add} onProfile={r.reload} /> : null}
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {r.loading && !page ? <div className="col" style={{ gap: 14 }}>{[0, 1, 2].map((i) => <div key={i} className="row" style={{ gap: 12, alignItems: 'flex-start' }}><Skeleton w={40} h={40} r={20} /><div className="grow col" style={{ gap: 8 }}><Skeleton h={14} w="30%" /><Skeleton h={40} /></div></div>)}</div> : null}
@@ -105,18 +110,23 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   const [spoiler, setSpoiler] = useState(edit?.spoiler ?? false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(!!(autoFocus || edit || parentId));
+  const [tc, setTc] = useState('');
+  const withTc = !!episode && !parentId && !edit;
   const toast = useToast();
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (autoFocus || (open && !edit && !parentId)) ref.current?.focus(); }, [autoFocus, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     if (!text.trim() || busy) return;
+    const timecode = withTc && tc.trim() ? parseTimecode(tc) : null;
+    if (withTc && tc.trim() && timecode === null) return toast({ text: 'Время серии — в виде 12:34', kind: 'error' });
     setBusy(true);
     try {
       const r = edit
         ? await api.put<{ comment: Comment }>(`/api/comments/${edit.id}`, { body: text, spoiler })
-        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body: text, spoiler, parentId, ...(episode && !parentId ? { episode } : {}) });
+        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body: text, spoiler, parentId, ...(episode && !parentId ? { episode, timecode } : {}) });
       onPosted(r.comment);
       setText('');
+      setTc('');
       setSpoiler(false);
       if (!parentId && !edit) setOpen(false);
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
@@ -141,6 +151,11 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
           <button type="button" className={'c2-chip' + (spoiler ? ' on' : '')} aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)} title="Текст будет скрыт под размытием">
             <I.eyeOff size={14} />Спойлер
           </button>
+          {withTc ? (
+            <label className="c2-chip c2-tc" title="Момент серии, к которому относится комментарий">
+              <I.clock size={14} /><input value={tc} onChange={(e) => setTc(e.target.value.replace(/[^\d:]/g, '').slice(0, 8))} placeholder="мм:сс" inputMode="numeric" aria-label="Время в серии, например 12:34" />
+            </label>
+          ) : null}
           <span className="grow" />
           {left < 300 ? <span className={'c2-left' + (left < 50 ? ' low' : '')}>{left}</span> : <span className="c2-hint hide-phone"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>}
           {onCancel || (!edit && !parentId) ? <button type="button" className="btn ghost sm" onClick={() => { if (onCancel) onCancel(); else { setOpen(false); setText(''); } }}>Отмена</button> : null}
@@ -299,6 +314,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
           {c.replyTo && !c.quote ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
           {!small && c.likes >= 10 ? <span className="c2-badge hot"><I.flame size={11} />в центре внимания</span> : null}
           {c.episode && !c.parentId ? (ep.pick ? <button type="button" className="c2-badge ep" onClick={() => ep.pick!(c.episode!)} title="Открыть обсуждение этой серии">Серия {c.episode}</button> : <span className="c2-badge ep">Серия {c.episode}</span>) : null}
+          {tcLabel(c) ? <button type="button" className="c2-badge tc" onClick={() => seekTo(c.episode!, c.timecode!)} title="Открыть плеер на этом моменте"><I.clock size={11} />{tcLabel(c)}</button> : null}
           <span className="c2-when" title={exact(c.createdAt)}>{ago(c.createdAt)}{c.editedAt ? ' · изменён' : ''}</span>
         </div>
         {c.quote ? <QuoteChip q={c.quote} to={c.replyTo?.displayName} /> : null}

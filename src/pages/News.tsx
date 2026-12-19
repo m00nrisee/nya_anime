@@ -12,6 +12,8 @@ import { useAuth } from '../lib/auth';
 import { ago, fmtDate, hhmm } from '../lib/format';
 import { cleanText } from '../lib/filters';
 import '../components/community.css';
+import type { Poll } from '../../shared/communityPlus';
+import { PollBlock, PollDialog, usePolls } from '../components/Poll';
 
 type Tab = 'all' | 'official' | 'review' | 'article' | 'news' | 'friends';
 const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
@@ -42,6 +44,7 @@ export default function News() {
       r.setData((d) => d && { items: [...d.items, ...n.items], nextCursor: n.nextCursor });
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
   };
+  const [polls, setPoll] = usePolls('news', (r.data?.items ?? []).map((n) => n.id));
   const update = (id: number, x: NewsPost | null) => r.setData((d) => d && { ...d, items: x ? d.items.map((y) => (y.id === id ? x : y)) : d.items.filter((y) => y.id !== id) });
   const startKind: PostKind = tab === 'review' || tab === 'article' ? tab : tab === 'official' && user?.role === 'admin' ? 'official' : 'news';
   return (
@@ -57,7 +60,7 @@ export default function News() {
       {r.data && !r.data.items.length ? (
         <div className="c2-empty"><I.edit size={24} /><b>{tab === 'friends' ? 'Друзья пока ничего не публиковали' : tab === 'official' ? 'Официальных новостей пока нет' : tab === 'review' ? 'Рецензий пока нет' : tab === 'article' ? 'Статей пока нет' : 'Публикаций пока нет'}</b><span>{tab === 'review' ? 'Напиши первую — со страницы любимого тайтла или здесь' : 'Расскажи о премьере сезона, поделись находкой или впечатлением'}</span></div>
       ) : null}
-      <div className="news-list">{r.data?.items.map((n) => <NewsCard key={n.id} n={n} onChange={(x) => update(n.id, x)} />)}</div>
+      <div className="news-list">{r.data?.items.map((n) => <NewsCard key={n.id} n={n} poll={polls[n.id] ?? null} onPoll={(p) => setPoll(n.id, p)} onChange={(x) => update(n.id, x)} />)}</div>
       {r.data?.nextCursor ? <button className="btn ghost" style={{ alignSelf: 'center' }} aria-busy={busy} onClick={more}>Показать ещё</button> : null}
       {writing ? <NewsEditor kind={startKind} onClose={() => { setWriting(false); if (sp.get('new')) setSp({}, { replace: true }); }} onSaved={(p) => { setWriting(false); r.setData((d) => d && { ...d, items: [p, ...d.items] }); toast({ text: 'Опубликовано', kind: 'success' }); }} /> : null}
     </main>
@@ -69,18 +72,20 @@ export function NewsPostPage() {
   const { id } = useParams();
   const r = useLoad(() => api.get<{ post: NewsPost }>('/api/news/' + id), [id]);
   const nav = useNavigate();
+  const [polls, setPoll] = usePolls('news', id && /^\d+$/.test(id) ? [Number(id)] : []);
   return (
     <main className="wrap col" style={{ gap: 18, maxWidth: 800, paddingTop: 20, paddingBottom: 64 }}>
       <Link className="link" to="/news" style={{ alignSelf: 'flex-start' }}><I.left size={13} style={{ verticalAlign: '-2px' }} /> Все публикации</Link>
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Skeleton h={300} r={18} /> : null}
-      {r.data ? <NewsCard n={r.data.post} full onChange={(x) => (x ? r.setData(() => ({ post: x })) : nav('/news'))} /> : null}
+      {r.data ? <NewsCard n={r.data.post} full poll={polls[r.data.post.id] ?? null} onPoll={(p) => setPoll(r.data!.post.id, p)} onChange={(x) => (x ? r.setData(() => ({ post: x })) : nav('/news'))} /> : null}
     </main>
   );
 }
 
 /** Карточка новости: автор, заголовок, текст, тайтл, лайк и меню. */
-export function NewsCard({ n, full, onChange }: { n: NewsPost; full?: boolean; onChange: (x: NewsPost | null) => void }) {
+export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; full?: boolean; onChange: (x: NewsPost | null) => void; poll?: Poll | null; onPoll?: (p: Poll) => void }) {
+  const [pollEdit, setPollEdit] = useState(false);
   const { user } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
@@ -138,6 +143,7 @@ export function NewsCard({ n, full, onChange }: { n: NewsPost; full?: boolean; o
               <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0 }}>
                 <button role="menuitem" onClick={share}><I.copy size={15} />Скопировать ссылку</button>
                 {canEdit ? <button role="menuitem" onClick={() => { setMenu(null); setEdit(true); }}><I.edit size={15} />Изменить</button> : null}
+                {n.mine && onPoll && (n.kind === 'news' || n.kind === 'official') && (!poll || !poll.total) ? <button role="menuitem" onClick={() => { setMenu(null); setPollEdit(true); }}><I.chart size={15} />{poll ? 'Изменить опрос' : 'Добавить опрос'}</button> : null}
                 {!n.mine && !official ? <button role="menuitem" onClick={() => setMenu('report')}><I.flag size={15} />Пожаловаться</button> : null}
                 {n.mine || user.role === 'admin' ? <><hr /><button role="menuitem" className="danger" onClick={remove}><I.trash size={15} />{n.mine || official ? 'Удалить' : 'Скрыть как модератор'}</button></> : null}
               </div>
@@ -155,6 +161,7 @@ export function NewsCard({ n, full, onChange }: { n: NewsPost; full?: boolean; o
         {n.kind === 'review' && n.score ? <span className={'rv-score ' + (n.score >= 8 ? 'hi' : n.score >= 6 ? 'mid' : 'lo')} aria-label={'Оценка автора: ' + n.score}><b>{n.score}</b><small>/10</small></span> : null}
       </div>
       <p className="news-body">{cleanText(n.body)}{n.truncated && !full ? <> <Link className="link" to={'/news/' + n.id}>Читать полностью</Link></> : null}</p>
+      {poll && onPoll ? <PollBlock poll={poll} onChange={onPoll} /> : null}
       {n.anime ? (
         <Link to={'/anime/' + n.anime.url} className="news-anime">
           <Poster src={n.anime.poster} alt="" style={{ width: 38, borderRadius: 7, flexShrink: 0 }} />
@@ -168,6 +175,7 @@ export function NewsCard({ n, full, onChange }: { n: NewsPost; full?: boolean; o
         </button>
         {!full ? <Link className="c2-act" to={'/news/' + n.id}><I.external size={14} />Открыть</Link> : null}
       </footer>
+      {pollEdit && onPoll ? <PollDialog postId={n.id} onClose={() => setPollEdit(false)} onSaved={(p) => { setPollEdit(false); onPoll(p); }} /> : null}
       {edit ? <NewsEditor post={n} kind={n.kind} onClose={() => setEdit(false)} onSaved={(p) => { setEdit(false); onChange(p); toast({ text: 'Изменения сохранены', kind: 'success' }); }} /> : null}
     </article>
   );

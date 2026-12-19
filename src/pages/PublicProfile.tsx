@@ -18,6 +18,7 @@ import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievemen
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { BrandIcon } from '../components/BrandIcon';
+import { ShareButton } from '../components/ShareCard';
 import { OwnerBadge } from '../components/OwnerBadge';
 import { Select, useConfirm } from '../components/ds';
 import { PersonCard } from './People';
@@ -144,6 +145,8 @@ function ProfileBody({ handle }: { handle: string }) {
             ) : null}
           </div>
           <div className="row" style={{ gap: 8, alignSelf: 'flex-start' }}>
+            {p.viewer.own ? <ShareButton kind="profile" name={p.displayName} handle={p.handle} label="Карточка профиля"
+              stats={nums.map(([l, v]) => ({ label: l, value: String(v) }))} posters={[...(ov?.favorites ?? []), ...(lists?.watching ?? [])].map((f) => f.poster).slice(0, 4)} /> : null}
             {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (
               <>
                 {x?.canMessage ? <Link className="btn ghost sm" to={'/messages/' + p.handle}><I.chat size={15} />Написать</Link> : null}

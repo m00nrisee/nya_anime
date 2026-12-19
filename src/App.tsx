@@ -39,6 +39,13 @@ const Plan = lazy(() => import('./pages/Plan'));
 const Season = lazy(() => import('./pages/Season'));
 const Quiz = lazy(() => import('./pages/Quiz'));
 const Swipe = lazy(() => import('./pages/Swipe'));
+const Clubs = lazy(() => import('./pages/Clubs'));
+const ClubPage = lazy(() => import('./pages/Clubs').then((m) => ({ default: m.ClubPage })));
+const RoomPage = lazy(() => import('./pages/Room'));
+const Challenges = lazy(() => import('./pages/Challenges'));
+const TierLists = lazy(() => import('./pages/TierLists'));
+const TierListView = lazy(() => import('./pages/TierLists').then((m) => ({ default: m.TierListView })));
+const TierListEditor = lazy(() => import('./pages/TierLists').then((m) => ({ default: m.TierListEditor })));
 const VerifyEmail = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.VerifyEmail })));
 const ResetPassword = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.ResetPassword })));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -89,6 +96,14 @@ export default function App() {
           <Route path="/season" element={<Season />} />
           <Route path="/quiz" element={<Quiz />} />
           <Route path="/swipe" element={<Swipe />} />
+          <Route path="/clubs" element={<Clubs />} />
+          <Route path="/clubs/:slug" element={<ClubPage />} />
+          <Route path="/rooms/:code" element={<RoomPage />} />
+          <Route path="/challenges" element={<Private><Challenges /></Private>} />
+          <Route path="/tierlists" element={<TierLists />} />
+          <Route path="/tierlists/new" element={<Private><TierListEditor /></Private>} />
+          <Route path="/tierlists/:id" element={<TierListView />} />
+          <Route path="/tierlists/:id/edit" element={<Private><TierListEditor /></Private>} />
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/catalog/ongoing" element={<Catalog key="ongoing" preset="ongoing" />} />
           <Route path="/catalog/announces" element={<Catalog key="announces" preset="announcement" />} />

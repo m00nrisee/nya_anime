@@ -1,0 +1,22 @@
+/* Тир-листы */
+.tl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.tl-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: var(--r-card); border: 1px solid var(--border); background: var(--card); color: var(--text); transition: border-color 0.15s; }
+.tl-card:hover { border-color: var(--border-hover); }
+.tl-covers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; border-radius: 10px; overflow: hidden; }
+.tl-covers img, .tl-covers span { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--line); display: block; }
+.tl-board { display: flex; flex-direction: column; gap: 6px; }
+.tl-row { display: flex; min-height: 104px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); overflow: hidden; transition: border-color 0.15s, background 0.15s; }
+.tl-row.over { border-color: var(--accent); background: var(--accent-bg); }
+.tl-label { width: 84px; flex-shrink: 0; display: grid; place-items: center; padding: 6px; text-align: center; font-weight: 800; font-size: 22px; color: #17141f; overflow-wrap: anywhere; line-height: 1.1; }
+.tl-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-content: flex-start; flex: 1; min-width: 0; }
+.tl-items.pool { padding: 0; }
+.tl-item { width: 62px; flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); cursor: pointer; display: block; }
+.tl-item img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; pointer-events: none; }
+.tl-item.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
+button.tl-item { cursor: grab; }
+.tl-hint { align-self: center; font-size: 13px; color: var(--faint); padding: 0 6px; }
+.tl-pool { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--r-card); border: 1px dashed var(--border-hover); }
+.tl-setup summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.tl-color { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.tl-color.on { border-color: var(--hi); }
+@media (max-width: 560px) { .tl-label { width: 52px; font-size: 16px; } .tl-item { width: 48px; } .tl-row { min-height: 84px; } }

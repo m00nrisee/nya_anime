@@ -49,6 +49,8 @@ export interface Comment {
   editedAt: number | null;
   /** Номер серии, к которой относится обсуждение (у ответов — серия корня); null — общее обсуждение. */
   episode?: number | null;
+  /** Момент серии в секундах, к которому относится комментарий (только у корня ветки с серией). */
+  timecode?: number | null;
   mine: boolean;
   /** Только в ленте и в профиле: к какому тайтлу комментарий. */
   anime?: { id: number; url: string; title: string };

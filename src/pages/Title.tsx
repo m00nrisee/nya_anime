@@ -16,6 +16,8 @@ import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
 import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
 import { Fold, PCard, SecHead, Rating, SectionNav } from '../components/layout';
+import { WatchTogetherButton } from '../components/WatchTogether';
+import { ShareButton } from '../components/ShareCard';
 import { Comments } from '../components/Comments';
 import { usePrefs } from '../lib/prefs';
 import { isExtra } from '../lib/filters';
@@ -173,6 +175,8 @@ export default function Title() {
                 {fav ? <I.heartFill size={22} /> : <I.heart size={22} />}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
+              {entry?.status === 'completed' ? <ShareButton kind="done" title={a.title} poster={a.poster} score={entry.score} episodes={total || null} label="Поделиться" /> : null}
+              {showWatch ? <WatchTogetherButton animeId={a.id} episode={Math.max(1, Math.min(entry && !single ? ep + 1 : 1, total || 9999))} /> : null}
               {entry ? (
                 <button className="icon-btn" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления о сериях включены' : 'Уведомления о сериях выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>
                   <I.bell />
@@ -193,7 +197,7 @@ export default function Title() {
             {!single && total > 1 ? <Fold id="t-eprate" store="t-eprate" title="Оценки серий" icon={<I.chart size={17} />} hint="какие серии зрителям понравились"><EpisodeRatings key={'e' + a.id} animeId={a.id} episodes={a.episodes?.aired || total} progress={entry ? (entry.status === 'completed' ? Math.max(ep, total) : ep) : null} /></Fold> : null}
             <Fold id="t-reviews" store="t-reviews" title="Рецензии" icon={<I.star size={17} />} hint="мнения зрителей"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></Fold>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
-            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} episodes={single ? 0 : a.episodes?.aired || a.episodes?.count || 0} progress={entry ? ep : null} /></section> : null}
+            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} animeUrl={a.url} episodes={single ? 0 : a.episodes?.aired || a.episodes?.count || 0} progress={entry ? ep : null} /></section> : null}
           </div>
           <aside className="t-aside">
             <SectionNav items={nav} variant="rail" />

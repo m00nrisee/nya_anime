@@ -64,7 +64,7 @@ async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow
 // ---------- Комментарии ----------
 
 /** Общая выборка: комментарий, автор, адресат ответа и отметка «нравится». ?1 — id зрителя (0 для гостя). */
-const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.episode, c.anime_id, c.anime_url, c.anime_title,
+const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.episode, c.timecode, c.anime_id, c.anime_url, c.anime_title,
   p.handle, p.display_name, p.avatar, p.enabled, p.moderated, p.badge,
   rp.handle AS r_handle, rp.display_name AS r_name, rp.avatar AS r_avatar, rp.enabled AS r_enabled, rp.moderated AS r_moderated,
   c.reply_cid AS q_id, qc.body AS q_body, qc.spoiler AS q_spoiler, qc.state AS q_state,
@@ -75,7 +75,7 @@ const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, 
 const COMMENT_VISIBLE = `COALESCE(p.moderated, 0) = 0 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = c.user_id)
   AND (c.state = 'visible' OR c.replies > 0 OR (c.state = 'hidden' AND (c.user_id = ?1 OR ?2 = 1)))`;
 type CommentRow = {
-  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null; episode: number | null;
+  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null; episode: number | null; timecode?: number | null;
   anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null; badge?: string | null;
   r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number;
   q_id: number | null; q_body: string | null; q_spoiler: number | null; q_state: string | null;
@@ -105,6 +105,7 @@ function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = fa
     createdAt: r.created_at,
     editedAt: r.edited_at,
     episode: r.episode ?? null,
+    timecode: r.timecode ?? null,
     mine: r.user_id === viewer,
     ...(withAnime ? { anime: { id: r.anime_id, url: r.anime_url, title: r.anime_title } } : {}),
   };
@@ -112,6 +113,12 @@ function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = fa
 async function loadComment(env: Env, id: number, viewer = 0) {
   return env.DB.prepare(`${COMMENT_SELECT} WHERE c.id = ?2`).bind(viewer, id).first<CommentRow>();
 }
+
+/** Таймкод серии в секундах: 0…6 часов. null — нет; undefined — некорректный. */
+export const timecodeParam = (v: unknown): number | null | undefined => {
+  if (v === undefined || v === null || v === '') return null;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6 * 3600 ? v : undefined;
+};
 
 /** Номер серии из запроса/тела: 1…5000, иначе null. */
 export const episodeParam = (v: unknown): number | null => {
@@ -211,8 +218,10 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const animeId = validId(id);
     if (!animeId) throw bad('Некорректный тайтл');
     const { u } = await requireAuthor(req, env);
-    const b = await body<{ body?: unknown; spoiler?: unknown; parentId?: unknown; episode?: unknown }>(req);
+    const b = await body<{ body?: unknown; spoiler?: unknown; parentId?: unknown; episode?: unknown; timecode?: unknown }>(req);
     if (b.episode !== undefined && b.episode !== null && episodeParam(b.episode) === null) throw bad('Некорректный номер серии');
+    const tc = timecodeParam(b.timecode);
+    if (tc === undefined) throw bad('Некорректный таймкод');
     const text = cleanBody(b.body, COMMENT_MAX);
     if (!text) throw bad(`Комментарий: от 1 до ${COMMENT_MAX} символов`);
     if (hasLink(text) && (await accountAge(env, u.id)) < LINK_AGE) throw bad('Ссылки можно оставлять через три дня после регистрации');
@@ -235,8 +244,10 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const replyCid = parent && parent.parent_id ? parent.id : null;
     // Ответ живёт в серии корня; у корня — серия из запроса (или общее обсуждение).
     const episode = parent ? (parent.parent_id ? (await env.DB.prepare('SELECT episode FROM comments WHERE id = ?').bind(root).first<{ episode: number | null }>())?.episode ?? null : parent.episode) : episodeParam(b.episode);
-    const r = await env.DB.prepare('INSERT INTO comments (anime_id, anime_url, anime_title, user_id, parent_id, reply_to, reply_cid, body, spoiler, episode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(animeId, a.url, a.title.slice(0, 200), u.id, root, replyTo, replyCid, text, b.spoiler === true ? 1 : 0, episode, now()).run();
+    // Таймкод — только у корня ветки с серией: «на 12:34 вот это…»
+    const timecode = !root && episode && tc !== null ? tc : null;
+    const r = await env.DB.prepare('INSERT INTO comments (anime_id, anime_url, anime_title, user_id, parent_id, reply_to, reply_cid, body, spoiler, episode, timecode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(animeId, a.url, a.title.slice(0, 200), u.id, root, replyTo, replyCid, text, b.spoiler === true ? 1 : 0, episode, timecode, now()).run();
     const newId = Number(r.meta.last_row_id);
     if (root) {
       await env.DB.prepare('UPDATE comments SET replies = replies + 1 WHERE id = ?').bind(root).run();
@@ -673,5 +684,5 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
   });
 }
 
-export { notify };
+export { notify, requireAuthor, blockedEither, accountAge };
 export type { Author };

@@ -19,11 +19,11 @@ export const SECTIONS: Section[] = [
   { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
   { key: 'mine', label: 'Мой список', tabs: [
     { to: '/tracker', label: 'Трекер', priv: true }, { to: '/plan', label: 'План', priv: true }, { to: '/collections', label: 'Подборки', priv: true, also: ['/tops'] },
-    { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] },
+    { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] }, { to: '/challenges', label: 'Челленджи', priv: true },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
-    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
-  ], also: ['/notifications'] },
+    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/clubs', label: 'Клубы' }, { to: '/tierlists', label: 'Тир-листы' }, { to: '/messages', label: 'Сообщения', priv: true },
+  ], also: ['/notifications', '/rooms/'] },
 ];
 export const tabActive = (t: Tab, path: string) =>
   path === t.to || (!t.exact && path.startsWith(t.to + '/')) || !!t.also?.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'));

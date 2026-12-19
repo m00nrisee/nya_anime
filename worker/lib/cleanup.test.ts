@@ -93,4 +93,16 @@ describe('очистка тестовых данных перед запуско
     expect(snapshot()).toEqual(before);
     expect(count('SELECT COUNT(*) AS n FROM comment_reports')).toBe(1);
   });
+
+  it('удаление комментариев владельца оставляет его новости и списки', () => {
+    const { owner } = seed();
+    D1.db.exec(sql('2-remove-test-content.sql'));
+    D1.db.exec(sql('3-remove-other-accounts.sql'));
+    D1.db.exec(sql('4-remove-owner-comments.sql'));
+    expect(count('SELECT COUNT(*) AS n FROM comments')).toBe(0);
+    expect(count('SELECT COUNT(*) AS n FROM comment_likes')).toBe(0);
+    expect(count(`SELECT COUNT(*) AS n FROM posts WHERE user_id = ${owner}`)).toBe(1);
+    expect(count(`SELECT COUNT(*) AS n FROM entries WHERE user_id = ${owner}`)).toBe(1);
+    expect(count('SELECT COUNT(*) AS n FROM users')).toBe(1);
+  });
 });

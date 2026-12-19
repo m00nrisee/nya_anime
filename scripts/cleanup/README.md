@@ -44,6 +44,12 @@
    npx wrangler d1 execute nya --remote --file scripts/cleanup/3-remove-other-accounts.sql
    ```
 
+5. **Необязательно.** Удалить и все свои комментарии (новости, списки и профиль остаются):
+
+   ```bash
+   npx wrangler d1 execute nya --remote --file scripts/cleanup/4-remove-owner-comments.sql
+   ```
+
 Откат (вернёт всю базу на момент bookmark из шага 1, включая изменения после него):
 
 ```bash

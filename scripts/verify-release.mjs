@@ -5,7 +5,7 @@ const js = readdirSync(assets).filter(name => name.endsWith('.js'));
 if (!js.length) throw new Error('Нет JS-ассетов в dist/assets: сначала выполните npm run build');
 for (const name of js) {
   const source = readFileSync(new URL(name, assets), 'utf8');
-  if (source.includes('/watch-preview/') || source.includes('/api/playback/preview-source/') || source.includes('/api/playback/preview-catalog/')) {
+  if (source.includes('/watch-preview/') || source.includes('/api/playback/preview-')) {
     throw new Error('Локальный предпросмотр плеера попал в production: ' + name);
   }
 }

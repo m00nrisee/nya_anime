@@ -19,7 +19,10 @@
 .watch-top-button:disabled,.watch-icon-button:disabled{opacity:.38;cursor:default}
 .watch-episode-switch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);align-items:stretch;gap:6px;min-width:0}
 .watch-episode-switch .watch-icon-button{width:100%}
-.watch-settings-anchor>.watch-top-button{width:100%;min-width:0}
+.watch-settings-anchor>.watch-top-button{width:100%;min-width:0;position:relative}
+.watch-settings-chevron{flex:0 0 16px;display:block;transition:transform .18s ease;color:var(--muted)}
+.watch-settings-anchor>.watch-top-button[aria-expanded=true] .watch-settings-chevron{transform:rotate(180deg);color:var(--text)}
+@media(prefers-reduced-motion:reduce){.watch-settings-chevron{transition:none}}
 .watch-topbar .watch-top-button,.watch-topbar .watch-icon-button,.watch-topbar .watch-current-number,.watch-track .sel-btn{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .watch-track .sel-btn{background:var(--watch-control)}
 .watch-track .sel-btn:hover:not(:disabled){background:var(--watch-control-hover)}

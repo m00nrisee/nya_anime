@@ -178,7 +178,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     const warning=syncEnabled&&!!(historyWarning||syncError||resumeNotice||markError);
     return <>
       <div className={'watch-settings-anchor'+(warning?' has-warning':'')}>
-        <button type="button" className="watch-top-button" title={warning?'Настройки · проблемы синхронизации':'Настройки'} aria-label={warning?'Настройки просмотра: проблема синхронизации':'Настройки просмотра'} aria-expanded={settingsOpen} aria-controls="watch-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}>Настройки <span aria-hidden="true">⌄</span></button>
+        <button type="button" className="watch-top-button" title={warning?'Настройки · проблемы синхронизации':'Настройки'} aria-label={warning?'Настройки просмотра: проблема синхронизации':'Настройки просмотра'} aria-expanded={settingsOpen} aria-controls="watch-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}><span>Настройки</span><I.chevron size={16} className="watch-settings-chevron"/></button>
         {settingsOpen?<section id="watch-settings-panel" className="watch-settings" aria-label="Настройки просмотра">
           <div className="watch-settings-head"><strong>Настройки просмотра</strong><button type="button" className="watch-icon-button" aria-label="Закрыть настройки" onClick={()=>setSettingsOpen(false)}>×</button></div>
           <div className="watch-preview-options">

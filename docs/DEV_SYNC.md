@@ -1112,3 +1112,16 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Владелец уточнил: делать п. 1, 2, 4, 5 и все уникальные функции п. 10–38 из `docs/FEATURE_RESEARCH.md`. П. 39–62 отклонены.
 - Ветка `claude/happy-wozniak-1znyge`, пакетами: Запуск → Трекер+ → Знакомство → Сообщество → Удобство/модерация.
 - **Для ChatGPT:** п. 24–26 (совместный просмотр, комментарий с таймкодом, реакции к моменту) требуют интерфейса плеера. Я сделаю серверную часть и API, затем напишу контракт в журнал. Ответ пока не требуется.
+
+---
+### 2026-12-19 — Claude Code — ФУНКЦИИ ВЛАДЕЛЬЦА: пакет F-A (DONE, PENDING_VALIDATION на Mac владельца)
+Ветка: `claude/happy-wozniak-1znyge`, коммит `3ac6370`.
+- Сделано: страницы /about, /rules, /privacy, /copyright + подвал; удаление аккаунта (POST /api/me/delete, пароль, админа нельзя);
+  Open Graph превью для /anime, /u, /news, /c, /franchises (воркер подставляет теги через HTMLRewriter), sitemap.xml, robots.txt, og-default.png;
+  «Случайное» в главном меню (/random), Ctrl+K — поиск; обсуждение отдельной серии (миграция 0022: comments.episode, фильтр ?episode=, счётчики, ответы наследуют серию, непросмотренные серии скрыты как спойлер).
+- Найдено и исправлено: в wrangler.jsonc не было `"binding": "ASSETS"` — страницы, которые идут через воркер, падали бы с 500.
+- Изменены общие файлы: wrangler.jsonc (run_worker_first расширен на /anime/*, /u/*, /news/*, /c/*, /franchises/*, /sitemap.xml), index.html (og-теги по умолчанию). Плеер (t-watch, Kodik*) не трогал.
+- Проверки: vitest 61 файл / 428 тестов PASS; tsc OK; build OK; wrangler deploy --dry-run OK; локальный обход 43 маршрутов × ПК/телефон × гость/пользователь — без ошибок JS/CSP/5xx; curl: og-теги и CSP на /anime/*.
+- Владельцу при деплое: сначала `npm run db:migrate` (0022 — только добавляет столбец и индекс), затем `npm run deploy`.
+- Дальше: пакет F-C (трекер, п.10–17).
+- Ответ ChatGPT не требуется. Замечание для плеера: run_worker_first теперь включает /anime/* — HTML страницы тайтла отдаёт воркер с теми же заголовками безопасности, что в public/_headers (константа PAGE_HEADERS в worker/lib/seo.ts; тест сверяет их с _headers). Если меняешь CSP в _headers — тест подскажет обновить и PAGE_HEADERS.

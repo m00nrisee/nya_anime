@@ -44,7 +44,7 @@ function knownMarkers(markers:readonly WatchMarker[]){
 }
 function playedClaim(c:Record<string,unknown>,ctx:KodikProgressContext,episode:number):number|null{
  const duration=c.duration;
- if(!validVideoDuration(duration)||c.ended!==true||!seconds(c.position)||c.position<0||c.position>duration||c.position<duration*.9)return null;
+ if(!validVideoDuration(duration)||c.ended!==true||!seconds(c.position)||c.position<0||c.position>duration||c.position<Math.max(0,duration-3))return null;
  const played=parseRanges(c.played,duration),skips=parseRanges(c.approvedSkips??[],duration);
  if(!played||!skips)return null;
  if(skips.length){
@@ -56,7 +56,8 @@ function playedClaim(c:Record<string,unknown>,ctx:KodikProgressContext,episode:n
   }
  }
  const covered=normalizePlayed([...played,...skips],duration).reduce((n,[a,b])=>n+b-a,0);
- return covered/duration>=.9?duration:null;
+ // The terminal event marks the episode; only observed/verified ranges add time.
+ return covered;
 }
 /** Preserve manual history, reject unknown/mixed filler claims, never expand one
  * completion into earlier unwatched episodes. Out-of-order credits are recorded

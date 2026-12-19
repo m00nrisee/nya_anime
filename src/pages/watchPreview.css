@@ -70,3 +70,21 @@
 .watch-preview-grid.theater .watch-preview-episode-grid{grid-template-columns:repeat(auto-fill,minmax(42px,1fr))}
 @media(max-width:980px){.watch-preview-grid{grid-template-columns:minmax(0,1fr)}.watch-preview-episode-grid{grid-template-columns:repeat(auto-fill,minmax(42px,1fr));max-height:290px}}
 @media(max-width:520px){.watch-preview{padding-top:14px;padding-bottom:calc(90px + env(safe-area-inset-bottom));gap:12px}.watch-preview-heading{flex-wrap:wrap;gap:8px}.watch-preview-heading .grow{min-width:150px}.watch-theater-toggle{order:1}.watch-preview-grid{gap:12px}.watch-preview-screen{border-radius:9px}.watch-preview-toolbar{gap:4px}.watch-preview-toolbar .btn{font-size:12px;padding:0 8px;height:36px}.watch-source-row{padding:10px;gap:8px}.watch-preview-episodes{padding:12px}.watch-preview-episode-grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}.watch-episode{min-height:44px}.watch-settings summary{padding:12px}.watch-skip-segment{right:10px;bottom:42px;font-size:12px}}
+
+/* Integrated release player. Episode drawer uses rows instead of a calculator grid. */
+.watch-inline{min-width:0}
+.watch-preview.watch-embedded{padding:0;width:100%;max-width:none}
+.watch-inline-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.watch-inline-heading h2{font-size:20px;line-height:1.2;margin:0}
+.watch-preview-grid{grid-template-columns:minmax(0,1fr) minmax(250px,300px);gap:16px}
+.watch-preview-episode-grid{display:flex;flex-direction:column;gap:4px;max-height:410px;overflow:auto}
+.watch-episode{display:grid;grid-template-columns:42px minmax(0,1fr) 24px;align-items:center;text-align:left;gap:8px;padding:8px 10px;min-height:48px}
+.watch-episode-number{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;opacity:.8}
+.watch-episode-name{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watch-episode-indicator{text-align:right}
+.watch-episode-dot{right:4px;top:4px}
+.watch-episode.selected{background:var(--accent-bg);color:var(--text);border:1px solid var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.watch-setting-hint{float:right;font-weight:400;font-size:11px;color:var(--muted)}
+.watch-preview-grid.theater .watch-preview-episode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
+@media(max-width:980px){.watch-preview-grid{grid-template-columns:1fr}.watch-preview-episode-grid{max-height:300px}}
+@media(max-width:520px){.watch-inline-heading h2{font-size:17px}.watch-preview-grid.theater .watch-preview-episode-grid{display:flex}.watch-setting-hint{float:none;display:block;margin-top:4px}}

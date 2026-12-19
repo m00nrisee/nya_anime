@@ -7,9 +7,12 @@ describe('Kodik progress in local D1',()=>{
  it('keeps gaps, deduplicates concurrent claims, replaces only player skips and isolates accounts',async()=>{
   const bundle=await build({stdin:{contents:`
    import {writeKodikCredit,readKodikHistory} from './worker/lib/kodikProgressStore.ts';
+   import {watchTimeStatement,readWatchTime} from './worker/lib/kodikWatchTime.ts';
    const anime={id:111,title:'Test',url:'test',poster:null,episodes:{count:4,aired:4},kind:'TV',kindAlias:'tv',statusAlias:'released',durationMin:24,malId:20,genres:[],year:2002};
    export default {async fetch(req,env){
-    const {user=1,row}=await req.json();
+    const {user=1,row,watch}=await req.json();
+    if(watch)await watchTimeStatement(env,user,watch.id,111,{ep:1,track:'735',season:1,hash:'source'},{playedSeconds:watch.seconds,creditedSeconds:watch.seconds+5}).run();
+    if(watch)return Response.json(await readWatchTime(env,user));
     if(row)await writeKodikCredit(env,user,anime,4,row);
     const h=await readKodikHistory(env,user,anime.id);
     return Response.json({contiguous:h.contiguous,history:[...h.existing]});
@@ -43,6 +46,12 @@ describe('Kodik progress in local D1',()=>{
    expect(await db.prepare("SELECT before,after FROM entry_log WHERE user_id=1 AND action='status'").first()).toMatchObject({before:'"watching"',after:'"completed"'});
    expect(await db.prepare('SELECT minutes,kodik_kind FROM watch_log WHERE user_id=1 AND episode=4').first()).toMatchObject({minutes:24,kodik_kind:null});
    expect(await send(4,'played','insert',2)).toMatchObject({contiguous:0,history:[[4,'played']]});
+   const watch=async(id:string,seconds:number,user=1)=>await(await mf.dispatchFetch('http://localhost/',{method:'POST',body:JSON.stringify({user,watch:{id,seconds}})})).json();
+   expect(await watch('a',30)).toEqual({playedSeconds:30,creditedSeconds:35});
+   expect(await watch('a',15)).toEqual({playedSeconds:30,creditedSeconds:35});
+   expect(await watch('a',50)).toEqual({playedSeconds:50,creditedSeconds:55});
+   expect(await watch('b',20)).toEqual({playedSeconds:70,creditedSeconds:80});
+   expect(await watch('a',10,2)).toEqual({playedSeconds:10,creditedSeconds:15});
    // Resume is keyed by account, title, episode, translation and season, not extension history.
    for(const user of [1,2])await db.prepare('INSERT INTO kodik_resume VALUES (?,?,?,?,?,?,?,?)').bind(user,111,1,'735',1,'hash-'+user,JSON.stringify({position:user*10}),user).run();
    expect(await db.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(1,111,1,'735',1,'hash-2').first()).toBeNull();

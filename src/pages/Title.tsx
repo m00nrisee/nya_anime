@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
@@ -19,6 +19,8 @@ import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
+const InlineWatch=import.meta.env.DEV?lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview}))):null;
+
 type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
 export default function Title() {
@@ -27,6 +29,8 @@ export default function Title() {
   const prefs = usePrefs();
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
+  const [watchOpen,setWatchOpen]=useState(false);
+  useEffect(()=>{setWatchOpen(false);},[id]);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
@@ -110,7 +114,9 @@ export default function Title() {
 
   const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
+  const localWatch=!!InlineWatch&&user?.role==='admin';
   const nav = [
+    ...(localWatch?[{id:'t-watch',label:'Смотреть'}]:[]),
     ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
     { id: 't-similar', label: 'Похожие' },
@@ -137,10 +143,10 @@ export default function Title() {
               {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
             <div className="t-actions">
-              <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
+              {localWatch?<button className="btn primary" onClick={()=>{setWatchOpen(true);requestAnimationFrame(()=>document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"}));}}><I.play size={14} />Смотреть</button>:<a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
                 <I.play size={14} />{entry && !single && ep > 0 && ep < (total || Infinity) ? `Смотреть ${nextEp}-ю` : 'Смотреть'}
-              </a>
-              {import.meta.env.DEV && user?.role === 'admin' ? <Link className="btn ghost" to={'/watch-preview/' + a.url}><I.play size={14} />Тест плеера</Link> : null}
+              </a>}
+              {localWatch?<a className="btn ghost sm" href={yummyLink(a.url)} target="_blank" rel="noreferrer">Yummy Anime ↗</a>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
@@ -163,6 +169,7 @@ export default function Title() {
           </div>
         </section>
 
+        {localWatch&&InlineWatch?<section id="t-watch" className="anchor">{watchOpen?<Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} status={null} statusError={null} embedded onSynced={()=>reload.current()}/></Suspense>:<button className="btn ghost" onClick={()=>setWatchOpen(true)}><I.play size={14}/>Открыть плеер</button>}</section>:null}
         <SectionNav items={nav} />
 
         <div className="title-details">

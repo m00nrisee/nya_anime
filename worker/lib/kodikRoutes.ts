@@ -7,6 +7,7 @@ import { lookupAniSkip } from './aniskip';
 import { validVideoDuration } from '../../shared/skipTimes';
 import { readWatchMarkers } from '../../shared/watchNavigation';
 import { parseKodikResume } from '../../shared/kodikResume';
+import {measuredTime,watchTimeStatement,readWatchTime} from './kodikWatchTime';
 import { planKodikProgress } from './kodikProgressPlan';
 import { readKodikHistory,writeKodikCredit } from './kodikProgressStore';
 import { playbackStatus } from './playback';
@@ -17,6 +18,11 @@ const posInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(
 
 export function registerKodikRoutes(router:Router<Ctx>){
 router.get('/api/playback/status', () => json(playbackStatus()));
+router.get('/api/playback/preview-time',async(req,{env,url})=>{
+ if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new HttpError(403,'Локальная статистика отключена');
+ const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ return json(await readWatchTime(env,u.id));
+});
 // Local metadata smoke only; not an embed or a public proxy.
 router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
   if(env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({state:'disabled',reason:'provider_not_configured'});
@@ -80,10 +86,9 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
   const source=await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,c.episode,c.trackId,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
   if(source.state!=='available'||source.season!==c.season)throw new HttpError(409,'Источник не подтверждён');
   if(Array.isArray(c.approvedSkips)&&c.approvedSkips.length){
-   if(env.ANISKIP_PREVIEW!=='1'||!a.malId)throw bad('Таймкоды недоступны');
-   const times=await lookupAniSkip(a.malId,c.episode,c.duration);
-   if(times.state!=='available')throw new HttpError(409,'Таймкоды не подтверждены');
-   skipTimes.set(c.episode,{duration:times.duration,segments:times.segments});
+   const times=env.ANISKIP_PREVIEW==='1'&&a.malId?await lookupAniSkip(a.malId,c.episode,c.duration).catch(()=>null):null;
+   if(times?.state==='available')skipTimes.set(c.episode,{duration:times.duration,segments:times.segments});
+   else c.approvedSkips=[]; // still mark terminal episode; unverifiable time contributes nothing
   }
  }
  const plan=planKodikProgress([c],{...history,aired,markers,nominalSeconds:a.durationMin?a.durationMin*60:null,skipTimes});
@@ -105,7 +110,7 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
  const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
  const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
  if(!kind||!posInt(aired)||aired>100000||!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw bad('Источник недоступен');
- return {u,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
+ return {u,malId:a.malId,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
 }
 // Read the same account-scoped history when restoring the local episode grid.
 router.get('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
@@ -140,8 +145,21 @@ router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
  // Reject stale browser writes to a replaced montage by matching the exact
  // source digest supplied with the currently open, authorized iframe.
  if(b.season!==s.season||b.sourceHash!==s.hash)throw new HttpError(409,'Источник изменился');
- await env.DB.prepare(`INSERT INTO kodik_resume(user_id,anime_id,episode,track_id,season,source_hash,checkpoint,updated_at)
- VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,anime_id,episode,track_id,season) DO UPDATE SET source_hash=excluded.source_hash,checkpoint=excluded.checkpoint,updated_at=excluded.updated_at`).bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash,JSON.stringify(checkpoint),Date.now()).run();
+ const resume=env.DB.prepare(`INSERT INTO kodik_resume(user_id,anime_id,episode,track_id,season,source_hash,checkpoint,updated_at)
+ VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,anime_id,episode,track_id,season) DO UPDATE SET source_hash=excluded.source_hash,checkpoint=excluded.checkpoint,updated_at=excluded.updated_at`).bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash,JSON.stringify(checkpoint),Date.now());
+ const writes=[resume];
+ if(b.watch!==undefined){
+  const w=b.watch as Record<string,unknown>|null;
+  const observed=w&&parseKodikResume(w.checkpoint);
+  if(!w||typeof w.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(w.id)||!observed||Math.abs(observed.duration-checkpoint.duration)>.25)throw bad('Некорректная сессия просмотра');
+  let segments:readonly import('../../shared/skipTimes').SkipSegment[]=[];
+  if(observed.approvedSkips?.length&&env.ANISKIP_PREVIEW==='1'&&c.malId){
+   const times=await lookupAniSkip(c.malId,s.ep,observed.duration).catch(()=>null);
+   if(times?.state==='available'&&Math.abs(times.duration-observed.duration)<=.25)segments=times.segments;
+  }
+  writes.push(watchTimeStatement(env,c.u.id,w.id,c.ctx.animeId,s,measuredTime(observed,segments)));
+ }
+ await env.DB.batch(writes);
  return json({ok:true});
 });
 

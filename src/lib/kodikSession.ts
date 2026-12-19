@@ -97,3 +97,12 @@ export function reduceKodikSession(s:KodikSession,e:KodikEvent,at:number):KodikS
  default:return {...s,pendingSkip:pending};
  }
 }
+
+/** Auto skip is opt-in; never act on a missing/mismatched timecode or repeat a failed seek. */
+export function automaticKodikSegment(s:KodikSession,times:{duration:number;segments:readonly SkipSegment[]}|null,prefs:{autoSkipOpening:boolean;autoSkipEnding:boolean},attempted:ReadonlySet<string>){
+ if(!s.confirmed||!s.playing||s.duration===null||!s.anchor||s.pendingSkip||!times||Math.abs(times.duration-s.duration)>.25)return null;
+ const segment=activeSkipSegment(s.anchor.position,s.duration,times.segments.filter(x=>x.kind==='op'?prefs.autoSkipOpening:prefs.autoSkipEnding));
+ if(!segment)return null;
+ const key=segment.kind+':'+segment.start+':'+segment.end;
+ return attempted.has(key)?null:{segment,key};
+}

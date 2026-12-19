@@ -18,6 +18,7 @@ import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievemen
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { Select, useConfirm } from '../components/ds';
+import {SiteWatchTime} from '../components/SiteWatchTime';
 import { PersonCard } from './People';
 import './social.css';
 
@@ -192,6 +193,7 @@ function ProfileBody({ handle }: { handle: string }) {
       </nav>
 
       {current === 'overview' && x?.listsHidden ? <div className="locked-note"><I.lock size={16} />Списки скрыты настройками приватности{!user ? ' — возможно, они видны после входа' : ''}</div> : null}
+      {import.meta.env.DEV&&p.viewer.own&&user?.role==='admin'&&current==='overview'?<SiteWatchTime/>:null}
       {current === 'overview' ? <Overview ov={ov} lists={lists ?? null} ach={ach} onTab={(t) => go(t)()} /> : null}
       {current === 'lists' && lists ? <Lists lists={lists} prefs={x!.listPrefs ?? DEFAULT_LIST_PREFS} /> : null}
       {current === 'badges' && ach ? <AchievementGrid s={ach} /> : null}

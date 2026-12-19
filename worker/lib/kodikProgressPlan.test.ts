@@ -17,13 +17,15 @@ describe('Kodik tracker dry-run planner',()=>{
   for(const claims of [[filler(5)],[{...filler(4),explicit:false}],[filler(6)]])expect(planKodikProgress(claims,context())).toMatchObject({state:'invalid'});
   expect(planKodikProgress([filler(4)],context({markers:[{ep:4,kind:'filler'},{ep:4,kind:'recap'}]}))).toMatchObject({state:'invalid'});
  });
- it('rejects a seek to end or an unconfirmed end',()=>{
-  for(const claim of [play(3,{played:[[99,100]]}),play(3,{ended:false}),play(3,{position:15}),play(3,{played:[[0,101]]})])expect(planKodikProgress([claim],context())).toMatchObject({state:'invalid'});
+ it('marks a terminal episode even with partial coverage, but counts only time actually observed',()=>{
+  expect(planKodikProgress([play(3,{played:[[99,100]]})],context())).toMatchObject({state:'ready',rows:[{seconds:1}],contiguous:3});
+  expect(planKodikProgress([play(3,{played:[]})],context())).toMatchObject({state:'ready',rows:[{seconds:0}]});
+  for(const claim of [play(3,{ended:false}),play(3,{position:15}),play(3,{played:[[0,101]]})])expect(planKodikProgress([claim],context())).toMatchObject({state:'invalid'});
  });
  it('credits independently matched OP/ED without double-counting overlapping time',()=>{
   const ctx=context({skipTimes:new Map([[3,{duration:100,segments:[{kind:'op',start:0,end:20},{kind:'ed',start:85,end:100}]}]])});
   expect(planKodikProgress([play(3,{played:[[20,90]],approvedSkips:[[0,20],[85,100]]})],ctx)).toMatchObject({state:'ready',contiguous:3});
-  expect(planKodikProgress([play(3,{played:[[0,20]],approvedSkips:[[0,20],[85,100]]})],ctx)).toMatchObject({state:'invalid'});
+  expect(planKodikProgress([play(3,{played:[[0,20]],approvedSkips:[[0,20],[85,100]]})],ctx)).toMatchObject({state:'ready',rows:[{seconds:35}]});
   expect(planKodikProgress([play(3,{played:[[20,90]],approvedSkips:[[0,21],[85,100]]})],ctx)).toMatchObject({state:'invalid'});
   expect(planKodikProgress([play(3,{played:[[20,100]],approvedSkips:[[0,20]]})],context())).toMatchObject({state:'invalid'});
  });

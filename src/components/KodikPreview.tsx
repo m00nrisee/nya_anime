@@ -8,9 +8,10 @@ import {Select} from './ds';
 import {api} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
-import {newKodikSession,reduceKodikSession,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip} from '../lib/kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment} from '../lib/kodikSession';
 
 type Source=Extract<PlaybackSource,{state:'available'}>;
+type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
  if(value.state!=='available'||value.animeId!==animeId||value.episode!==episode||value.trackId!==trackId||!Number.isSafeInteger(value.season)||value.season<1)return null;
  try{const u=new URL(value.url);return u.protocol==='https:'&&u.origin===value.origin&&!u.username&&!u.password&&!u.search&&!u.hash?value:null;}catch{return null;}
@@ -18,9 +19,13 @@ function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:s
 const sourceKey=(s:Source)=>JSON.stringify([s.animeId,s.episode,s.season,s.trackId,s.url]);
 async function hashSource(url:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 const clock=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
-function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId}:{source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean)=>void;onEnd:(cp:PlaybackCheckpoint)=>void;hasMalId:boolean}){
+function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId}:{source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample)=>void;hasMalId:boolean}){
  const frame=useRef<HTMLIFrameElement|null>(null);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
+ const observed=useRef(newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
+ const [watchId]=useState(()=>crypto.randomUUID());
+ const attempted=useRef(new Set<string>());
+ const watchSample=():WatchSample|undefined=>observed.current.checkpoint?{id:watchId,checkpoint:observed.current.checkpoint}:undefined;
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
  const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
  const [resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
@@ -38,35 +43,45 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
    const at=performance.now(),known=latestTimes.current;
    let next=event.type==='skip'&&known?.state==='available'&&before.duration!==null&&Math.abs(known.duration-before.duration)<=.25
     ?acceptKodikNativeSkip(before,event.label,known.segments,at):reduceKodikSession(before,event,at);
+   observed.current=event.type==='skip'&&known?.state==='available'&&observed.current.duration!==null&&Math.abs(known.duration-observed.current.duration)<=.25
+    ?acceptKodikNativeSkip(observed.current,event.label,known.segments,at):reduceKodikSession(observed.current,event,at);
    if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
     // A new identity or montage cannot use a previously offered position.
-    resumeOffered.current=0;setResume(0);autoResumeSent.current=false;restored.current=true;finished.current=false;prefsApplied.current=false;
+    resumeOffered.current=0;setResume(0);autoResumeSent.current=false;restored.current=true;finished.current=false;prefsApplied.current=false;attempted.current.clear();
    }
    if(next.confirmed&&next.duration!==null&&!restored.current){
     restored.current=true;
     resumeOffered.current=playbackResumePoint(previous,next.duration);setResume(resumeOffered.current);next=restoreKodikCoverage(next,previous);
    }
-   current.current=next;setSession(next);
+   let resumed=false;
    if(next.confirmed&&next.playing&&next.duration!==null&&latest.current.prefs.autoResume&&resumeOffered.current>0&&!autoResumeSent.current){
-    autoResumeSent.current=true;send({method:'seek',seconds:resumeOffered.current});
+    autoResumeSent.current=true;resumed=true;send({method:'seek',seconds:resumeOffered.current});
    }
+   if(!resumed&&event.type==='time'){
+    const candidate=automaticKodikSegment(next,known?.state==='available'?known:null,latest.current.prefs,attempted.current);
+    if(candidate){
+     const requested=requestKodikSkip(next,candidate.segment,at);
+     if(requested!==next){attempted.current.add(candidate.key);next=requested;observed.current=requestKodikSkip(observed.current,candidate.segment,at);send({method:'seek',seconds:candidate.segment.end});}
+    }
+   }
+   current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
    if(next.confirmed&&event.type==='speed')latest.current.onPrefs({rate:event.speed});
    if(next.confirmed&&next.checkpoint){
     // Loading an iframe at zero must not erase an incomplete saved position before the user decides to resume.
     if(resumeOffered.current&&next.checkpoint.position>=resumeOffered.current){resumeOffered.current=0;setResume(0);}
-    latest.current.onCheckpoint(resumeOffered.current&&!next.checkpoint.complete?{...next.checkpoint,position:resumeOffered.current}:next.checkpoint,event.type==='pause');
+    latest.current.onCheckpoint(resumeOffered.current&&!next.checkpoint.complete?{...next.checkpoint,position:resumeOffered.current}:next.checkpoint,event.type==='pause',watchSample());
    }
-   if(next.endedEvent&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint);}
+   if(next.endedEvent&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint,watchSample());}
   };
-  window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive);
+  window.addEventListener('message',receive);return()=>{window.removeEventListener('message',receive);const cp=current.current.checkpoint;if(current.current.confirmed&&cp&&!finished.current)latest.current.onCheckpoint(cp,true,watchSample());};
  },[source.origin]);
  const requestedAt=session.pendingSkip?.requestedAt;
  useEffect(()=>{
   if(requestedAt===undefined)return;
   const timer=window.setTimeout(()=>{
-   const next=expireKodikSkip(current.current,performance.now());
+   const now=performance.now();const next=expireKodikSkip(current.current,now);observed.current=expireKodikSkip(observed.current,now);
    if(next!==current.current){current.current=next;setSession(next);}
   },Math.max(0,requestedAt+5100-performance.now()));
   return()=>window.clearTimeout(timer);
@@ -84,7 +99,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
   <details className="watch-diagnostics"><summary>Сведения о воспроизведении</summary>
    <div className="watch-preview-note" role="status">{!session.confirmed?'Ожидается подтверждение серии и озвучки.':cp?'Позиция '+clock(cp.position)+' / '+clock(cp.duration)+' · зачтено '+Math.min(100,Math.floor(creditedPlayback(cp)/cp.duration*100))+'%'+(session.ended?' · завершение зафиксировано':''):'Ожидается время и длительность.'}</div>
    {cp?<progress max={100} value={Math.min(100,100*creditedPlayback(cp)/cp.duration)} aria-label="Зачтённое покрытие просмотра"/>:null}
-   <div className="watch-preview-note">{times?.state==='available'?'Таймкоды OP/ED найдены. Используй кнопку пропуска внутри плеера.': 'Точные таймкоды OP/ED пока недоступны.'}</div>
+   <div className="watch-preview-note">{times?.state==='available'?'Таймкоды OP/ED найдены. Автопропуск зависит от выбранных настроек.': 'Точные таймкоды OP/ED пока недоступны.'}</div>
   </details>
  </div>;
 }
@@ -95,7 +110,7 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  const [lastSaved,setLastSaved]=useState<number|null>(null);
  const writes=useRef(new Map<string,{at:number;busy:boolean}>());
  const hashes=useRef(new Map<string,string>());
- const pendingWrites=useRef(new Map<string,{source:Source;checkpoint:PlaybackCheckpoint}>());
+ const pendingWrites=useRef(new Map<string,{source:Source;checkpoint:PlaybackCheckpoint;watch?:WatchSample}>());
  const generation=useRef(0),autoTarget=useRef<{episode:number;track:string}|null>(null);
  useEffect(()=>()=>{generation.current++;},[]);
  const available=(ep:number)=>catalog?.state==='available'?catalog.episodes.find(e=>e.number===ep)?.tracks??[]:[];
@@ -140,26 +155,26 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
   }).catch(()=>{});
   return()=>{alive=false;};
  },[syncEnabled,animeId,catalog,episode]);
- function persist(s:Source,cp:PlaybackCheckpoint,force=false){
+ function persist(s:Source,cp:PlaybackCheckpoint,force=false,watch?:WatchSample){
   if(!syncEnabled)return;
   const key=sourceKey(s),hash=hashes.current.get(key);
-  if(!hash||cp.position<1)return;
+  if(!hash||(!watch&&cp.position<1))return;
   const old=writes.current.get(key),at=Date.now();
-  if(old?.busy){if(force)pendingWrites.current.set(key,{source:s,checkpoint:cp});return;}
+  if(old?.busy){if(force)pendingWrites.current.set(key,{source:s,checkpoint:cp,watch});return;}
   if(!force&&old&&at-old.at<30000)return;
   writes.current.set(key,{at,busy:true});
-  api.put('/api/playback/preview-resume/'+animeId,{episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp})
+  api.put('/api/playback/preview-resume/'+animeId,{episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp,watch})
    .then(()=>setResumeNotice('Позиция сохранена в локальном аккаунте.'))
    .catch(()=>{setResumeNotice('Позиция пока не сохранена; повторю при просмотре.');})
-   .finally(()=>{writes.current.set(key,{at,busy:false});const pending=pendingWrites.current.get(key);if(pending){pendingWrites.current.delete(key);persist(pending.source,pending.checkpoint,true);}});
+   .finally(()=>{writes.current.set(key,{at,busy:false});const pending=pendingWrites.current.get(key);if(pending){pendingWrites.current.delete(key);persist(pending.source,pending.checkpoint,true,pending.watch);}});
  }
- function remember(s:Source,cp:PlaybackCheckpoint,force=false){
+ function remember(s:Source,cp:PlaybackCheckpoint,force=false,watch?:WatchSample){
   const key=sourceKey(s),m=checkpoints.current;m.delete(key);m.set(key,cp);
   if(m.size>30){const oldest=m.keys().next().value;if(oldest!==undefined)m.delete(oldest);}
-  persist(s,{...cp,complete:false},force);
+  persist(s,{...cp,complete:false},force,watch);
  }
- function finish(s:Source,cp:PlaybackCheckpoint){
-  persist(s,cp,true);
+ function finish(s:Source,cp:PlaybackCheckpoint,watch?:WatchSample){
+  persist(s,cp,true,watch);
   const advance=prefs.autoAdvance&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
   if(advance&&nextEpisode!==null)autoTarget.current={episode:nextEpisode,track:s.trackId};
   else if(prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
@@ -167,13 +182,13 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  }
  const show=source?.episode===episode&&source.trackId===track?source:null;
  return <div className="watch-provider">
-  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force)=>remember(show,cp,force)} onEnd={cp=>finish(show,cp)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty"><span className="watch-play-symbol" aria-hidden="true">▶</span><p>{busy?'Загружаем видео…':catalog?.state==='disabled'?'Источник отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?(tracks.length?'Выбери озвучку':'Нет доступных озвучек'):'Загрузка каталога…'}</p>{!busy&&catalog?.state!=='available'?<button className="btn ghost sm" onClick={load}>Повторить</button>:null}</div></div>}
+  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch)=>finish(show,cp,watch)} hasMalId={hasMalId}/>:<div className="watch-preview-screen"><div className="watch-preview-empty"><span className="watch-play-symbol" aria-hidden="true">▶</span><p>{busy?'Загружаем видео…':catalog?.state==='disabled'?'Источник отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?(tracks.length?'Выбери озвучку':'Нет доступных озвучек'):'Загрузка каталога…'}</p>{!busy&&catalog?.state!=='available'?<button className="btn ghost sm" onClick={load}>Повторить</button>:null}</div></div>}
   <div className="watch-source-row">
    <div className="watch-track"><span className="watch-control-label">Озвучка</span>{tracks.length?<Select<string> block search={tracks.length>6} label={'Озвучка для серии '+episode} placeholder="Выбрать озвучку" value={track||null} disabled={busy} onChange={value=>{if(value===track&&show)return;setTrack(value);setError('');void openFor(episode,value);}} options={tracks.map(t=>({value:t.id,label:t.label,hint:t.kind==='sub'?'Субтитры':'Озвучка'}))}/>:<span className="muted">{catalog?.state==='available'?'Нет озвучек':'Недоступно'}</span>}</div>
    {!show&&track?<button className="btn primary" disabled={busy} onClick={()=>void openFor(episode,track)}>{busy?'Загрузка…':'Смотреть'}</button>:null}
    {syncEnabled&&lastSaved!==null&&lastSaved!==episode&&!show?<button className="btn ghost sm" onClick={()=>onChooseEpisode(lastSaved)}>Продолжить серию {lastSaved}</button>:null}
    {error?<p className="err watch-source-error" role="alert">{error}</p>:null}
   </div>
-  <details className="watch-diagnostics"><summary>Источник видео</summary><div className="row" style={{gap:8,flexWrap:'wrap'}}><button className="btn ghost sm" disabled={busy} onClick={load}>Обновить озвучки</button>{show?<button className="btn ghost sm" onClick={()=>{const cp=checkpoints.current.get(sourceKey(show));if(cp)persist(show,cp,true);setSource(null);}}>Закрыть видео</button>:null}</div>{syncEnabled&&resumeNotice?<p className="watch-preview-note" role="status">{resumeNotice}</p>:null}</details>
+  <details className="watch-diagnostics"><summary>Источник видео</summary><div className="row" style={{gap:8,flexWrap:'wrap'}}><button className="btn ghost sm" disabled={busy} onClick={load}>Обновить озвучки</button>{show?<button className="btn ghost sm" onClick={()=>setSource(null)}>Закрыть видео</button>:null}</div>{syncEnabled&&resumeNotice?<p className="watch-preview-note" role="status">{resumeNotice}</p>:null}</details>
  </div>;
 }

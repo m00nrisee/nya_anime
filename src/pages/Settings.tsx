@@ -14,6 +14,7 @@ import { PageHead, SectionNav } from '../components/layout';
 import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { NotifySettings } from './SettingsNotify';
+import { AppearanceSettings, FilterSettings, HiddenSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
 
 export default function Settings() {
@@ -23,6 +24,8 @@ export default function Settings() {
     <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
       <PageHead title="Настройки" />
       <SectionNav items={[
+        { id: 's-look', label: 'Оформление' },
+        { id: 's-filters', label: 'Фильтры' },
         { id: 's-notify', label: 'Уведомления' },
         { id: 's-tg', label: 'Telegram' },
         { id: 's-account', label: 'Аккаунт' },
@@ -32,6 +35,8 @@ export default function Settings() {
         { id: 's-data', label: 'Данные' },
         ...(user.role === 'admin' ? [{ id: 's-admin', label: 'Модерация' }] : []),
       ]} />
+      <div id="s-look" className="anchor"><AppearanceSettings /></div>
+      <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
       <div id="s-notify" className="anchor"><NotifySettings /></div>
       <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
       <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>

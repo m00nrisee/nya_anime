@@ -25,7 +25,7 @@ export function SecHead({ title, to, count, side }: { title: string; to?: string
 }
 
 /** Карточка-панель: постер, строка про серию, полное название, факты и кнопки. */
-export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progress, actions, ring }: {
+export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progress, actions, ring, onHide, hideLabel }: {
   to: string;
   poster: string | null | undefined;
   title: string;
@@ -37,9 +37,13 @@ export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progres
   progress?: number;
   actions?: ReactNode;
   ring?: boolean;
+  /** Кнопка «скрыть» в углу постера (например, «Не рекомендовать»). */
+  onHide?: () => void;
+  hideLabel?: string;
 }) {
   return (
     <article className="pcard" style={ring ? { boxShadow: 'inset 0 0 0 2px var(--accent)' } : undefined}>
+      {onHide ? <button className="pcard-hide" aria-label={`${hideLabel ?? 'Скрыть'}: ${title}`} data-tip={hideLabel ?? 'Скрыть'} onClick={onHide}><I.x size={14} /></button> : null}
       <Link to={to} className="pimg" tabIndex={-1} aria-hidden="true">
         <Poster src={poster} alt="" />
         {badge ? <span className="chip badge">{badge}</span> : null}
@@ -57,7 +61,7 @@ export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progres
 }
 
 export const Rating = ({ v }: { v: number | null | undefined }) =>
-  v ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{v.toFixed(1)}</> : null;
+  v ? <span className="x-rating row" style={{ gap: 4 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{v.toFixed(1)}</span> : null;
 
 /** Вкладки-ссылки внутри раздела: одна страница, несколько видов (например, «Подборки»: коллекции и топы). */
 export function TabLinks({ tabs, label }: { tabs: { to: string; label: string }[]; label: string }) {

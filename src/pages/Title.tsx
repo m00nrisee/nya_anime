@@ -13,6 +13,8 @@ import type { SkipFillersResult } from '../../shared/platform';
 import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
 import { PCard, SecHead, Rating, SectionNav } from '../components/layout';
 import { Comments } from '../components/Comments';
+import { usePrefs } from '../lib/prefs';
+import { isExtra } from '../lib/filters';
 import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
@@ -22,6 +24,7 @@ type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; ho
 export default function Title() {
   const { id } = useParams();
   const { user } = useAuth();
+  const prefs = usePrefs();
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
   const [entry, setEntry] = useState<Entry | null>(null);
@@ -111,7 +114,7 @@ export default function Title() {
     ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
     { id: 't-similar', label: 'Похожие' },
-    { id: 't-comments', label: 'Обсуждение' },
+    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение' }] : []),
   ];
 
   return (
@@ -129,7 +132,7 @@ export default function Title() {
             <div className="t-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               {([['MAL', a.ratings.mal], ['Shikimori', a.ratings.shikimori]] as const).filter(([, v]) => v).map(([k, v]) => (
-                <span key={k} className="t-score"><I.star size={14} />{Number(v).toFixed(1)}<small>{k}</small></span>
+                <span key={k} className="t-score x-rating"><I.star size={14} />{Number(v).toFixed(1)}<small>{k}</small></span>
               ))}
               {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
@@ -165,7 +168,7 @@ export default function Title() {
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
             <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
-            <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section>
+            {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
           </div>
           <aside className="t-aside">
             <section className="card pad col" style={{ gap: 10 }}>
@@ -484,13 +487,25 @@ function Facts({ a }: { a: AnimeFull }) {
 
 function Similar({ id }: { id: number }) {
   const r = useLoad(() => api.get<{ items: AnimeFull[] }>(`/api/anime/${id}/similar`), [id]);
-  if (!r.data?.items.length) return null;
+  const { user } = useAuth();
+  const toast = useToast();
+  const prefs = usePrefs();
+  const [off, setOff] = useState<Set<number>>(new Set());
+  const items = (r.data?.items ?? []).filter((x) => !off.has(x.id) && !(prefs.hideExtras && isExtra(x.kind)));
+  const notSimilar = async (x: AnimeFull) => {
+    setOff((s) => new Set(s).add(x.id));
+    try {
+      await api.post('/api/rec-feedback', { animeId: x.id, otherId: id, title: x.title, poster: x.poster });
+      toast({ text: `Убрали «${x.title}» из похожих`, action: { label: 'Вернуть', run: () => { setOff((s) => { const n = new Set(s); n.delete(x.id); return n; }); void api.del(`/api/rec-feedback/${x.id}/${id}`).catch(() => {}); } } });
+    } catch (e: any) { setOff((s) => { const n = new Set(s); n.delete(x.id); return n; }); toast(e.message); }
+  };
+  if (!items.length) return null;
   return (
     <section className="sec">
       <SecHead title="Похожие" />
       <div className="grid6">
-        {r.data.items.slice(0, 6).map((x) => (
-          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} />
+        {items.slice(0, 6).map((x) => (
+          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} onHide={user ? () => notSimilar(x) : undefined} hideLabel="Не похоже" />
         ))}
       </div>
     </section>

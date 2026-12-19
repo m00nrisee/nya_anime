@@ -5,6 +5,7 @@ import { registerAvatarRoutes } from './lib/avatarRoutes';
 import { registerPostRoutes } from './lib/postRoutes';
 import { registerImportRoutes } from './lib/importRoutes';
 import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
+import { registerDesignRoutes } from './lib/designRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -46,6 +47,7 @@ registerAvatarRoutes(router);
 registerPostRoutes(router);
 registerImportRoutes(router);
 registerSecurityRoutes(router);
+registerDesignRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -337,9 +339,12 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
 });
 
 /** Похожие тайтлы по рекомендациям Yummy. */
-router.get('/api/anime/:id/similar', async (_req, _ctx, { id }) => {
+router.get('/api/anime/:id/similar', async (req, { env }, { id }) => {
   if (!/^\d{1,10}$/.test(id)) throw bad('Некорректный тайтл');
-  return json({ items: (await recommendations(Number(id))).slice(0, 12) }, { headers: { 'cache-control': 'public, max-age=3600' } });
+  const u = await currentUser(req, env);
+  // «Не похоже» и «Не рекомендовать» убирают тайтл из похожих
+  const off = u ? new Set((await env.DB.prepare('SELECT anime_id FROM rec_feedback WHERE user_id = ? AND other_id IN (0, ?)').bind(u.id, Number(id)).all<{ anime_id: number }>()).results.map((r) => r.anime_id)) : new Set<number>();
+  return json({ items: (await recommendations(Number(id))).filter((x) => !off.has(x.id)).slice(0, 12) }, { headers: { 'cache-control': u ? 'private, no-store' : 'public, max-age=3600' } });
 });
 
 router.get('/api/anime/:id/guide', async (req, { env, url }, { id }) => {
@@ -485,7 +490,7 @@ router.post('/api/personal/story-search',async(req,{env})=>{
 router.get('/api/personal/recommendations', async (req,{env}) => {
   const u = await requireUser(req,env);
   const [taste,entries,hidden,community] = await Promise.all([loadTaste(env,u.id),listEntries(env,u.id),
-    env.DB.prepare("SELECT anime_id FROM dismissed WHERE user_id=? UNION SELECT anime_id FROM decisions WHERE user_id=? AND decision='skip'").bind(u.id,u.id).all<{anime_id:number}>(),
+    env.DB.prepare("SELECT anime_id FROM dismissed WHERE user_id=? UNION SELECT anime_id FROM decisions WHERE user_id=? AND decision='skip' UNION SELECT anime_id FROM rec_feedback WHERE user_id=? AND other_id=0").bind(u.id,u.id,u.id).all<{anime_id:number}>(),
     communityRows(env,u.id).catch(()=>[])]);
   const excluded = new Set([...entries.map(e=>e.anime_id),...taste.dismissed,...hidden.results.map(r=>r.anime_id)]);
   const genres = GENRES.filter(g=>(taste.genreWeight.get(g.title)??0)>0 && !['Сёнэн','Сэйнэн'].includes(g.title))
@@ -614,7 +619,7 @@ router.get('/api/dismissed', async (req, { env, url }) => {
 router.post('/api/dismissed', async (req, { env }) => {
   const u = await requireUser(req, env);
   const b = await body<{ animeId: number; kind: string; title?: string; poster?: string }>(req);
-  if (!['calendar', 'top', 'report'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
+  if (!['calendar', 'top', 'report', 'rec'].includes(b.kind) || !b.animeId) throw bad('kind/animeId');
   await env.DB.prepare('INSERT OR REPLACE INTO dismissed (user_id, anime_id, kind, title, poster, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(u.id, b.animeId | 0, b.kind, b.title?.slice(0, 200) ?? null, b.poster?.slice(0, 300) ?? null, now())
     .run();

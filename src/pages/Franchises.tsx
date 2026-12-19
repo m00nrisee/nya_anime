@@ -61,7 +61,7 @@ export default function Franchises() {
                   <span className="ht">{f.title}</span>
                   <span className="hm">{[years(f), `${f.count} ${plural(f.count, 'часть', 'части', 'частей')}`].filter(Boolean).join(' · ')}</span>
                   <span className="hm">{f.kinds.join(', ')}</span>
-                  {f.rating ? <span className="row" style={{ gap: 4, fontSize: 13, fontWeight: 600, marginTop: 'auto' }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{f.rating.toFixed(1)}</span> : null}
+                  {f.rating ? <span className="row x-rating" style={{ gap: 4, fontSize: 13, fontWeight: 600, marginTop: 'auto' }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{f.rating.toFixed(1)}</span> : null}
                 </span>
               </Link>
             ))}

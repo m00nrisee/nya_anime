@@ -8,6 +8,7 @@ import { ErrorBox, I, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { ago, dayIndex, fmtDate, hhmm } from '../lib/format';
 import '../components/community.css';
+import { cleanText } from '../lib/filters';
 
 /** Обновлять, пока вкладка открыта: сообщения приходят без перезагрузки страницы. */
 function usePoll(fn: () => void, ms: number) {
@@ -62,7 +63,7 @@ export default function Messages() {
                     <span className="m2-time">{ago(t.lastAt)}</span>
                   </span>
                   <span className="row" style={{ gap: 6 }}>
-                    <span className="grow ellipsis m2-preview">{t.last ? (t.last.deleted ? <i>Сообщение удалено</i> : <>{t.last.mine ? <span className="faint">Вы: </span> : null}{t.last.body}</>) : ''}</span>
+                    <span className="grow ellipsis m2-preview">{t.last ? (t.last.deleted ? <i>Сообщение удалено</i> : <>{t.last.mine ? <span className="faint">Вы: </span> : null}{cleanText(t.last.body)}</>) : ''}</span>
                     {t.unread ? <b className="m2-badge">{t.unread > 99 ? '99+' : t.unread}</b> : null}
                   </span>
                 </span>
@@ -183,7 +184,7 @@ function Conversation({ handle, onSent }: { handle: string; onSent: () => void }
               {newDay ? <span className="m2-day"><span>{dayTitle(m.at)}</span></span> : null}
               <div className={'m2-msg' + (m.mine ? ' mine' : '') + (joinUp ? ' up' : '') + (joinDown ? ' down' : '')}>
                 <div className={'m2-bubble' + (m.deleted ? ' gone' : '')}>
-                  {m.deleted ? <><I.eyeOff size={13} />Сообщение удалено</> : m.body}
+                  {m.deleted ? <><I.eyeOff size={13} />Сообщение удалено</> : cleanText(m.body)}
                   <span className="m2-stamp" title={`${fmtDate(m.at)}, ${hhmm(m.at)}`}>{hhmm(m.at)}</span>
                 </div>
                 {!m.deleted ? (

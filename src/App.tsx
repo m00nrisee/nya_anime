@@ -1,3 +1,4 @@
+import { HolidayDecor } from './components/Holiday';
 import type React from 'react';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -52,6 +53,7 @@ export default function App() {
     <>
       <Header />
       <WatchReturn />
+      <HolidayDecor />
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />

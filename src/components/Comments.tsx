@@ -9,6 +9,7 @@ import { Avatar } from './Avatar';
 import { useConfirm } from './ds';
 import { ErrorBox, I, Skeleton, useLoad, useToast } from './ui';
 import './community.css';
+import { cleanText } from '../lib/filters';
 
 type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
@@ -253,7 +254,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         ) : (
           <div className={'c2-body' + (blur ? ' blur' : '')}>
             {c.state === 'hidden' ? <span className="c2-flag"><I.eyeOff size={12} />скрыт модератором — видишь как админ</span> : null}
-            <p onClick={() => blur && setReveal(true)}>{c.body.length > 700 && !open ? <>{c.body.slice(0, 600)}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></> : c.body}</p>
+            <p onClick={() => blur && setReveal(true)}>{c.body.length > 700 && !open ? <>{cleanText(c.body.slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></> : cleanText(c.body)}</p>
             {blur ? <button className="c2-spoiler" onClick={() => setReveal(true)}><I.eye size={14} />Спойлер — показать</button> : null}
           </div>
         )}
@@ -302,7 +303,7 @@ export function FeedComment({ c }: { c: Comment }) {
         </div>
         {c.anime ? <Link className="c2-anime" to={'/anime/' + c.anime.url + '#comments'}><I.chat size={12} />{c.anime.title}</Link> : null}
         <div className={'c2-body' + (blur ? ' blur' : '')}>
-          <p onClick={() => blur && setReveal(true)}>{c.body.length > 400 ? c.body.slice(0, 380) + '…' : c.body}</p>
+          <p onClick={() => blur && setReveal(true)}>{cleanText(c.body.length > 400 ? c.body.slice(0, 380) + '…' : c.body)}</p>
           {blur ? <button className="c2-spoiler" onClick={() => setReveal(true)}><I.eye size={14} />Спойлер — показать</button> : null}
         </div>
         {c.likes ? <div className="c2-acts"><span className="c2-act static"><I.heart size={15} />{c.likes}</span></div> : null}

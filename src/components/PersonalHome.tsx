@@ -1,4 +1,8 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from './ui';
+import { isExtra } from '../lib/filters';
+import { usePrefs } from '../lib/prefs';
 import type { PlatformRecommendations } from '../../shared/platform';
 import { signalLabel } from '../lib/platform';
 import '../pages/platform.css';
@@ -11,7 +15,17 @@ import './personal.css';
 export function PersonalHome() {
   const rec = useLoad(() => api.get<PlatformRecommendations>('/api/personal/recommendations'), []);
   const navigate = useNavigate();
-  const choices = rec.data?.items ?? [];
+  const toast = useToast();
+  const prefs = usePrefs();
+  const [off, setOff] = useState<Set<number>>(new Set());
+  const choices = (rec.data?.items ?? []).filter((i) => !off.has(i.anime.id) && !(prefs.hideExtras && isExtra(i.anime.kind)));
+  const notForMe = async (a: { id: number; title: string; poster: string | null }) => {
+    setOff((s) => new Set(s).add(a.id));
+    try {
+      await api.post('/api/rec-feedback', { animeId: a.id, title: a.title, poster: a.poster });
+      toast({ text: `«${a.title}» больше не будет в рекомендациях`, action: { label: 'Вернуть', run: () => { setOff((s) => { const n = new Set(s); n.delete(a.id); return n; }); void api.del(`/api/rec-feedback/${a.id}/0`).catch(() => {}); } } });
+    } catch (e: any) { setOff((s) => { const n = new Set(s); n.delete(a.id); return n; }); toast(e.message); }
+  };
   if (rec.data && !choices.length) return null;
   return (
     <section className="sec">
@@ -36,9 +50,11 @@ export function PersonalHome() {
               to={'/anime/' + anime.url}
               poster={anime.poster}
               title={anime.title}
-              badge={anime.rating ? <><I.star size={12} style={{ color: 'var(--yellow)' }} />{anime.rating.toFixed(1)}</> : null}
+              badge={anime.rating ? <span className="x-rating row" style={{ gap: 4 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{anime.rating.toFixed(1)}</span> : null}
               badgeL={signal ? <span className="chip white badge-l">{signal}</span> : null}
               meta={reason}
+              onHide={() => notForMe(anime)}
+              hideLabel="Не рекомендовать"
             />
           );
         })}

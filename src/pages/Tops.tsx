@@ -197,7 +197,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
                 <span className="col" style={{ gap: 6, minWidth: 0 }}>
                   <Link to={'/anime/' + it.url} className="ht">{it.title}</Link>
                   <span className="row" style={{ gap: 10, fontSize: 13, color: 'var(--muted-2)', flexWrap: 'wrap' }}>
-                    {it.mal || it.rating ? <span className="row" style={{ gap: 4, fontWeight: 700, color: 'var(--text)' }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{(it.mal || it.rating)!.toFixed(it.mal ? 2 : 1)}</span> : null}
+                    {it.mal || it.rating ? <span className="row x-rating" style={{ gap: 4, fontWeight: 700, color: 'var(--text)' }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{(it.mal || it.rating)!.toFixed(it.mal ? 2 : 1)}</span> : null}
                     {it.episodes ? <span>{it.episodes}</span> : null}
                     {it.hooks ? <span style={{ color: it.hooks === 'Да' ? 'var(--green)' : 'var(--muted-2)' }}>{it.hooks === 'Да' ? 'Цепляет сразу' : it.hooks === 'Средне' ? 'Раскачивается' : 'Раскачивается долго'}</span> : null}
                   </span>

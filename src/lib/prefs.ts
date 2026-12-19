@@ -25,9 +25,11 @@ export function applyPrefs(p: UiPrefs = prefs) {
   root.lang = p.lang;
   const a = ACCENTS[p.accent];
   root.style.setProperty('--accent', a.main);
-  root.style.setProperty('--accent-soft', a.soft);
-  root.style.setProperty('--accent-pale', a.pale);
-  root.style.setProperty('--accent-bg', a.main + '26');
+  // На светлом фоне светлые оттенки акцента нечитаемы — берём тёмные
+  const light = root.dataset.theme === 'light';
+  root.style.setProperty('--accent-soft', light ? `color-mix(in srgb, ${a.main} 82%, #000)` : a.soft);
+  root.style.setProperty('--accent-pale', light ? `color-mix(in srgb, ${a.main} 62%, #000)` : a.pale);
+  root.style.setProperty('--accent-bg', a.main + (light ? '1f' : '26'));
   root.style.colorScheme = root.dataset.theme === 'light' ? 'light' : 'dark';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'light' ? '#f6f3fb' : root.dataset.theme === 'oled' ? '#000000' : '#17141f');
 }

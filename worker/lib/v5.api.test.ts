@@ -209,3 +209,33 @@ describe('profile additions', () => {
     expect((await call('/api/notifications', { as: a })).data.items).toHaveLength(items.length);
   });
 });
+
+describe('appearance and hidden content', () => {
+  it('publishes and installs designs', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice');
+    const pub = await call('/api/designs', { method: 'POST', as: a, body: { name: 'Ночная мята', data: { theme: 'oled', accent: 'teal', backdrop: 'night', font: 'lg', compact: true, evil: '<script>' } } });
+    expect(pub.status).toBe(200);
+    const list = (await call('/api/designs', { as: b })).data.items;
+    expect(list[0]).toMatchObject({ name: 'Ночная мята', installs: 0, mine: false, author: { handle: 'alice' }, data: { theme: 'oled', accent: 'teal' } });
+    expect(list[0].data.evil).toBeUndefined();
+    expect((await call(`/api/designs/${pub.data.id}/install`, { method: 'POST', as: b })).data.data.backdrop).toBe('night');
+    await call(`/api/designs/${pub.data.id}/install`, { method: 'POST', as: b });
+    expect((await call('/api/designs', { as: b })).data.items[0].installs).toBe(1);
+    expect((await call(`/api/designs/${pub.data.id}`, { method: 'DELETE', as: b })).status).toBe(403);
+    expect((await call(`/api/designs/${pub.data.id}`, { method: 'DELETE', as: a })).status).toBe(200);
+    expect((await call('/api/designs', { as: b })).data.items).toHaveLength(0);
+  });
+  it('collects hidden titles and restores them', async () => {
+    const a = user('alice');
+    await call('/api/dismissed', { method: 'POST', as: a, body: { animeId: 5, kind: 'rec', title: 'Пятый' } });
+    await call('/api/rec-feedback', { method: 'POST', as: a, body: { animeId: 9, otherId: 3, title: 'Девятый' } });
+    await call('/api/rec-feedback', { method: 'POST', as: a, body: { animeId: 11, title: 'Одиннадцатый' } });
+    const items = (await call('/api/me/hidden', { as: a })).data.items;
+    expect(items.map((i: any) => [i.kind, i.animeId]).sort()).toEqual([['rec', 11], ['rec', 5], ['similar', 9]]);
+    await call('/api/rec-feedback/9/3', { method: 'DELETE', as: a });
+    await call('/api/dismissed/rec/5', { method: 'DELETE', as: a });
+    expect((await call('/api/me/hidden', { as: a })).data.items).toHaveLength(1);
+  });
+});
+

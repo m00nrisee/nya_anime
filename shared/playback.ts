@@ -23,3 +23,6 @@ export type PlaybackStatus =
   | { state: 'available' };
 
 export interface EpisodeDetails { number:number; title?:string; thumbnail?:string }
+
+/** Visible episode metadata window; Jikan pages are independently 100 items. */
+export const EPISODE_DETAILS_PAGE_SIZE = 20;

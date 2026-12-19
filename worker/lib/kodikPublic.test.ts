@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {Env} from '../env';
-import {publicPlaybackConfig,publicTitleAllowed} from './kodikPublic';
+import {publicPlaybackConfig,publicTitleAllowed,requirePublicPlaybackWrite,readPlaybackBody,limitPublicAccountWrite} from './kodikPublic';
 import {registerKodikRoutes} from './kodikRoutes';
 import {Router} from './http';
 import type {Ctx} from '../routes';
@@ -47,5 +47,25 @@ describe('public playback authorization',()=>{
   expect(lookupKodikSource).toHaveBeenCalledTimes(1);
   expect(lookupKodikSource).toHaveBeenCalledWith(expect.objectContaining({country:'UZ',shikimoriId:20}),'fixture',1,'7',['https://kodikplayer.com'],expect.any(Function));
   expect(kodikPreviewFetcher).toHaveBeenCalledWith(false);
+ });
+});
+
+describe('public playback write hardening',()=>{
+ it('requires exact same-origin JSON on mutations',()=>{
+  const url=new URL('https://nyani.uk/api/playback/public-mark/111');
+  const write=(headers:Record<string,string>)=>new Request(url,{method:'PUT',headers});
+  expect(()=>requirePublicPlaybackWrite(write({'origin':url.origin,'content-type':'application/json'}),url)).not.toThrow();
+  for(const headers of [{},{origin:'https://elsewhere.example','content-type':'application/json'},{origin:url.origin,'content-type':'text/plain'},{origin:url.origin,'content-type':'application/json','sec-fetch-site':'cross-site'}])
+   expect(()=>requirePublicPlaybackWrite(write(headers as Record<string,string>),url)).toThrow();
+ });
+ it('rejects oversized streamed JSON and arrays, accepts a bounded object',async()=>{
+  const make=(body:string)=>new Request('https://nyani.uk',{method:'POST',body});
+  await expect(readPlaybackBody(make('{"x":true}'),32)).resolves.toEqual({x:true});
+  await expect(readPlaybackBody(make('[]'),32)).rejects.toMatchObject({status:400});
+  await expect(readPlaybackBody(make('{"x":"'+ 'a'.repeat(40)+'"}'),32)).rejects.toMatchObject({status:413});
+ });
+ it('fails closed if the account write quota cannot reserve a hit',async()=>{
+  const limited={DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:0}})})})}} as unknown as Env;
+  await expect(limitPublicAccountWrite(limited,1)).rejects.toMatchObject({status:429});
  });
 });

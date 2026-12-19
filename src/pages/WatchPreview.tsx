@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { AnimeFull, Entry } from '../../shared/types';
-import type { EpisodeDetails } from '../../shared/playback';
+import { EPISODE_DETAILS_PAGE_SIZE, type EpisodeDetails } from '../../shared/playback';
 import { loadPlayerPreferences, normalizePlayerPreferences, savePlayerPreferences, type PlayerPreferences } from '../../shared/playerPreferences';
 import { creditCompleted, creditGuideRange, type EpisodeCredit } from '../../shared/episodeCredit';
 import { adjacentEpisode, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
@@ -153,9 +153,9 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
   const previous = adjacentEpisode(count, selected, -1, marks, skipFillers);
   const currentKind = selected === null ? undefined : markerByEpisode.get(selected);
   
-  const page = episodeWindow(count, pageAnchor,20);
-  const metadataPage=Math.floor(Math.max(0,page.start-1)/100)+1;
-  const meta=useLoad(()=>anime.malId?api.get<{page:number;episodes:EpisodeDetails[]}>(`${apiBase}episodes/${anime.id}?page=${metadataPage}`):Promise.resolve({page:metadataPage,episodes:[]}),[anime.id,metadataPage]);
+  const page = episodeWindow(count, pageAnchor,EPISODE_DETAILS_PAGE_SIZE);
+  const metadataPage=Math.floor(Math.max(0,page.start-1)/EPISODE_DETAILS_PAGE_SIZE)+1;
+  const meta=useLoad(()=>count?api.get<{page:number;episodes:EpisodeDetails[]}>(`${apiBase}episodes/${anime.id}?page=${metadataPage}`):Promise.resolve({page:metadataPage,episodes:[]}),[anime.id,metadataPage,apiBase,count]);
   const episodeMeta=new Map((meta.data?.page===metadataPage?meta.data.episodes:[]).map(e=>[e.number,e]));
   const episodeList=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{const list=episodeList.current;const active=list?.querySelector<HTMLElement>('.watch-episode-card.selected');if(list&&active){const a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom)list.scrollTop+=a.top-b.top-(list.clientHeight-active.offsetHeight)/2;}},[selected,page.start]);
@@ -237,7 +237,7 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
                 return <article key={ep} className={'watch-episode-card'+(ep===selected?' selected':'')+(done?' finished':'')+(skipped?' skipped':'')}>
                   <button className="watch-episode-open" aria-current={ep===selected?'true':undefined} onClick={()=>choose(ep)}>
                     <EpisodeCover image={detail?.thumbnail} poster={anime.poster} number={ep}/>
-                    <span className="watch-episode-copy"><strong>Серия {ep}</strong>{detail?.title?<span className="watch-episode-name" title={detail.title}>{detail.title}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span>
+                    <span className="watch-episode-copy"><strong title={detail?.title}>{detail?.title??`Серия ${ep}`}</strong>{detail?.title?<span className="watch-episode-name">Серия {ep}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span>
                   </button>
                   <button type="button" className={'watch-mark'+(pendingMarks[ep]?' pending':'')} aria-pressed={done} title={(done?'Отметить непросмотренной':'Отметить просмотренной')+(pendingMarks[ep]?' · ещё не сохранено в аккаунте':'')} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
                 </article>;

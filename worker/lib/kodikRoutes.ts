@@ -1,6 +1,6 @@
 import type {Ctx} from '../routes';
 import type {Env} from '../env';
-import {Router,json,body,bad,notFound,HttpError} from './http';
+import {Router,json,bad,notFound,HttpError} from './http';
 import {requireUser,sha256} from './auth';
 import {getAnime} from './yani';
 import { lookupAniSkip } from './aniskip';
@@ -10,10 +10,11 @@ import { parseKodikResume } from '../../shared/kodikResume';
 import {measuredTime,watchTimeStatement,readWatchTime} from './kodikWatchTime';
 import { planKodikProgress } from './kodikProgressPlan';
 import { readKodikHistory,writeKodikCredit } from './kodikProgressStore';
-import {lookupEpisodeDetails} from './episodeDetails';
+import {lookupEpisodeDetails,validMalId} from './episodeDetails';
+import {EPISODE_DETAILS_PAGE_SIZE} from '../../shared/playback';
 import {readEpisodeMarks,writeEpisodeMark,clearEpisodeMark} from './kodikEpisodeMarks';
 import { playbackStatus } from './playback';
-import {publicPlaybackConfig,publicTitleAllowed,limitPublicPlayback} from './kodikPublic';
+import {publicPlaybackConfig,publicTitleAllowed,limitPublicPlayback,requirePublicPlaybackWrite,limitPublicAccountWrite,readPlaybackBody} from './kodikPublic';
 import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './kodikLookup';
 import { authorizedTitle,parsePreviewOrigins } from './kodikSource';
 import guidesArchive from '../data/guides.json';
@@ -52,7 +53,11 @@ function registerMode(router:Router<Ctx>,publicMode:boolean){
  async function account(req:Request,env:Env,url:URL){
   if(publicMode?!publicPlaybackConfig(req,env,url):!localAccountEnabled(env,url))throw new HttpError(403,'Сохранение просмотра отключено');
   const u=await requireUser(req,env);if(!publicMode&&u.role!=='admin')throw new HttpError(403,'Только для админа');
-  if(publicMode)await limitPublicPlayback(req,env,req.method==='GET'?'read':'write');
+  if(publicMode){
+   requirePublicPlaybackWrite(req,url);
+   await limitPublicPlayback(req,env,req.method==='GET'?'read':'write');
+   if(req.method!=='GET')await limitPublicAccountWrite(env,u.id);
+  }
   return u;
  }
 router.get(path('time'),async(req,{env,url})=>{
@@ -102,7 +107,7 @@ router.post(path('progress/:id'),async(req,{env,url},{id})=>{
  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
  const cfg=configuredMode(req,env,url,publicMode);
  if(!cfg?.origins.length)throw new HttpError(403,'Источник не настроен');
- const c=await body<Record<string,unknown>>(req,32768);
+ const c=await readPlaybackBody(req,32768);
  if(!posInt(c.episode)||c.episode>100000)throw bad('Некорректная серия');
  const a=await getAnime(id).catch(()=>null);
  if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
@@ -155,7 +160,7 @@ router.get(path('progress/:id'),async(req,{env,url},{id})=>{
  return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired),marks:await readEpisodeMarks(env,c.u.id,c.ctx.animeId,c.ctx.aired)});
 });
 router.put(path('mark/:id'),async(req,{env,url},{id})=>{
- const c=await kodikResumeContext(req,env,url,id);const b=await body<Record<string,unknown>>(req,2048);
+ const c=await kodikResumeContext(req,env,url,id);const b=await readPlaybackBody(req,2048);
  if(!posInt(b.episode)||b.episode>c.ctx.aired||typeof b.watched!=='boolean')throw bad('Некорректная отметка');
  await writeEpisodeMark(env,c.u.id,c.ctx.animeId,b.episode,b.watched);
  return json({ok:true});
@@ -166,13 +171,13 @@ router.get(path('episodes/:id'),async(req,{env,url},{id})=>{
  if(publicMode&&!c)throw notFound('Тайтл недоступен');
  const aired=c?.aired??local?.ctx.aired??0,malId=c?.a.malId??local?.malId;
  const page=Number(url.searchParams.get('page')??1);
- if(!posInt(page)||page>Math.ceil(aired/100))throw bad('Некорректная страница');
- if(!malId)return json({page,episodes:[]});
+ if(!posInt(page)||page>Math.ceil(aired/EPISODE_DETAILS_PAGE_SIZE))throw bad('Некорректная страница');
+ if(!validMalId(malId))return json({page,episodes:[]});
  const cache=(globalThis as unknown as {caches?:{default?:Cache}}).caches?.default;
- const key=new Request('https://episode-metadata.invalid/mal/'+malId+'/'+page+'/'+aired);
+ const key=new Request('https://nyani.uk/__internal/episode-details-v2/'+malId+'/'+page+'/'+aired);
  try{const hit=await cache?.match(key);if(hit)return json({page,episodes:await hit.json()});}catch{/* optional cache */}
  const episodes=await lookupEpisodeDetails(malId,page,aired);
- if(episodes.length)try{await cache?.put(key,new Response(JSON.stringify(episodes),{headers:{'content-type':'application/json','cache-control':'public,max-age=3600'}}));}catch{/* no cache */}
+ if(episodes.length)try{await cache?.put(key,new Response(JSON.stringify(episodes),{headers:{'content-type':'application/json','cache-control':episodes.length===Math.min(EPISODE_DETAILS_PAGE_SIZE,aired-(page-1)*EPISODE_DETAILS_PAGE_SIZE)&&episodes.every(e=>e.title&&e.thumbnail)?'public,max-age=3600':'public,max-age=300'}}));}catch{/* no cache */}
  return json({page,episodes});
 });
 async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
@@ -195,7 +200,7 @@ router.get(path('resume/:id'),async(req,{env,url},{id})=>{
 });
 router.put(path('resume/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
- const b=await body<Record<string,unknown>>(req,32768);
+ const b=await readPlaybackBody(req,32768);
  const checkpoint=parseKodikResume(b.checkpoint);
  if(!checkpoint)throw bad('Некорректная позиция');
  const s=await resolveResumeSource(env,c,b.episode,b.trackId);

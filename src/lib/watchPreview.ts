@@ -49,3 +49,28 @@ export function selectPreviewTrack(catalog:PlaybackCatalog,episode:number,prefer
  const tracks=catalog.episodes.find(ep=>ep.number===episode)?.tracks??[];
  return tracks.find(t=>t.id===preferred)?.id??tracks[0]?.id??null;
 }
+
+export type EpisodeMarkChange={value:boolean;revision:number};
+
+/** Keep local edits (including deletions after a completion) when a read returns late. */
+export function mergeEpisodeMarks(server:readonly [number,boolean][],local:Record<number,boolean>,touched:ReadonlySet<number>):Record<number,boolean>{
+ const result:Record<number,boolean>=Object.fromEntries(server);
+ for(const ep of touched){if(Object.hasOwn(local,ep))result[ep]=local[ep];else delete result[ep];}
+ return result;
+}
+/** Reapply a manual override only when it was made after an automatic claim. */
+export function newerEpisodeMark(change:EpisodeMarkChange|undefined,claimRevision:number):EpisodeMarkChange|undefined{
+ return change&&change.revision>claimRevision?change:undefined;
+}
+/** A delayed response must never acknowledge a newer click. */
+export function acknowledgeEpisodeMark(pending:Record<number,EpisodeMarkChange>,ep:number,revision:number):Record<number,EpisodeMarkChange>{
+ if(pending[ep]?.revision!==revision)return pending;
+ const next={...pending};delete next[ep];return next;
+}
+
+/** A new click receives priority over older failed writes. Manual changes are never blocked by a queued automatic claim. */
+export function nextEpisodeMarkWrite(pending:Record<number,EpisodeMarkChange>,enabled:boolean,failed:boolean,inFlight:boolean):[number,EpisodeMarkChange]|null{
+ if(!enabled||failed||inFlight)return null;
+ const first=Object.entries(pending).sort((a,b)=>b[1].revision-a[1].revision)[0];
+ return first?[Number(first[0]),first[1]]:null;
+}

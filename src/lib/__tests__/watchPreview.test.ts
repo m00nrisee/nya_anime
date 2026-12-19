@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, selectPreviewTrack } from '../watchPreview';
+import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, selectPreviewTrack, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite } from '../watchPreview';
 
 describe('local watch preview', () => {
   const anime = (count: number, aired: number, statusAlias = 'ongoing', kindAlias = 'tv') =>
@@ -35,4 +35,31 @@ describe('automatic source selection',()=>{
   expect(selectPreviewTrack(catalog,2,'8')).toBeNull();
   expect(selectPreviewTrack({state:'disabled',reason:'provider_not_configured'},1)).toBeNull();
  });
+});
+
+
+describe('manual watch status',()=>{
+ it('keeps local true and false edits when account history arrives late',()=>{
+  expect(mergeEpisodeMarks([[1,true],[2,false],[3,true]],{1:false,2:true,4:true},new Set([1,2,3,4]))).toEqual({1:false,2:true,4:true});
+ });
+ it('keeps untouched account marks',()=>expect(mergeEpisodeMarks([[1,true],[2,false]],{2:true},new Set([2]))).toEqual({1:true,2:true}));
+ it('reapplies an explicit later mark after a delayed automatic credit',()=>{
+  const change={value:false,revision:3};
+  expect(newerEpisodeMark(change,2)).toEqual(change);
+  expect(newerEpisodeMark(change,3)).toBeUndefined();
+  expect(newerEpisodeMark(change,4)).toBeUndefined();
+ });
+ it('does not discard a newer click when an old write succeeds',()=>{
+  const pending={1:{value:false,revision:2},2:{value:true,revision:3}};
+  expect(acknowledgeEpisodeMark(pending,1,1)).toBe(pending);
+  expect(acknowledgeEpisodeMark(pending,1,2)).toEqual({2:{value:true,revision:3}});
+ });
+});
+
+it('selects a fresh manual click independently of automatic progress and respects an active request',()=>{
+ const pending={1:{value:true,revision:1},3:{value:false,revision:2}};
+ expect(nextEpisodeMarkWrite(pending,true,false,false)).toEqual([3,pending[3]]);
+ expect(nextEpisodeMarkWrite(pending,true,false,true)).toBeNull();
+ expect(nextEpisodeMarkWrite(pending,true,true,false)).toBeNull();
+ expect(nextEpisodeMarkWrite(pending,false,false,false)).toBeNull();
 });

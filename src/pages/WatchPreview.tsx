@@ -10,10 +10,11 @@ import { Checkbox, Toggle } from '../components/ds';
 import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api, ApiError } from '../lib/api';
-import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, type WatchProgress } from '../lib/watchPreview';
+import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite, type EpisodeMarkChange, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
 
 type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
+type QueuedClaim=ProgressClaim&{markRevision:number};
 type AnimeResponse = { anime: AnimeFull; entry: Entry | null; progress?: WatchProgress[] };
 
 export default function WatchPreview() {
@@ -45,6 +46,11 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   useEffect(() => { savePlayerPreferences(browserStorage(),prefs); },[prefs]);
   const [manualMarks,setManualMarks]=useState<Record<number,boolean>>({});
   const [markBusy,setMarkBusy]=useState<number|null>(null);
+  const [pendingMarks,setPendingMarks]=useState<Record<number,EpisodeMarkChange>>({});
+  const [markError,setMarkError]=useState('');
+  const latestMarks=useRef(new Map<number,EpisodeMarkChange>());
+  const touchedMarks=useRef(new Set<number>());
+  const markRevision=useRef(0);
   const [settingsOpen,setSettingsOpen]=useState(false);
   useEffect(()=>{
     if(!settingsOpen)return;
@@ -55,7 +61,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   },[settingsOpen]);
   const [credits,setCredits] = useState<EpisodeCredit[]>([]);
   const [syncEnabled,setSyncEnabled]=useState(embedded);
-  const [queue,setQueue]=useState<ProgressClaim[]>([]);
+  const [queue,setQueue]=useState<QueuedClaim[]>([]);
   const [syncError,setSyncError]=useState('');
   
   const [syncedEpisode,setSyncedEpisode]=useState(watched);
@@ -66,31 +72,58 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     if(!syncEnabled)return;
     let alive=true;
     api.get<{contiguous:number;episodes:[number,EpisodeCredit['kind']][];marks:[number,boolean][]}>(`/api/playback/preview-progress/${anime.id}`)
-      .then(r=>{if(alive){setAccountHistory(new Map(r.episodes));setManualMarks(Object.fromEntries(r.marks??[]));setSyncedEpisode(old=>Math.max(old,r.contiguous));setHistoryWarning('');}})
+      .then(r=>{if(alive){setAccountHistory(new Map(r.episodes));setManualMarks(old=>mergeEpisodeMarks(r.marks??[],old,touchedMarks.current));setSyncedEpisode(old=>Math.max(old,r.contiguous));setHistoryWarning('');}})
       .catch(e=>{if(alive)setHistoryWarning('Не удалось загрузить отметки серий.'+(e instanceof ApiError?' HTTP '+e.status:''));});
     return()=>{alive=false;};
   },[syncEnabled,anime.id,historyAttempt]);
   const inFlight=useRef(false);
   function enqueue(claims:ProgressClaim[]){
     if(!syncEnabled||!claims.length)return;
-    setQueue(old=>[...old,...claims]);
+    const queued=claims.map(c=>({...c,markRevision:latestMarks.current.get(c.episode)?.revision??0}));
+    setQueue(old=>[...old,...queued]);
   }
+  // The eye is independent of failed automatic credits. Only actual requests share a lock.
   useEffect(()=>{
-    if(!syncEnabled||!queue.length||syncError||inFlight.current||markBusy!==null)return;
+    const next=nextEpisodeMarkWrite(pendingMarks,syncEnabled,!!markError,inFlight.current);
+    if(!next)return;
+    const [ep,change]=next;
+    inFlight.current=true;setMarkBusy(ep);
+    api.put<{ok:boolean}>('/api/playback/preview-mark/'+anime.id,{episode:ep,watched:change.value})
+      .then(r=>{
+        if(r?.ok!==true)throw new Error('Отметка не подтверждена');
+        setPendingMarks(old=>acknowledgeEpisodeMark(old,ep,change.revision));
+      })
+      .catch(e=>{
+        if(latestMarks.current.get(ep)?.revision===change.revision)setMarkError('Отметки пока только в этой вкладке.'+(e instanceof ApiError?' HTTP '+e.status:''));
+      })
+      .finally(()=>{inFlight.current=false;setMarkBusy(null);});
+  },[syncEnabled,pendingMarks,markError,anime.id,queue,syncError,markBusy]);
+  useEffect(()=>{
+    if(!syncEnabled||!queue.length||syncError||inFlight.current||markBusy!==null||(!markError&&Object.keys(pendingMarks).length>0))return;
     inFlight.current=true;
-    const claim=queue[0];
+    const {markRevision:atClaim,...claim}=queue[0];
     api.post<{state:'saved';changed:boolean;contiguous:number;kind:EpisodeCredit['kind']|null}>(`/api/playback/preview-progress/${anime.id}`,claim)
       .then(result=>{
         if(result.state!=='saved')throw new Error('Сохранение не подтверждено');
         setSyncedEpisode(result.contiguous);
         if(result.kind){const kind=result.kind;setAccountHistory(old=>new Map(old).set(claim.episode,kind));}
         onSynced?.();
-        setManualMarks(old=>{const next={...old};delete next[claim.episode];return next;});
+        // A late retry of a credit must not erase a manual change made after it was queued.
+        touchedMarks.current.add(claim.episode);
+        const newer=newerEpisodeMark(latestMarks.current.get(claim.episode),atClaim);
+        if(newer){
+          setPendingMarks(old=>({...old,[claim.episode]:newer}));
+          setMarkError('');
+        }else{
+          latestMarks.current.delete(claim.episode);
+          setManualMarks(old=>{const next={...old};delete next[claim.episode];return next;});
+          setPendingMarks(old=>{const next={...old};delete next[claim.episode];return next;});
+        }
         inFlight.current=false;
         setQueue(old=>old.slice(1));
       })
       .catch(e=>{inFlight.current=false;setSyncError(e instanceof Error?e.message:'Не удалось сохранить серию');});
-  },[syncEnabled,queue,syncError,anime.id,markBusy]);
+  },[syncEnabled,queue,syncError,anime.id,markBusy,pendingMarks,markError]);
   
   const creditedSet=new Set(credits.map(e=>e.episode));
   const displayedHistory=new Map(accountHistory);
@@ -98,12 +131,13 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   const contiguous=Math.max(watched,syncedEpisode);
   const isDone=(ep:number)=>manualMarks[ep]??(ep<=contiguous||displayedHistory.has(ep));
   const doneCount=countCreditedEpisodes(count,contiguous,displayedHistory.keys())+Object.entries(manualMarks).reduce((n,[key,value])=>{const ep=Number(key);if(ep<1||ep>count)return n;const was=ep<=contiguous||displayedHistory.has(ep);return n+Number(value)-Number(was);},0);
-  async function markEpisode(ep:number){
-    if(markBusy!==null||!syncEnabled||queue.length||inFlight.current)return;
-    setMarkBusy(ep);
-    try{const value=!isDone(ep);await api.put('/api/playback/preview-mark/'+anime.id,{episode:ep,watched:value});setManualMarks(old=>({...old,[ep]:value}));setHistoryWarning('');}
-    catch(e){setHistoryWarning('Не удалось сохранить отметку.'+(e instanceof ApiError?' HTTP '+e.status:''));}
-    finally{setMarkBusy(null);}
+  function markEpisode(ep:number){
+    if(!Number.isSafeInteger(ep)||ep<1||ep>count)return;
+    const change={value:!isDone(ep),revision:++markRevision.current};
+    latestMarks.current.set(ep,change);touchedMarks.current.add(ep);
+    setManualMarks(old=>({...old,[ep]:change.value}));
+    setPendingMarks(old=>({...old,[ep]:change}));
+    setMarkError('');
   }
   function creditRange(from:number,to:number) {
     setCredits(old=>creditGuideRange(old,count,watched,from,to,marks,anime.durationMin?anime.durationMin*60:null));
@@ -141,7 +175,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     if(next.episode!==null)go(next);
   }
   function controls(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void){
-    const warning=syncEnabled&&!!(historyWarning||syncError||resumeNotice);
+    const warning=syncEnabled&&!!(historyWarning||syncError||resumeNotice||markError);
     return <>
       <div className={'watch-settings-anchor'+(warning?' has-warning':'')}>
         <button type="button" className="watch-top-button" title={warning?'Настройки · проблемы синхронизации':'Настройки'} aria-label={warning?'Настройки просмотра: проблема синхронизации':'Настройки просмотра'} aria-expanded={settingsOpen} aria-controls="watch-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}>Настройки <span aria-hidden="true">⌄</span></button>
@@ -158,11 +192,13 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
           <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранять прогресс и озвучку" />
           {warning?<div className="watch-sync-warning" role="status">
             <strong>Синхронизация аккаунта</strong>
-            {historyWarning?<div>{historyWarning} <button className="link" disabled={markBusy!==null||queue.length>0} onClick={()=>setHistoryAttempt(v=>v+1)}>Повторить загрузку</button></div>:null}
+            {historyWarning?<div>{historyWarning} <button className="link" onClick={()=>setHistoryAttempt(v=>v+1)}>Повторить загрузку</button></div>:null}
+            {markError?<div>{markError} <button className="link" onClick={()=>setMarkError('')}>Повторить сохранение отметок</button></div>:null}
             {syncError?<div>{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить сохранение</button></div>:null}
             {resumeNotice?<div>{resumeNotice} <button className="link" onClick={retryResume}>Перезагрузить плеер</button></div>:null}
           </div>:null}
-          {selected!==null&&syncEnabled?<button type="button" className="watch-top-button" disabled={markBusy!==null||queue.length>0} onClick={()=>void markEpisode(selected)}>{isDone(selected)?'Отметить непросмотренной':'Отметить просмотренной'}</button>:null}
+          {!syncEnabled&&Object.keys(pendingMarks).length>0?<small className="muted">Отметки только в этой вкладке. Включи сохранение, чтобы синхронизировать.</small>:null}
+          {selected!==null?<button type="button" className="watch-top-button" onClick={()=>markEpisode(selected)}>{isDone(selected)?'Отметить непросмотренной':'Отметить просмотренной'}</button>:null}
           {currentKind&&selected!==null&&!isDone(selected)?<button className="watch-top-button" onClick={()=>{skipEpisode();setSettingsOpen(false);}}>Пропустить {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
           {skipFillers&&next.skipped>0&&next.episode===null&&selected!==null?<button className="watch-top-button" onClick={()=>creditRange(selected+1,count)}>Пропустить оставшиеся филлеры</button>:null}
           {savedEpisode!==null&&savedEpisode!==selected?<button className="watch-top-button" onClick={()=>{choose(savedEpisode);setSettingsOpen(false);}}>Продолжить серию {savedEpisode}</button>:null}
@@ -201,7 +237,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
                     <EpisodeCover image={detail?.thumbnail} poster={anime.poster} number={ep}/>
                     <span className="watch-episode-copy"><strong>Серия {ep}</strong>{detail?.title?<span className="watch-episode-name" title={detail.title}>{detail.title}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span>
                   </button>
-                  <button className="watch-mark" disabled={!syncEnabled||markBusy!==null||queue.length>0} aria-pressed={done} title={done?'Отметить непросмотренной':'Отметить просмотренной'} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>void markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
+                  <button type="button" className={'watch-mark'+(pendingMarks[ep]?' pending':'')} aria-pressed={done} title={(done?'Отметить непросмотренной':'Отметить просмотренной')+(pendingMarks[ep]?' · ещё не сохранено в аккаунте':'')} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
                 </article>;
               })}</div>
               {count > 20 ? <div className="watch-preview-pagination">

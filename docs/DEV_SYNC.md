@@ -842,3 +842,11 @@
 
 ### 2026-12-19 — ChatGPT — PLAYER-022 (IN_PROGRESS)
 - Owner resumed work after pausing Claude; integrate latest feat/personal-platform 522020c with Kodik integration 59db0f7, preserving platform V2–V5 changes and removal of extension. Backup integration head created. Resolve shared routes, title/app, tests and build only; adapt player to new design system/themes and review tracker journal compatibility. No main merge or production deployment; existing local-only authorization gates remain.
+
+
+### 2026-12-19 — ChatGPT — PLAYER-022 (PENDING_VALIDATION)
+- Integration branch `integration/kodik-platform-check` / draft PR #7, base Claude V5 `522020c`. Backup `backup/pre-kodik-platform-v5-2026-12-19`. Merge `8d52aec` preserves Claude V5, extension/encyclopedia removal, current navigation and security. Player route registration isolated into worker/lib/kodikRoutes.ts; shared App/Title/env/routes/package changes minimal.
+- `0c00bdb`: V5 entry journal and MAL ID integrated into local playback credit, all 14 migrations applied in Miniflare test; preserved score/favorite, duplicate/gap/account isolation. Journal write is secondary and logs a warning on failure; committed credit remains valid.
+- `b8e7743`: account-scoped GET preview-progress and restored individual credits, distinct skipped/played colors, no double counting, public/unauthenticated smoke plus unit regression. Player UI adapted to CSS tokens and Select/Checkbox/Toggle/mobile layout. Full CI verify success (run 50446507533). `8275ea9` docs-only local acceptance checklist in docs/PLAYER.md.
+- No main merge, no production deploy or remote DB migration. All provider/host/admin/title gates preserved. Owner previously verified original catalog, iframe and progress display; integrated V5 live events, history/resume/OP/ED and themes need one local acceptance run with existing secret, authorized title, `KODIK_PROGRESS_PREVIEW=1` and all local migrations. Public activation additionally requires confirmed content rights and provider-approved public use. No new keys in Git.
+- Next: collect single local acceptance result; fix issues, only then discuss release. Claude-owned independent platform changes left untouched.

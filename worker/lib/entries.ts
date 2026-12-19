@@ -84,7 +84,10 @@ export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, '
   const score = patch.score === undefined ? prev?.score ?? null : patch.score;
   const dropReason = patch.dropReason === undefined ? prev?.drop_reason ?? null : patch.dropReason;
   const notify = patch.notify === undefined ? (prev ? prev.notify : 1) : patch.notify ? 1 : 0;
-  const favorite = patch.favorite === undefined ? prev?.favorite_at ?? null : patch.favorite ? prev?.favorite_at ?? t : null;
+  // Тайтл был только в избранном — при добавлении в список отметка переезжает в запись
+  const loose = prev ? null : await env.DB.prepare('SELECT created_at FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id).first<{ created_at: number }>();
+  if (loose) await env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id).run();
+  const favorite = patch.favorite === undefined ? prev?.favorite_at ?? loose?.created_at ?? null : patch.favorite ? prev?.favorite_at ?? loose?.created_at ?? t : null;
 
   await env.DB.prepare(
     `INSERT INTO entries (user_id, anime_id, status, episode, score, drop_reason, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, started_at, completed_at, updated_at, favorite_at, mal_id)

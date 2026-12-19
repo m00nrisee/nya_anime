@@ -173,7 +173,7 @@ function Thread({ c, me, animeId, onChange, fresh }: { c: CommentThread; me: Com
   };
   const threadAuthor = c.author?.handle;
   return (
-    <div className={'c2-thread' + (fresh ? ' fresh' : '')}>
+    <div className={'c2-thread' + (fresh ? ' fresh' : '') + (c.likes >= 10 ? ' hot' : '') + (c.mine ? ' mine' : '')}>
       <CommentView c={c} me={me} onChange={(x) => onChange({ ...c, ...x })} onReply={() => setReplying(c)} hasReplies={!!(replies.length || hidden > 0 || replying)} />
       {replies.length || hidden > 0 || replying ? (
         <div className="c2-replies">
@@ -188,6 +188,25 @@ function Thread({ c, me, animeId, onChange, fresh }: { c: CommentThread; me: Com
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Цитата комментария, на который ответили: имя и начало текста; нажатие подсвечивает исходный комментарий. */
+function QuoteChip({ q, to }: { q: NonNullable<Comment['quote']>; to?: string }) {
+  const jump = () => {
+    const el = document.getElementById('c-' + q.id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    window.setTimeout(() => el.classList.remove('flash'), 1600);
+  };
+  return (
+    <button type="button" className="c2-quote" onClick={jump} title="Показать комментарий, на который ответили">
+      <span className="c2-quote-to"><I.reply size={13} />в ответ {to ? <b>{to}</b> : 'на комментарий'}</span>
+      <span className={'c2-quote-text' + (q.text ? '' : ' muted')}>{q.text ?? (q.spoiler ? 'Комментарий со спойлером' : 'Комментарий удалён')}</span>
+    </button>
   );
 }
 
@@ -235,7 +254,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
   const blur = c.spoiler && !reveal && !c.mine;
   const size = small ? 30 : 40;
   return (
-    <article className={'c2-item' + (small ? ' small' : '') + (fresh ? ' fresh' : '') + (c.mine ? ' mine' : '')} aria-label={'Комментарий ' + (c.author?.displayName ?? '')}>
+    <article id={'c-' + c.id} className={'c2-item' + (small ? ' small' : '') + (c.quote ? ' deep' : '') + (fresh ? ' fresh' : '') + (c.mine ? ' mine' : '')} aria-label={'Комментарий ' + (c.author?.displayName ?? '')}>
       <div className="c2-side">
         {c.author ? <Link to={'/u/' + c.author.handle} tabIndex={-1} aria-hidden="true"><Avatar a={c.author} size={size} /></Link> : <Avatar a={null} size={size} />}
         {hasReplies ? <span className="c2-line" aria-hidden="true" /> : null}
@@ -244,9 +263,11 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         <div className="c2-head">
           {c.author ? <Link className="c2-name" to={'/u/' + c.author.handle}>{c.author.displayName}</Link> : <span className="c2-name faint">Профиль закрыт</span>}
           {c.mine ? <span className="c2-badge you">вы</span> : op ? <span className="c2-badge">автор ветки</span> : null}
-          {c.replyTo ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
+          {c.replyTo && !c.quote ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
+          {!small && c.likes >= 10 ? <span className="c2-badge hot"><I.flame size={11} />в центре внимания</span> : null}
           <span className="c2-when" title={exact(c.createdAt)}>{ago(c.createdAt)}{c.editedAt ? ' · изменён' : ''}</span>
         </div>
+        {c.quote ? <QuoteChip q={c.quote} to={c.replyTo?.displayName} /> : null}
         {edit ? (
           <Editor animeId={0} edit={c} onCancel={() => setEdit(false)} onPosted={(x) => { setEdit(false); onChange({ ...c, ...x }); }} autoFocus />
         ) : gone ? (
@@ -255,13 +276,13 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
           <div className={'c2-body' + (blur ? ' blur' : '')}>
             {c.state === 'hidden' ? <span className="c2-flag"><I.eyeOff size={12} />скрыт модератором — видишь как админ</span> : null}
             <p onClick={() => blur && setReveal(true)}>{c.body.length > 700 && !open ? <>{cleanText(c.body.slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></> : cleanText(c.body)}</p>
-            {blur ? <button className="c2-spoiler" onClick={() => setReveal(true)}><I.eye size={14} />Спойлер — показать</button> : null}
+            {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />Спойлер — нажми, чтобы прочитать</span></button> : null}
           </div>
         )}
         {!gone && !edit ? (
           <div className="c2-acts">
             <button className={'c2-act like' + (c.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={like} aria-pressed={c.liked} aria-label={`Нравится${c.likes ? ', ' + c.likes : ''}`} disabled={c.mine} title={c.mine ? 'Свой комментарий отметить нельзя' : undefined}>
-              {c.liked ? <I.heartFill size={15} /> : <I.heart size={15} />}<span>{c.likes || ''}</span>
+              {c.liked ? <I.heartFill size={17} /> : <I.heart size={17} />}<span>{c.likes || ''}</span>
             </button>
             {me.state === 'ok' && c.state === 'visible' ? <button className="c2-act" onClick={onReply}><I.reply size={15} />Ответить</button> : null}
             {logged ? (
@@ -304,7 +325,7 @@ export function FeedComment({ c }: { c: Comment }) {
         {c.anime ? <Link className="c2-anime" to={'/anime/' + c.anime.url + '#comments'}><I.chat size={12} />{c.anime.title}</Link> : null}
         <div className={'c2-body' + (blur ? ' blur' : '')}>
           <p onClick={() => blur && setReveal(true)}>{cleanText(c.body.length > 400 ? c.body.slice(0, 380) + '…' : c.body)}</p>
-          {blur ? <button className="c2-spoiler" onClick={() => setReveal(true)}><I.eye size={14} />Спойлер — показать</button> : null}
+          {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />Спойлер — нажми, чтобы прочитать</span></button> : null}
         </div>
         {c.likes ? <div className="c2-acts"><span className="c2-act static"><I.heart size={15} />{c.likes}</span></div> : null}
       </div>

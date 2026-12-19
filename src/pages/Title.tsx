@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CompactTitle } from '../components/CompactTitle';
+import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
-import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
+import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -11,7 +13,7 @@ import { CollectionPicker } from '../components/CollectionPicker';
 import { fillersAhead, rangeText } from '../lib/platform';
 import type { SkipFillersResult } from '../../shared/platform';
 import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
-import { PCard, SecHead, Rating, SectionNav } from '../components/layout';
+import { Fold, PCard, SecHead, Rating, SectionNav } from '../components/layout';
 import { Comments } from '../components/Comments';
 import { usePrefs } from '../lib/prefs';
 import { isExtra } from '../lib/filters';
@@ -19,7 +21,9 @@ import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
-type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
+const InlineWatch=lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview})));
+
+type Resp = { anime: AnimeFull; entry: Entry | null; favOnly?: boolean };
 
 export default function Title() {
   const { id } = useParams();
@@ -28,11 +32,15 @@ export default function Title() {
   const toast = useToast();
   const r = useLoad(() => api.get<Resp>('/api/anime/' + encodeURIComponent(id!)), [id]);
   const [entry, setEntry] = useState<Entry | null>(null);
+  const [favOnly, setFavOnly] = useState(false);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
-  useEffect(() => setEntry(r.data?.entry ?? null), [r.data]);
+  useEffect(() => { setEntry(r.data?.entry ?? null); setFavOnly(!!r.data?.favOnly); }, [r.data]);
   // Отметил серию в подсказке «Досмотрел?» или в другой вкладке
   const animeId = r.data?.anime.id;
+  const localWatch=import.meta.env.DEV&&user?.role==='admin';
+  const publicAccess=useLoad(()=>animeId&&!localWatch?api.get<{animeId:number;available:boolean}>('/api/playback/public-availability/'+animeId):Promise.resolve({animeId:animeId??0,available:false}),[animeId,localWatch]);
+  const showWatch=localWatch||!!(publicAccess.data?.animeId===animeId&&publicAccess.data?.available);
   const reload = useRef(r.reload);
   reload.current = r.reload;
   useEffect(() => {
@@ -69,6 +77,18 @@ export default function Title() {
   const total = a.episodes?.count || a.episodes?.aired || 0;
   const single = a.kindAlias === 'movie' || total === 1;
 
+  const fav = !!entry?.favorite || favOnly;
+  // Избранное не требует статуса в списке
+  const toggleFav = async () => {
+    if (!user) return save({});
+    try {
+      const res = await api.put<{ entry: Entry | null; favorite: boolean }>('/api/favorites/' + a.id, { on: !fav });
+      if (res.entry) setEntry(res.entry);
+      setFavOnly(!res.entry && res.favorite);
+      toast(res.favorite ? 'Добавлено в избранное' : 'Убрано из избранного');
+    } catch (e: any) { toast(e.message); }
+  };
+
   const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean; favorite: boolean }>, msg?: string) => {
     if (!user) return toast({ text: 'Войди, чтобы вести трекер', action: { label: 'Войти', run: () => (location.href = '/login?next=' + encodeURIComponent(location.pathname)) } });
     try {
@@ -94,6 +114,7 @@ export default function Title() {
     const prev = entry;
     await api.del('/api/entries/' + a.id).catch(() => {});
     setEntry(null);
+    if (prev?.favorite) setFavOnly(true);
     toast({ text: 'Убрано из трекера', action: prev ? { label: 'Вернуть', run: () => save({ status: prev.status, episode: prev.episode, score: prev.score }) } : undefined });
   };
 
@@ -106,27 +127,28 @@ export default function Title() {
       r.reload();
     } catch (e: any) { toast(e.message); }
   };
-  const nextEp = Math.min(ep + 1, total || ep + 1);
 
   const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
   const nav = [
-    ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
-    ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
-    { id: 't-similar', label: 'Похожие' },
-    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение' }] : []),
+    { id: 't-top', label: 'О тайтле', icon: <I.info size={15} /> },
+    ...(showWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
+    ...(!single ? [{ id: 't-guide', label: 'Серии', icon: <I.list size={15} /> }] : []),
+    ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length, icon: <I.layers size={15} /> }] : []),
+    { id: 't-reviews', label: 'Рецензии', icon: <I.star size={15} /> },
+    { id: 't-similar', label: 'Похожие', icon: <I.grid size={15} /> },
+    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение', icon: <I.chat size={15} /> }] : []),
   ];
 
   return (
     <div className="page">
       <Ambient src={a.posterFull || fullPoster(a.poster)} />
       <main className="wrap col" style={{ gap: 28, paddingTop: 28, paddingBottom: 64 }}>
-        <section className="t-hero">
+        <section className="t-hero anchor" id="t-top">
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
             <div className="col t-headblock" style={{ gap: 6 }}>
-              {r.data.archive ? <span className="chip accent" style={{ alignSelf: 'flex-start' }}>#{r.data.archive.rank} в Топ-100</span> : null}
-              <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
+              <CompactTitle title={a.title}/>
               {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}
             </div>
             <div className="t-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>
@@ -134,20 +156,17 @@ export default function Title() {
               {([['MAL', a.ratings.mal], ['Shikimori', a.ratings.shikimori]] as const).filter(([, v]) => v).map(([k, v]) => (
                 <span key={k} className="t-score x-rating"><I.star size={14} />{Number(v).toFixed(1)}<small>{k}</small></span>
               ))}
-              {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
+              {a.genres.slice(0, 5).map((g) => <Link key={g} className="chip chip-link" to={'/catalog?genre=' + encodeURIComponent(g)} title={'Каталог: ' + g}>{g}</Link>)}
             </div>
             <div className="t-actions">
-              <a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
-                <I.play size={14} />{entry && !single && ep > 0 && ep < (total || Infinity) ? `Смотреть ${nextEp}-ю` : 'Смотреть'}
-              </a>
+              {showWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
-              <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
-                <I.starLine size={15} style={{ color: 'var(--yellow)' }} />{entry?.score ? entry.score : 'Оценить'}
+              <button className={'btn ghost t-score-btn' + (entry?.score ? ' on' : '')} onClick={() => (user ? setScoreOpen(true) : save({}))}>
+                {entry?.score ? <I.star size={20} /> : <I.starLine size={20} />}{entry?.score ? <b>{entry.score}</b> : 'Оценить'}
               </button>
-              <button className={'icon-btn fav-btn' + (entry?.favorite ? ' on' : '')} aria-pressed={!!entry?.favorite} title={entry?.favorite ? 'Убрать из избранного' : 'В избранное'} aria-label={entry?.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-                onClick={() => save({ favorite: !entry?.favorite, ...(entry ? {} : { status: 'planned' as Status }) }, entry?.favorite ? 'Убрано из избранного' : 'Добавлено в избранное')}>
-                {entry?.favorite ? <I.heartFill size={17} /> : <I.heart size={17} />}
+              <button className={'icon-btn fav-btn' + (fav ? ' on' : '')} aria-pressed={fav} title={fav ? 'Убрать из избранного' : 'В избранное'} aria-label={fav ? 'Убрать из избранного' : 'Добавить в избранное'} onClick={toggleFav}>
+                {fav ? <I.heartFill size={22} /> : <I.heart size={22} />}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
               {entry ? (
@@ -162,15 +181,17 @@ export default function Title() {
           </div>
         </section>
 
-        <SectionNav items={nav} />
+        {showWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id+':'+(user?.id??'guest')+':'+localWatch} publicMode={!localWatch} accountAllowed={!!user} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
 
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
-            <TitleDetails key={a.id} a={a} episode={ep} single={single} archive={r.data.archive} skipFillers={entry ? skipFillers : undefined} />
+            <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
+            <Fold id="t-reviews" store="t-reviews" title="Рецензии" icon={<I.star size={17} />} hint="мнения зрителей"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></Fold>
             <section id="t-similar" className="anchor"><Similar key={'s' + a.id} id={a.id} /></section>
             {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
           </div>
           <aside className="t-aside">
+            <SectionNav items={nav} variant="rail" />
             <section className="card pad col" style={{ gap: 10 }}>
               <h2 className="h3">Информация</h2>
               <Facts a={a} />
@@ -270,7 +291,7 @@ function DropModal({ value, onClose, onSave }: { value: string; onClose: () => v
 
 type GuideLoad = ReturnType<typeof useLoad<{ guide: Guide } | null>>;
 
-function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFull; episode: number; single: boolean; archive: Resp['archive']; skipFillers?: (eps: number[]) => Promise<void> }) {
+function TitleDetails({ a, episode, single, skipFillers }: { a: AnimeFull; episode: number; single: boolean; skipFillers?: (eps: number[]) => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
   const [n, setN] = useState(0);
@@ -280,13 +301,8 @@ function TitleDetails({ a, episode, single, archive, skipFillers }: { a: AnimeFu
   const rebuild = () => { if (g.loading) return; setN(x => x + 1); toast('Собираю гайд заново'); };
   return (
     <>
-      {archive ? (
-        <SpoilerGate enabled={strict} label="Почему в Топ-100">
-          <div className="t-why"><b>Почему в Топ-100.</b> {archive.why}</div>
-        </SpoilerGate>
-      ) : null}
-      {!single ? <section id="t-guide" className="anchor"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></section> : null}
-      {a.viewingOrder.length > 1 ? <section id="t-order" className="anchor"><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></section> : null}
+      {!single ? <Fold id="t-guide" store="t-guide" title="Серии" icon={<I.list size={17} />} hint="гайд, филлеры и что пропустить"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></Fold> : null}
+      {a.viewingOrder.length > 1 ? <Fold id="t-order" store="t-order" title="Порядок просмотра" icon={<I.layers size={17} />} hint={a.viewingOrder.length + ' частей'}><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></Fold> : null}
     </>
   );
 }
@@ -474,7 +490,7 @@ function Facts({ a }: { a: AnimeFull }) {
     ['Студия', a.studios.length ? a.studios.join(', ') : null],
     ['Режиссёр', a.directors?.length ? a.directors.slice(0, 2).join(', ') : null],
     ['Источник', a.source],
-    ['Жанры', a.genres.length ? a.genres.join(', ') : null],
+    ['Жанры', a.genres.length ? <span className="fact-links">{a.genres.map((g) => <Link key={g} to={'/catalog?genre=' + encodeURIComponent(g)}>{g}</Link>)}</span> : null],
   ];
   return (
     <dl className="facts">

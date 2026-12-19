@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BrandIcon } from '../components/BrandIcon';
 import { Link } from 'react-router-dom';
 import type { DmPolicy, ListPrefs, ListsAudience, ListSort } from '../../shared/community';
 import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, EMPTY_LINKS, LINK_SERVICES, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
@@ -53,21 +54,22 @@ export default function ProfileSettings() {
   const locked = busy || f.moderated;
   const off = locked || !f.enabled;
   const nav = [
-    { id: 'p-main', label: 'Профиль' },
-    { id: 'p-links', label: 'Ссылки' },
-    { id: 'p-time', label: 'Часовой пояс' },
-    { id: 'p-lists', label: 'Списки' },
-    { id: 'p-privacy', label: 'Приватность' },
-    ...(r.data?.blocked.length ? [{ id: 'p-blocked', label: 'Заблокированные', count: r.data.blocked.length }] : []),
+    { id: 'p-main', icon: <I.user size={15} />, label: 'Профиль' },
+    { id: 'p-links', icon: <I.external size={15} />, label: 'Ссылки' },
+    { id: 'p-time', icon: <I.clock size={15} />, label: 'Часовой пояс' },
+    { id: 'p-lists', icon: <I.list size={15} />, label: 'Списки' },
+    { id: 'p-privacy', icon: <I.lock size={15} />, label: 'Приватность' },
+    ...(r.data?.blocked.length ? [{ id: 'p-blocked', icon: <I.eyeOff size={15} />, label: 'Заблокированные', count: r.data.blocked.length }] : []),
   ];
   return (
-    <main className="wrap col" style={{ gap: 18, maxWidth: 900, paddingBottom: dirty ? 120 : 64 }}>
+    <main className="wrap col" style={{ gap: 18, paddingBottom: dirty ? 120 : 64 }}>
       <PageHead title={isNew ? 'Новый профиль' : 'Настройки профиля'} side={r.data?.profile?.enabled && !r.data.profile.moderated ? <Link className="btn ghost sm" to={'/u/' + r.data.profile.handle}><I.eye size={15} />Как видят другие</Link> : null} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {r.loading && !r.data ? <Skeleton h={400} r={16} /> : null}
       {r.data ? (
-        <>
-          <SectionNav items={nav} />
+        <div className="rail-layout">
+          <aside className="rail-side"><SectionNav variant="rail" title="Разделы" items={nav} /></aside>
+          <div className="col" style={{ gap: 18, minWidth: 0 }}>
           {f.moderated ? <div className="notice-err"><I.lock size={16} />Профиль скрыт модератором: изменить его нельзя.</div> : null}
           <form id="p-main" className="anchor set-card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <SetHead icon={<I.user size={18} />} title="Профиль" sub="Как тебя видят в комментариях, сообщениях и на странице профиля" />
@@ -102,7 +104,7 @@ export default function ProfileSettings() {
                 const bad = !!val && !sv.re.test(val.replace(/^@/, ''));
                 return (
                   <div key={sv.id} className="link-row">
-                    <span className={'link-ico s-' + sv.id} aria-hidden="true">{sv.label[0]}</span>
+                    <span className={'link-ico s-' + sv.id} aria-hidden="true"><BrandIcon id={sv.id} size={18} /></span>
                     <label className="lbl grow">{sv.label}
                       <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={50}
                         onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />
@@ -198,7 +200,8 @@ export default function ProfileSettings() {
               </div>
             </div>
           ) : null}
-        </>
+          </div>
+        </div>
       ) : null}
     </main>
   );

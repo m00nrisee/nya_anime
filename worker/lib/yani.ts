@@ -62,6 +62,7 @@ export function toCard(a: any): AnimeCard {
     rating: num(a.rating?.average),
     genres: (a.genres || []).map((g: any) => g.title),
     episodes: e ? { count: e.count || 0, aired: e.aired || 0, next: e.next_date || null, prev: e.prev_date || null } : null,
+    views: typeof a.views === 'number' && a.views > 0 ? a.views : null,
   };
 }
 

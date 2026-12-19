@@ -8,10 +8,12 @@ describe('achievements', () => {
     expect(s.unlocked).toBe(0);
     expect(s.points).toBe(0);
     expect(s.items).toHaveLength(ACHIEVEMENTS.length);
-    const f = evaluate({ finisher: 10, longrun: 1, streak: 1000 }).items;
-    expect(f.find((i) => i.id === 'finisher')).toMatchObject({ tier: 2, prev: 10, next: 50, goal: 'Досмотреть 50 тайтлов' });
+    const f = evaluate({ finisher: 25, longrun: 1, streak: 1000, hours: 5200 }).items;
+    expect(f.find((i) => i.id === 'finisher')).toMatchObject({ tier: 2, prev: 25, next: 100, goal: 'Досмотреть 100 тайтлов' });
     expect(f.find((i) => i.id === 'longrun')).toMatchObject({ tier: 1, next: 3, goal: 'Досмотреть 3 сериала от 100 серий' });
-    expect(f.find((i) => i.id === 'streak')).toMatchObject({ tier: 4, next: null });
+    expect(f.find((i) => i.id === 'streak')).toMatchObject({ tier: 6, next: null });
+    // 5000 часов — ещё не легенда: следующий порог 10 000
+    expect(f.find((i) => i.id === 'hours')).toMatchObject({ tier: 5, next: 10000, goal: 'Провести за аниме 10\u00a0000 часов' });
     expect(evaluate({ curator: 0 }).items.find((i) => i.id === 'curator')?.goal).toBe('Собрать 1 коллекцию');
     expect(evaluate({ finisher: -5, episodes: Number.NaN }).points).toBe(0);
   });
@@ -21,26 +23,29 @@ describe('achievements', () => {
   });
   it('counts tracker facts, ignoring broken genre JSON', () => {
     const m = entryMetrics([
-      { status: 'completed', episode: 220, score: 9, episodes_total: 220, kind: 'ТВ', year: 2002, genres: '["Экшен","Комедия"]' },
+      { status: 'completed', episode: 220, score: 9, episodes_total: 220, kind: 'ТВ', year: 2002, genres: '["Экшен","Комедия"]', favorite_at: 5 },
       { status: 'completed', episode: 1, score: null, episodes_total: 1, kind: 'п/ф', year: 1995, genres: 'oops' },
-      { status: 'watching', episode: 3, score: 7, episodes_total: 12, kind: 'ТВ', year: 2020, genres: '["Драма"]' },
+      { status: 'watching', episode: 3, score: 7, episodes_total: 12, kind: 'ТВ', year: 2020, genres: '["Драма"]', duration_min: 60 },
     ]);
-    expect(m).toMatchObject({ finisher: 2, episodes: 224, longrun: 1, movies: 1, classic: 1, critic: 2, genres: 2, formats: 2, decades: 2, ongoing: 0, planner: 0 });
+    // 220 × 24 + 1 × 100 + 3 × 60 = 5560 минут → 92 часа; форматов ONA/OVA/спешл нет → 0
+    expect(m).toMatchObject({ finisher: 2, episodes: 224, longrun: 1, movies: 1, classic: 1, critic: 2, genres: 2, formats: 0, decades: 2, ongoing: 0, planner: 0, hours: 92, favorites: 1 });
     const n = entryMetrics([
       { status: 'watching', episode: 3, score: null, episodes_total: 12, episodes_aired: 5, kind: 'ТВ', year: 2026, genres: null },
       { status: 'completed', episode: 12, score: null, episodes_total: 12, kind: 'ONA', year: 2026, genres: null },
       { status: 'planned', episode: 0, score: null, episodes_total: 24, kind: 'ТВ', year: 2027, genres: null },
     ], 2026);
-    expect(n).toMatchObject({ ongoing: 1, planner: 1, shorts: 1, season: 1, formats: 1 });
+    expect(n).toMatchObject({ ongoing: 1, planner: 1, shorts: 1, season: 1, formats: 0 });
   });
   it('turns tiers and watching into profile level', () => {
-    expect(levelOf([])).toEqual({ level: 1, title: 'Новичок', xp: 0, from: 0, to: 30 });
-    // Два золота (95 + 95) и 500 серий (20) = 210 опыта → уровень 4 (180..300)
+    expect(levelOf([])).toEqual({ level: 1, title: 'Новичок', xp: 0, from: 0, to: 20 });
+    // Два золота (95 + 95) и 500 серий (20) = 210 опыта → уровень 5 (200..300)
     const l = levelOf([{ tier: 3 }, { tier: 3 }, { tier: 0 }], 500, 0);
-    expect(l).toMatchObject({ level: 4, xp: 210, from: 180, to: 300, title: 'Зритель' });
-    const s = evaluate({ finisher: 10, episodes: 100 });
-    expect(s.tiers).toEqual([1, 1, 0, 0]);
-    expect(s.level.xp).toBe(10 + 35 + 4 + 20);
+    expect(l).toMatchObject({ level: 5, xp: 210, from: 200, to: 300, title: 'Зритель' });
+    // 5000 часов дают 5000 опыта сами по себе — уровень растёт и у тех, кто смотрит очень много
+    expect(levelOf([], 0, 0, 5000).level).toBe(22);
+    const s = evaluate({ finisher: 25, episodes: 100 });
+    expect(s.tiers).toEqual([1, 1, 0, 0, 0, 0]);
+    expect(s.level.xp).toBe(10 + 35 + 4 + 50);
   });
 });
 

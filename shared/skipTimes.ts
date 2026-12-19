@@ -1,0 +1,44 @@
+export type SkipSegmentKind = 'op' | 'ed';
+export interface SkipSegment { kind: SkipSegmentKind; start: number; end: number }
+export type SkipTimesResult = {
+  state: 'available' | 'not_found' | 'unavailable' | 'disabled';
+  duration: number;
+  segments: SkipSegment[];
+};
+const record = (v: unknown): v is Record<string,unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const validVideoDuration = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 5 && v <= 21600;
+
+/** Проверяем таймкоды именно для данной версии по длительности.
+ * Не угадываем смещение и не принимаем mixed-op/mixed-ed или неизвестную длительность.
+ */
+export function parseAniSkip(input: unknown, duration: number): SkipSegment[] {
+  if (!validVideoDuration(duration) || !record(input) || input.found !== true || !Array.isArray(input.results)) return [];
+  const accepted = new Map<SkipSegmentKind, SkipSegment>();
+  const conflicting = new Set<SkipSegmentKind>();
+  for (const row of input.results) {
+    if (!record(row) || (row.skipType !== 'op' && row.skipType !== 'ed') || !validVideoDuration(row.episodeLength) ||
+        Math.abs(row.episodeLength - duration) > 1.5 || !record(row.interval)) continue;
+    const {startTime:start, endTime:end} = row.interval;
+    if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end) ||
+        start < 0 || end <= start || end > duration + 0.25 || end - start > 300) continue;
+    const boundedEnd = Math.min(duration,end);
+    if (boundedEnd - start < 2) continue;
+    const kind = row.skipType;
+    const existing = accepted.get(kind);
+    if (existing && (Math.abs(existing.start-start) > 0.25 || Math.abs(existing.end-boundedEnd) > 0.25)) conflicting.add(kind);
+    else if (!existing) accepted.set(kind,{kind,start,end:boundedEnd});
+  }
+  for (const kind of conflicting) accepted.delete(kind);
+  const result = [...accepted.values()].sort((a,b) => a.start-b.start);
+  // OP и ED не должны накладываться в одной версии.
+  if (result.length === 2 && (result[0].kind !== 'op' || result[0].end > result[1].start)) return [];
+  return result;
+}
+
+/** Кнопка существует только внутри сегмента и не перематывает назад. */
+export function activeSkipSegment(position: number, duration: number, segments: readonly SkipSegment[]): SkipSegment | null {
+  if (!validVideoDuration(duration) || !Number.isFinite(position) || position < 0 || position >= duration) return null;
+  const segment = segments.find(s => (s.kind === 'op' || s.kind === 'ed') && Number.isFinite(s.start) && Number.isFinite(s.end) &&
+    s.start >= 0 && s.start < s.end && s.end <= duration + .25 && s.end - s.start <= 300 && position >= s.start && position < Math.min(s.end,duration));
+  return segment ? {...segment,end:Math.min(segment.end,duration)} : null;
+}

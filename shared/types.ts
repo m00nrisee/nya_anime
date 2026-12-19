@@ -26,6 +26,7 @@ export interface AnimeCard {
   rating: number | null;        // средняя на Yummy
   genres: string[];
   episodes: { count: number; aired: number; next: number | null; prev: number | null } | null;
+  views?: number | null;        // просмотры на Yummy (мерило популярности)
 }
 
 export interface ViewingItem {
@@ -90,6 +91,9 @@ export interface User {
   tz: string;
   /** Настройки интерфейса (сырые; читать через readUiPrefs). */
   uiPrefs?: Record<string, unknown>;
+  /** Почта (видна только владельцу аккаунта). */
+  email?: string | null;
+  emailVerified?: boolean;
 }
 
 export interface TopItem {

@@ -347,3 +347,57 @@ export function FilePick({ accept, onFile, children, disabled, className }: { ac
     </div>
   );
 }
+
+// ---------- Окно фильтра ----------
+/** Кнопка фильтра, по нажатию открывает над страницей окно с выбором (на телефоне — шторка снизу). */
+export function FilterPop({ label, count, children, wide, onReset, icon }: {
+  label: string;
+  /** Сколько значений выбрано: показывается на кнопке. */
+  count?: number;
+  children: ReactNode;
+  /** Широкое окно (жанры). */
+  wide?: boolean;
+  onReset?: () => void;
+  icon?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [right, setRight] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useDismiss(open, [btn, pop], () => setOpen(false));
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const w = pop.current?.offsetWidth || (wide ? 680 : 320);
+    setRight(r.left + w > window.innerWidth - 12);
+  }, [open, wide]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [open]);
+  return (
+    <div className="fpop">
+      <button ref={btn} type="button" className={'fpop-btn' + (count ? ' on' : '')} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        {icon}{tx(label)}{count ? <span className="fpop-n">{count}</span> : null}
+        <I.chevron size={14} className={'sel-chev' + (open ? ' open' : '')} />
+      </button>
+      {open ? (
+        <>
+          <div className="sel-sheet-bg" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div ref={pop} id={id} role="dialog" aria-label={tx(label) as string} className={'fpop-panel' + (wide ? ' wide' : '') + (right ? ' right' : '')}>
+            <div className="fpop-head">
+              <b>{tx(label)}</b>
+              {onReset && count ? <button type="button" className="link" onClick={onReset}>{t('Сбросить')}</button> : null}
+              <button type="button" className="icon-btn sm" aria-label={t('Закрыть')} onClick={() => setOpen(false)}><I.x size={15} /></button>
+            </div>
+            <div className="fpop-body">{children}</div>
+            <div className="fpop-foot"><button type="button" className="btn primary sm" onClick={() => setOpen(false)}>{t('Готово')}</button></div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

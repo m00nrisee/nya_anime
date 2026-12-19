@@ -9,10 +9,13 @@
     "typecheck": "tsc -b",
     "db:migrate:local": "wrangler d1 migrations apply nya --local",
     "db:migrate": "wrangler d1 migrations apply nya --remote",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run verify && wrangler deploy",
+    "deploy:check": "npm run verify",
     "test": "vitest run",
     "context": "node scripts/pack-context.mjs",
-    "test:ui": "vitest run src"
+    "test:ui": "vitest run src",
+    "dev:kodik": "node --env-file=.dev.vars scripts/dev-kodik-bridge.mjs",
+    "verify": "npm test && npm run typecheck && npm run build && node scripts/verify-release.mjs && wrangler deploy --dry-run --outdir .wrangler/deploy-check"
   },
   "dependencies": {
     "react": "^19.3.1",

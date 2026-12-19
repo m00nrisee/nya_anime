@@ -14,6 +14,64 @@ describe('worker API smoke', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
+  it('keeps playback disabled without exposing provider data', async () => {
+    const res = await request('/api/playback/status');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+  it('public mode requires explicit configuration and never trusts visitor country headers',async()=>{
+    const flags={KODIK_PUBLIC_ENABLED:'1',KODIK_PUBLIC_SHIKIMORI_IDS:'20',KODIK_PUBLIC_COUNTRIES:'UZ',KODIK_PUBLIC_ORIGINS:'https://kodikplayer.com',KODIK_API_TOKEN:'fixture'} as Env;
+    const fake=new Request('https://nyani.uk/api/playback/public-catalog/111',{headers:{'cf-ipcountry':'UZ','cf-connecting-ip':'192.0.2.1'}});
+    expect(await(await worker.fetch(fake,flags,exec)).json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+    const countryRequest=(path:string,method='GET')=>{const req=new Request('https://nyani.uk'+path,{method});Object.defineProperty(req,'cf',{value:{country:'UZ'}});return req;};
+    expect(await(await worker.fetch(countryRequest('/api/playback/status'),flags,exec)).json()).toEqual({state:'available'});
+    expect(await(await worker.fetch(countryRequest('/api/playback/preview-source/111?episode=1&track=7'),flags,exec)).json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+    for(const [path,method] of [['public-progress/111','POST'],['public-progress/111','GET'],['public-resume/111','PUT'],['public-resume/111','GET'],['public-mark/111','PUT'],['public-time','GET']]){
+      expect((await worker.fetch(countryRequest('/api/playback/'+path,method),flags,exec)).status).toBe(401);
+    }
+  });
+  it('keeps catalog preview disabled on public host even when configured',async()=>{
+    const res=await worker.fetch(new Request('https://example.test/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1',KODIK_API_TOKEN:'test',KODIK_PREVIEW_COUNTRY:'UZ'} as Env,exec);
+    expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+  });
+  it('keeps iframe source disabled on public host',async()=>{
+    const res=await worker.fetch(new Request('https://example.test/api/playback/preview-source/111?episode=1&track=7'),{KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1'} as Env,exec);
+    expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+  });
+  it('gates all player account routes before accessing data',async()=>{
+    const flags={KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1',LOCAL_BOOTSTRAP:'1',KODIK_PROGRESS_PREVIEW:'1'} as Env;
+    for(const [path,method] of [['preview-progress','GET'],['preview-progress','POST'],['preview-resume','PUT'],['preview-resume','GET'],['preview-time','GET'],['preview-mark','PUT'],['preview-episodes','GET']]){
+      const suffix='/api/playback/'+path+(path==='preview-time'?'':'/111');
+      expect((await worker.fetch(new Request('https://example.test'+suffix,{method}),flags,exec)).status).toBe(403);
+      expect((await worker.fetch(new Request('http://localhost'+suffix,{method}),flags,exec)).status).toBe(401);
+      expect((await worker.fetch(new Request('http://localhost'+suffix,{method}),{...flags,KODIK_PROGRESS_PREVIEW:'0'},exec)).status).toBe(403);
+    }
+  });
+  it('requires authentication for local catalog preview',async()=>{
+    const res=await worker.fetch(new Request('http://localhost/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1'} as Env,exec);
+    expect(res.status).toBe(401);
+  });
+  it('keeps AniSkip preview disabled on public host even with local opt-in', async () => {
+    const res = await worker.fetch(new Request('https://example.test/api/anime/111/skip-times?episode=1&duration=1400'),{ANISKIP_PREVIEW:'1'} as Env,exec);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({state:'disabled',duration:0,segments:[]});
+  });
+  it('rejects invalid watch marker IDs without DB lookup', async () => {
+    expect((await request('/api/anime/not-a-number/watch-markers')).status).toBe(400);
+  });
+  it('loads saved watch markers with a read-only DB query', async () => {
+    const fakeEnv = { DB: { prepare: (sql: string) => {
+      expect(sql).toBe('SELECT data FROM guides WHERE anime_id = ?');
+      return { bind: (id: number) => {
+        expect(id).toBe(111);
+        return { first: async () => ({data: JSON.stringify({animeId:111,total:220,fillers:[{ep:101,kind:'filler'}]})}) };
+      } };
+    } } } as unknown as Env;
+    const res = await worker.fetch(new Request('https://example.test/api/anime/111/watch-markers'), fakeEnv, exec);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({animeId:111,status:'available',markers:[{ep:101,kind:'filler'}],arcs:[]});
+  });
   it('rejects unauthenticated admin requests', async () => {
     expect((await request('/api/admin/users')).status).toBe(401);
   });

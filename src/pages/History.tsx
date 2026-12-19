@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HistoryItem, HistoryPage, PeriodStats } from '../../shared/platform';
 import type { Entry } from '../../shared/types';
-import { hhmm } from '../lib/format';
+import { hhmm, plural } from '../lib/format';
 import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
@@ -54,29 +54,36 @@ function PeriodPicker({ preset, setPreset, custom, setCustom }: { preset: Period
   );
 }
 
+const GENRE_COLORS = ['#ff7d92', '#ffd86b', '#7fb8ff', '#3ecf8e', '#b58cff', '#ff9f43', '#5fd4d0', '#f78fd8'];
+
 function StatsView({ s }: { s: PeriodStats }) {
   const max = Math.max(1, ...s.series.map((p) => p.episodes ?? 0));
-  const cards: [string, string | number][] = [
-    ['Засчитано серий', orNoData(s.episodes)],
-    ['Часов по длительности', orNoData(s.minutes, hours)],
-    ['Тайтлов', orNoData(s.titles)],
-    ['Завершено тайтлов', orNoData(s.completed)],
-    ['Дней с просмотром', orNoData(s.activeDays)],
-    ['Пропущено филлеров', orNoData(s.skippedFillers)],
+  const cards: { l: string; v: string | number; c: string; ico: React.ReactNode }[] = [
+    { l: 'серий просмотрено', v: orNoData(s.episodes), c: '#ff7d92', ico: <I.play size={18} /> },
+    { l: 'часов в аниме', v: orNoData(s.minutes, hours), c: '#ffd86b', ico: <I.clock size={18} /> },
+    { l: 'разных тайтлов', v: orNoData(s.titles), c: '#7fb8ff', ico: <I.film size={18} /> },
+    { l: 'тайтлов досмотрено', v: orNoData(s.completed), c: '#3ecf8e', ico: <I.check size={18} /> },
+    { l: 'дней с просмотром', v: orNoData(s.activeDays), c: '#b58cff', ico: <I.calendar size={18} /> },
+    { l: 'филлеров пропущено', v: orNoData(s.skippedFillers), c: '#ff9f43', ico: <I.bolt size={18} /> },
   ];
   return (
     <section className="col" style={{ gap: 16 }}>
       {s.coverage === 'none' ? (
         <div className="empty dashed">За этот период истории нет{s.historySince ? ` — она ведётся с ${dayLabel(s.historySince)}` : ': отмечай серии в трекере, и здесь появится статистика'}.</div>
       ) : s.coverage === 'partial' ? (
-        <p className="muted pl-note">История с {dayLabel(s.historySince!)}</p>
+        <p className="muted pl-note">История ведётся с {({ Сегодня: 'сегодняшнего дня', Вчера: 'вчерашнего дня' } as Record<string, string>)[dayLabel(s.historySince!)] ?? dayLabel(s.historySince!)}</p>
       ) : null}
-      <div className="pl-stats">
-        {cards.map(([label, value]) => <div key={label} className="card pl-stat"><span className="muted">{label}</span><strong className={value === 'нет данных' ? 'pl-nodata' : undefined}>{value}</strong></div>)}
+      <div className="pf-tiles pl-tiles">
+        {cards.map((t) => (
+          <div key={t.l} className={'pf-tile' + (t.v === 'нет данных' ? ' nodata' : '')} style={{ ['--c' as string]: t.c }}>
+            <span className="pf-tile-ico">{t.ico}</span>
+            <b>{t.v}</b><span>{t.l}</span>
+          </div>
+        ))}
       </div>
       <div className="pl-columns">
         <section className="card col pl-card">
-          <h2 className="h3">Серии {s.bucket === 'day' ? 'по дням' : s.bucket === 'week' ? 'по неделям' : 'по месяцам'}</h2>
+          <h2 className="h3 row" style={{ gap: 8 }}><span className="pl-h-ico" style={{ ['--c' as string]: '#ff7d92' }}><I.chart size={15} /></span>Серии {s.bucket === 'day' ? 'по дням' : s.bucket === 'week' ? 'по неделям' : 'по месяцам'}</h2>
           <div className="pl-chart" role="img" aria-label={`График серий: ${s.series.filter((p) => p.episodes).length} интервалов с просмотром`}>
             {s.series.map((p) => (
               <div key={p.key} className="pl-col" title={`${pointLabel(p.key, s.bucket)}: ${p.episodes === null ? 'нет данных' : p.episodes + ' сер.'}`}>
@@ -91,14 +98,30 @@ function StatsView({ s }: { s: PeriodStats }) {
           {s.series.some((p) => p.episodes === null) ? <span className="muted pl-legend"><i className="pl-swatch none" />нет данных</span> : null}
         </section>
         <section className="card col pl-card">
-          <h2 className="h3">Жанры за период</h2>
-          {s.genres.length ? s.genres.map((g) => (
-            <div className="wrapped-genre" key={g.name}><span>{g.name}</span><span className="muted">{g.count}</span><div className="bar"><i style={{ width: (g.count / s.genres[0].count) * 100 + '%' }} /></div></div>
+          <h2 className="h3 row" style={{ gap: 8 }}><span className="pl-h-ico" style={{ ['--c' as string]: '#7fb8ff' }}><I.palette size={15} /></span>Жанры за период</h2>
+          {s.genres.length ? s.genres.map((g, i) => (
+            <div className="wrapped-genre" key={g.name}><span>{g.name}</span><span className="muted">{g.count}</span><div className="bar"><i style={{ width: (g.count / s.genres[0].count) * 100 + '%', background: GENRE_COLORS[i % GENRE_COLORS.length] }} /></div></div>
           )) : <span className="muted">{s.coverage === 'none' ? 'Нет данных.' : 'В этом периоде нет просмотров.'}</span>}
         </section>
       </div>
     </section>
   );
+}
+
+type TitleDay = { key: string; title: string | null; url: string | null; poster: string | null; items: HistoryItem[]; min: number; max: number; last: number; minutes: number; fillers: number };
+/** Серии одного дня, собранные по тайтлам: одна карточка на тайтл. */
+function byTitle(items: HistoryItem[]): TitleDay[] {
+  const map = new Map<string, TitleDay>();
+  for (const it of items) {
+    const key = String(it.animeId);
+    const t = map.get(key) ?? { key, title: it.title, url: it.url, poster: it.poster, items: [], min: it.episode, max: it.episode, last: it.at, minutes: 0, fillers: 0 };
+    map.set(key, t);
+    t.items.push(it);
+    t.min = Math.min(t.min, it.episode); t.max = Math.max(t.max, it.episode); t.last = Math.max(t.last, it.at);
+    t.minutes += it.minutes ?? 0; if (it.fillerSkipped) t.fillers++;
+  }
+  for (const t of map.values()) t.items.sort((x, y) => x.episode - y.episode);
+  return [...map.values()];
 }
 
 function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: (id: number | null) => void }) {
@@ -151,20 +174,29 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
         <div className="empty dashed">{animeId ? 'По этому тайтлу записей нет.' : 'История пуста. Отмечай серии кнопкой «+1 серия» — они появятся здесь.'} Записи, импортированные из других сервисов, в ленту не попадают: даты не выдумываются.</div>
       ) : null}
       {groups.map((g) => (
-        <section key={g.day} className="col" style={{ gap: 8 }}>
-          <h3 className="pl-day">{dayLabel(g.day)}</h3>
-          <div className="col" style={{ gap: 6 }}>
-            {g.items.map((it) => (
-              <div key={it.id} className="card row pl-item">
-                <Poster src={it.poster} alt="" style={{ width: 40, height: 56, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
-                <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
-                  {it.url ? <Link className="pl-title" to={'/anime/' + it.url}>{it.title}</Link> : <span className="muted">Название недоступно</span>}
-                  <span className="muted" style={{ fontSize: 14 }}>{it.episode}-я серия{it.minutes ? ` · ${it.minutes} мин` : ''}</span>
+        <section key={g.day} className="col" style={{ gap: 10 }}>
+          <h3 className="pl-day">{dayLabel(g.day)}<span className="faint">{g.items.length} {plural(g.items.length, 'серия', 'серии', 'серий')}</span></h3>
+          <div className="hc-grid">
+            {byTitle(g.items).map((t) => (
+              <article key={t.key} className="hc-card">
+                <Link to={t.url ? '/anime/' + t.url : '#'} className="hc-poster" tabIndex={-1} aria-hidden="true">
+                  <Poster src={t.poster} alt="" />
+                  <span className="hc-ep">{t.items.length > 1 ? `${t.min}–${t.max} серии` : `${t.min}-я серия`}</span>
+                  {t.items.length > 1 ? <span className="hc-count">×{t.items.length}</span> : null}
+                </Link>
+                <div className="hc-body">
+                  {t.url ? <Link className="hc-title" to={'/anime/' + t.url}>{t.title}</Link> : <span className="hc-title muted">Название недоступно</span>}
+                  <span className="hc-meta"><I.clock size={12} />{hhmm(t.last)}{t.minutes ? ` · ${t.minutes} мин` : ''}{t.fillers ? ` · ${t.fillers} ${plural(t.fillers, 'филлер', 'филлера', 'филлеров')} пропущено` : ''}</span>
+                  <div className="hc-eps">
+                    {t.items.map((it) => (
+                      <span key={it.id} className={'hc-epchip' + (it.fillerSkipped ? ' filler' : '')} title={(it.fillerSkipped ? 'Филлер пропущен · ' : '') + hhmm(it.at)}>
+                        {it.episode}
+                        <button aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={10} /></button>
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}
-                <span className="muted" style={{ fontSize: 14 }}>{hhmm(it.at)}</span>
-                <button className="icon-btn sm ghost pl-del" title="Удалить из истории" aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={13} /></button>
-              </div>
+              </article>
             ))}
           </div>
         </section>

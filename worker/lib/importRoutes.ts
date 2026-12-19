@@ -60,7 +60,7 @@ async function fetchJson(url: string, headers: Record<string, string>) {
 }
 
 /** Ищет тайтл каталога с тем же MAL ID по названиям (русское, затем оригинальное). */
-async function matchOne(externalId: number, titles: string[]) {
+export async function matchOne(externalId: number, titles: string[]) {
   for (const t of titles.filter(Boolean).slice(0, 3)) {
     const list = await yani<any[]>(`/search?q=${encodeURIComponent(t.slice(0, 80))}&limit=8`, 3600).catch(() => []);
     const hit = (list || []).find((a) => Number(a?.remote_ids?.myanimelist_id) === externalId || Number(a?.remote_ids?.shikimori_id) === externalId);
@@ -76,6 +76,24 @@ const csv = (v: unknown) => { const s = v === null || v === undefined ? '' : Str
 const xml = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const MAL_STATUS: Record<Status, string> = { watching: 'Watching', planned: 'Plan to Watch', completed: 'Completed', paused: 'On-Hold', dropped: 'Dropped' };
 const RU_STATUS: Record<Status, string> = { watching: 'Смотрю', planned: 'В планах', completed: 'Просмотрено', paused: 'На паузе', dropped: 'Брошено' };
+
+/** Записать в трекер одну запись из внешнего списка. История просмотров не выдумывается: меняются только списки. */
+export async function writeImported(env: Env, userId: number, a: Awaited<ReturnType<typeof getAnime>>, prev: EntryRow | null, status: Status, rawEpisode: unknown, rawScore: unknown, t: number) {
+  const total = a.episodes?.count || null;
+  const episode = Math.min(int(rawEpisode, 100000), total || 100000);
+  const score = rawScore ? Math.max(1, Math.min(10, int(rawScore, 10))) : null;
+  await env.DB.prepare(`INSERT INTO entries (user_id, anime_id, status, episode, score, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, completed_at, updated_at, mal_id)
+    VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+    ON CONFLICT(user_id, anime_id) DO UPDATE SET status = ?3, episode = ?4, score = COALESCE(?5, entries.score), updated_at = ?16, completed_at = COALESCE(entries.completed_at, ?15), mal_id = COALESCE(?17, entries.mal_id)`)
+    .bind(userId, a.id, status, episode, score, a.title, a.url, a.poster, total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year, status === 'completed' ? t : null, t, a.malId ?? null).run();
+  // Был только в избранном — переносим отметку в запись
+  const loose = prev ? null : await env.DB.prepare('SELECT created_at FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id).first<{ created_at: number }>();
+  if (loose) await env.DB.batch([
+    env.DB.prepare('UPDATE entries SET favorite_at = COALESCE(favorite_at, ?) WHERE user_id = ? AND anime_id = ?').bind(loose.created_at, userId, a.id),
+    env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id),
+  ]);
+  await logEntryChange(env, userId, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at || !!loose }, t, 'import');
+}
 
 export function registerImportRoutes(router: Router<Ctx>) {
   // ---------- Импорт по нику ----------
@@ -131,15 +149,7 @@ export function registerImportRoutes(router: Router<Ctx>) {
       if (prev && !overwrite) { results.push({ animeId, state: 'exists' }); continue; }
       const a = await getAnime(animeId).catch(() => null);
       if (!a) { results.push({ animeId, state: 'error' }); continue; }
-      const total = a.episodes?.count || null;
-      const episode = Math.min(int(raw.episode, 100000), total || 100000);
-      const score = raw.score ? Math.max(1, Math.min(10, int(raw.score, 10))) : null;
-      // История просмотров не выдумывается: импорт меняет только списки
-      await env.DB.prepare(`INSERT INTO entries (user_id, anime_id, status, episode, score, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, completed_at, updated_at, mal_id)
-        VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
-        ON CONFLICT(user_id, anime_id) DO UPDATE SET status = ?3, episode = ?4, score = COALESCE(?5, entries.score), updated_at = ?16, completed_at = COALESCE(entries.completed_at, ?15), mal_id = COALESCE(?17, entries.mal_id)`)
-        .bind(u.id, a.id, status, episode, score, a.title, a.url, a.poster, total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year, status === 'completed' ? t : null, t, a.malId ?? null).run();
-      await logEntryChange(env, u.id, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at }, t, 'import');
+      await writeImported(env, u.id, a, prev, status, raw.episode, raw.score, t);
       results.push({ animeId, state: prev ? 'updated' : 'imported' });
     }
     return json({ results });

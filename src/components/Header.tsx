@@ -14,7 +14,7 @@ type Section = { key: string; label: string; tabs: Tab[]; also?: string[] };
 export const SECTIONS: Section[] = [
   { key: 'find', label: 'Каталог', tabs: [
     { to: '/catalog', label: 'Все', exact: true }, { to: '/catalog/ongoing', label: 'Онгоинги' }, { to: '/catalog/announces', label: 'Анонсы' },
-    { to: '/top100', label: 'Топ-100' }, { to: '/genres', label: 'Жанры' }, { to: '/franchises', label: 'Франшизы', also: ['/guides'] },
+    { to: '/top', label: 'Топ', also: ['/top100'] }, { to: '/genres', label: 'Жанры' }, { to: '/franchises', label: 'Франшизы', also: ['/guides'] },
   ] },
   { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
   { key: 'mine', label: 'Мой список', tabs: [
@@ -22,12 +22,12 @@ export const SECTIONS: Section[] = [
     { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
-    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Новости' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
+    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
   ], also: ['/notifications'] },
 ];
-const tabActive = (t: Tab, path: string) =>
+export const tabActive = (t: Tab, path: string) =>
   path === t.to || (!t.exact && path.startsWith(t.to + '/')) || !!t.also?.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'));
-const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
+export const inSection = (s: Section, path: string) => s.tabs.some((t) => tabActive(t, path)) || !!s.also?.some((p) => path.startsWith(p));
 
 const SECTION_ICON: Record<string, (p: { size?: number }) => React.ReactNode> = {
   find: (p) => <I.compass {...p} />, week: (p) => <I.calendar {...p} />, mine: (p) => <I.bookmark {...p} />, people: (p) => <I.users {...p} />,

@@ -1,8 +1,8 @@
-// Новости пользователей: короткие публикации с заголовком, текстом и привязкой к тайтлу.
+// Публикации: новости пользователей, официальные новости модерации, рецензии и статьи по аниме.
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
-import type { NewsPost, NewsPage } from '../../shared/news';
-import { NEWS_BODY_MAX, NEWS_TITLE_MAX } from '../../shared/news';
+import type { NewsPost, NewsPage, OfficialTag, PostKind, ReviewsPage } from '../../shared/news';
+import { ARTICLE_MIN, bodyMax, NEWS_TITLE_MAX, OFFICIAL_TAGS, POST_KINDS, REVIEW_MIN } from '../../shared/news';
 import { currentUser, requireUser } from './auth';
 import { limitAction } from './auth-limit';
 import { cleanBody, hasLink, LINK_AGE, toAuthor } from './community';
@@ -15,17 +15,22 @@ const REASONS = new Set(['spam', 'offensive', 'spoiler', 'other']);
 const PAGE = 20;
 const AUTO_HIDE = 3;
 
-/** ?1 — зритель (0 для гостя). Скрываем авторов, заблокированных зрителем, и закрытые профили. */
+/** ?1 — зритель (0 для гостя). Скрываем авторов, заблокированных зрителем, и закрытые профили.
+ *  Официальные новости публикует модерация от имени сайта: им профиль не нужен и блокировки их не прячут. */
 const SELECT = `SELECT n.*, p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
   EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = n.id AND l.user_id = ?1) AS liked
-  FROM posts n JOIN social_profiles p ON p.user_id = n.user_id`;
-const VISIBLE = `n.state = 'visible' AND p.enabled = 1 AND p.moderated = 0
-  AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.user_id) OR (b.blocker_id = n.user_id AND b.target_id = ?1))`;
+  FROM posts n LEFT JOIN social_profiles p ON p.user_id = n.user_id`;
+const VISIBLE = `n.state = 'visible' AND (n.kind = 'official' OR (p.enabled = 1 AND p.moderated = 0
+  AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.user_id) OR (b.blocker_id = n.user_id AND b.target_id = ?1))))`;
+const OFFICIAL_AUTHOR = { handle: '', displayName: 'Команда Nya', avatar: null };
+const kindOf = (v: unknown): PostKind => (POST_KINDS.includes(v as PostKind) ? (v as PostKind) : 'news');
 
 function toPost(r: any, viewer: number, full: boolean): NewsPost | null {
-  const author = toAuthor(r);
+  const kind = kindOf(r.kind);
+  const author = kind === 'official' ? OFFICIAL_AUTHOR : toAuthor(r);
   if (!author) return null;
   return {
+    kind, score: kind === 'review' ? r.score ?? null : null, tag: kind === 'official' && r.tag in OFFICIAL_TAGS ? r.tag : null, pinned: !!r.pinned,
     id: r.id, title: r.title, body: full || r.body.length <= 420 ? r.body : r.body.slice(0, 400).replace(/\s\S*$/, '') + '…', truncated: !full && r.body.length > 420,
     author, anime: r.anime_url ? { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster } : null,
     likes: r.likes, liked: !!r.liked, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
@@ -38,10 +43,12 @@ async function author(env: Env, userId: number) {
   if (p.moderated) throw new HttpError(403, 'Профиль скрыт модератором');
 }
 
-async function validate(env: Env, userId: number, raw: { title?: unknown; body?: unknown }) {
-  const title = cleanBody(raw.title, NEWS_TITLE_MAX), text = cleanBody(raw.body, NEWS_BODY_MAX);
+async function validate(env: Env, userId: number, raw: { title?: unknown; body?: unknown }, kind: PostKind = 'news') {
+  const max = bodyMax(kind);
+  const min = kind === 'review' ? REVIEW_MIN : kind === 'article' ? ARTICLE_MIN : 10;
+  const title = cleanBody(raw.title, NEWS_TITLE_MAX), text = cleanBody(raw.body, max);
   if (!title || title.length < 3) throw bad(`Заголовок: от 3 до ${NEWS_TITLE_MAX} символов`);
-  if (!text || text.length < 10) throw bad(`Текст: от 10 до ${NEWS_BODY_MAX} символов`);
+  if (!text || text.length < min) throw bad(kind === 'review' ? `Рецензия: от ${REVIEW_MIN} символов — пара предложений о впечатлениях` : kind === 'article' ? `Статья: от ${ARTICLE_MIN} символов` : `Текст: от 10 до ${max} символов`);
   if (hasLink(title + ' ' + text)) {
     const u = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(userId).first<{ created_at: number }>();
     if (now() - (u?.created_at ?? now()) < LINK_AGE) throw bad('Ссылки можно добавлять через 3 дня после регистрации');
@@ -55,10 +62,39 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const v = u?.id ?? 0;
     const before = validId(url.searchParams.get('before') ?? '') ?? 0;
     const friends = url.searchParams.get('friends') === '1' && v;
-    const extra = friends ? ' AND EXISTS (SELECT 1 FROM social_follows f JOIN social_follows g ON g.follower_id = f.target_id AND g.target_id = f.follower_id WHERE f.follower_id = ?1 AND f.target_id = n.user_id)' : '';
-    const rows = await env.DB.prepare(`${SELECT} WHERE ${VISIBLE}${extra} AND (?2 = 0 OR n.id < ?2) ORDER BY n.id DESC LIMIT ${PAGE + 1}`).bind(v, before).all<any>();
+    const want = url.searchParams.get('kind');
+    const kind = want && POST_KINDS.includes(want as PostKind) ? want : '';
+    const limit = Math.min(PAGE, Math.max(1, Number(url.searchParams.get('limit')) || PAGE));
+    const extra = (friends ? ' AND EXISTS (SELECT 1 FROM social_follows f JOIN social_follows g ON g.follower_id = f.target_id AND g.target_id = f.follower_id WHERE f.follower_id = ?1 AND f.target_id = n.user_id)' : '')
+      + (kind ? ' AND n.kind = ?3' : '');
+    const rows = await env.DB.prepare(`${SELECT} WHERE ${VISIBLE}${extra} AND (?2 = 0 OR n.id < ?2) ORDER BY n.id DESC LIMIT ${limit + 1}`).bind(...(kind ? [v, before, kind] : [v, before])).all<any>();
+    const page = rows.results.slice(0, limit);
+    const res: NewsPage = { items: page.map((r) => toPost(r, v, false)).filter((x): x is NewsPost => !!x), nextCursor: rows.results.length > limit ? page[page.length - 1].id : null };
+    return json(res);
+  });
+
+  /** Рецензии и статьи фанатов по тайтлу, со средней оценкой рецензий. */
+  router.get('/api/anime/:id/reviews', async (req, { env, url }, { id }) => {
+    const aid = validId(id);
+    if (!aid) throw notFound();
+    const u = await currentUser(req, env);
+    const v = u?.id ?? 0;
+    const before = validId(url.searchParams.get('before') ?? '') ?? 0;
+    const want = url.searchParams.get('kind');
+    const kinds = want === 'review' || want === 'article' ? [want] : ['review', 'article'];
+    const [rows, sum, mine] = await Promise.all([
+      env.DB.prepare(`${SELECT} WHERE n.anime_id = ?3 AND n.kind IN (${kinds.map((k) => `'${k}'`).join(',')}) AND ${VISIBLE} AND (?2 = 0 OR n.id < ?2) ORDER BY n.likes DESC, n.id DESC LIMIT ${PAGE + 1}`).bind(v, before, aid).all<any>(),
+      env.DB.prepare("SELECT SUM(kind = 'review') AS reviews, SUM(kind = 'article') AS articles, AVG(CASE WHEN kind = 'review' THEN score END) AS avg FROM posts WHERE anime_id = ? AND state = 'visible' AND kind IN ('review', 'article')").bind(aid).first<{ reviews: number | null; articles: number | null; avg: number | null }>(),
+      v ? env.DB.prepare("SELECT id FROM posts WHERE anime_id = ? AND user_id = ? AND kind = 'review' AND state = 'visible'").bind(aid, v).first<{ id: number }>() : null,
+    ]);
     const page = rows.results.slice(0, PAGE);
-    const res: NewsPage = { items: page.map((r) => toPost(r, v, false)).filter((x): x is NewsPost => !!x), nextCursor: rows.results.length > PAGE ? page[page.length - 1].id : null };
+    const res: ReviewsPage = {
+      items: page.map((r) => toPost(r, v, false)).filter((x): x is NewsPost => !!x),
+      // Лучшие по отметкам сверху; по тайтлу публикаций немного, хватает одной страницы
+      nextCursor: null,
+      summary: { reviews: sum?.reviews ?? 0, articles: sum?.articles ?? 0, avg: sum?.avg ? Math.round(sum.avg * 10) / 10 : null },
+      mine: mine?.id ?? null,
+    };
     return json(res);
   });
 
@@ -77,18 +113,38 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const u = await currentUser(req, env);
     const v = u?.id ?? 0;
     const before = validId(url.searchParams.get('before') ?? '') ?? 0;
-    const rows = await env.DB.prepare(`${SELECT} WHERE p.handle = ?3 AND ${VISIBLE} AND (?2 = 0 OR n.id < ?2) ORDER BY n.id DESC LIMIT ${PAGE + 1}`).bind(v, before, handle.toLowerCase()).all<any>();
+    const rows = await env.DB.prepare(`${SELECT} WHERE p.handle = ?3 AND n.kind <> 'official' AND ${VISIBLE} AND (?2 = 0 OR n.id < ?2) ORDER BY n.id DESC LIMIT ${PAGE + 1}`).bind(v, before, handle.toLowerCase()).all<any>();
     const page = rows.results.slice(0, PAGE);
     return json({ items: page.map((r) => toPost(r, v, false)).filter(Boolean), nextCursor: rows.results.length > PAGE ? page[page.length - 1].id : null });
   });
 
   router.post('/api/news', async (req, { env }) => {
     const u = await requireUser(req, env);
-    await author(env, u.id);
-    const b = await body<{ title?: unknown; body?: unknown; animeId?: unknown }>(req, 32 * 1024);
-    const { title, text } = await validate(env, u.id, b);
-    await limitAction(env, 'news:min:' + u.id, 1, 60, 'Не чаще одной новости в минуту');
-    await limitAction(env, 'news:day:' + u.id, 5, 86400, 'Не больше пяти новостей в день');
+    const b = await body<{ title?: unknown; body?: unknown; animeId?: unknown; kind?: unknown; score?: unknown; tag?: unknown }>(req, 96 * 1024);
+    const kind = kindOf(b.kind);
+    if (kind === 'official') {
+      if (u.role !== 'admin') throw new HttpError(403, 'Официальные новости публикует только модерация');
+    } else await author(env, u.id);
+    const { title, text } = await validate(env, u.id, b, kind);
+    let score: number | null = null, tag: OfficialTag | null = null;
+    if (kind === 'review') {
+      if (typeof b.score !== 'number' || !Number.isInteger(b.score) || b.score < 1 || b.score > 10) throw bad('Поставь оценку от 1 до 10');
+      score = b.score;
+      if (b.animeId === undefined || b.animeId === null) throw bad('Рецензия пишется на конкретный тайтл');
+    }
+    if (kind === 'official') tag = typeof b.tag === 'string' && b.tag in OFFICIAL_TAGS ? (b.tag as OfficialTag) : 'update';
+    if (kind === 'official') await limitAction(env, 'news:official:' + u.id, 20, 86400, 'Слишком много официальных новостей за день');
+    else if (kind === 'news') {
+      await limitAction(env, 'news:min:' + u.id, 1, 60, 'Не чаще одной новости в минуту');
+      await limitAction(env, 'news:day:' + u.id, 5, 86400, 'Не больше пяти новостей в день');
+    } else {
+      await limitAction(env, 'long:min:' + u.id, 1, 300, 'Не чаще одной рецензии или статьи в пять минут');
+      await limitAction(env, 'long:day:' + u.id, 5, 86400, 'Не больше пяти рецензий и статей в день');
+    }
+    if (kind === 'review') {
+      const dup = await env.DB.prepare("SELECT id FROM posts WHERE user_id = ? AND anime_id = ? AND kind = 'review' AND state = 'visible'").bind(u.id, b.animeId).first();
+      if (dup) throw new HttpError(409, 'Твоя рецензия на этот тайтл уже есть — её можно отредактировать');
+    }
     let anime: { id: number; url: string; title: string; poster: string | null } | null = null;
     if (b.animeId !== undefined && b.animeId !== null) {
       if (typeof b.animeId !== 'number' || !Number.isSafeInteger(b.animeId) || b.animeId < 1) throw bad('Некорректный тайтл');
@@ -96,9 +152,13 @@ export function registerPostRoutes(router: Router<Ctx>) {
       if (!a) throw bad('Тайтл не найден');
       anime = { id: a.id, url: a.url, title: a.title, poster: a.poster };
     }
-    const r = await env.DB.prepare('INSERT INTO posts (user_id, title, body, anime_id, anime_url, anime_title, anime_poster, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(u.id, title, text, anime?.id ?? null, anime?.url ?? null, anime?.title ?? null, anime?.poster ?? null, now()).run();
+    const r = await env.DB.prepare('INSERT INTO posts (user_id, title, body, anime_id, anime_url, anime_title, anime_poster, created_at, kind, score, tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(u.id, title, text, anime?.id ?? null, anime?.url ?? null, anime?.title ?? null, anime?.poster ?? null, now(), kind, score, tag).run();
     const id = Number(r.meta.last_row_id);
+    if (kind === 'official') {
+      const row = await env.DB.prepare(`${SELECT} WHERE n.id = ?2`).bind(u.id, id).first<any>();
+      return json({ post: toPost(row, u.id, true) });
+    }
     // Друзьям — уведомление о новости
     const friends = (await env.DB.prepare('SELECT f.target_id AS id FROM social_follows f JOIN social_follows g ON g.follower_id = f.target_id AND g.target_id = f.follower_id WHERE f.follower_id = ? LIMIT 500').bind(u.id).all<{ id: number }>()).results.map((x) => x.id);
     await pushMany(env, friends, { kind: 'news', actorId: u.id, postId: id });
@@ -110,11 +170,16 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     const pid = validId(id);
     if (!pid) throw notFound();
-    const own = await env.DB.prepare("SELECT user_id FROM posts WHERE id = ? AND state = 'visible'").bind(pid).first<{ user_id: number }>();
-    if (!own || own.user_id !== u.id) throw notFound('Новость не найдена');
+    const own = await env.DB.prepare("SELECT user_id, kind, score, tag FROM posts WHERE id = ? AND state = 'visible'").bind(pid).first<{ user_id: number; kind: string; score: number | null; tag: string | null }>();
+    // Официальную новость правит любой администратор, остальные — только автор
+    if (!own || !(own.user_id === u.id || (own.kind === 'official' && u.role === 'admin'))) throw notFound('Публикация не найдена');
     await limitAction(env, 'news:edit:' + u.id, 30, 3600, 'Слишком много правок, попробуй позже');
-    const { title, text } = await validate(env, u.id, await body(req, 32 * 1024));
-    await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ? WHERE id = ?').bind(title, text, now(), pid).run();
+    const kind = kindOf(own.kind);
+    const b = await body<{ title?: unknown; body?: unknown; score?: unknown; tag?: unknown }>(req, 96 * 1024);
+    const { title, text } = await validate(env, u.id, b, kind);
+    const score = kind === 'review' && typeof b.score === 'number' && Number.isInteger(b.score) && b.score >= 1 && b.score <= 10 ? b.score : own.score;
+    const tag = kind === 'official' && typeof b.tag === 'string' && b.tag in OFFICIAL_TAGS ? b.tag : own.tag;
+    await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ?, score = ?, tag = ? WHERE id = ?').bind(title, text, now(), score, tag, pid).run();
     const row = await env.DB.prepare(`${SELECT} WHERE n.id = ?2`).bind(u.id, pid).first<any>();
     return json({ post: toPost(row, u.id, true) });
   });
@@ -124,9 +189,10 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     const pid = validId(id);
     if (!pid) throw notFound();
-    const p = await env.DB.prepare('SELECT user_id FROM posts WHERE id = ?').bind(pid).first<{ user_id: number }>();
+    const p = await env.DB.prepare('SELECT user_id, kind FROM posts WHERE id = ?').bind(pid).first<{ user_id: number; kind: string }>();
     if (!p) throw notFound();
-    if (p.user_id === u.id) await env.DB.prepare("UPDATE posts SET state = 'deleted' WHERE id = ?").bind(pid).run();
+    if (p.kind === 'official' && u.role === 'admin') await env.DB.prepare("UPDATE posts SET state = 'deleted' WHERE id = ?").bind(pid).run();
+    else if (p.user_id === u.id) await env.DB.prepare("UPDATE posts SET state = 'deleted' WHERE id = ?").bind(pid).run();
     else if (u.role === 'admin') await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(pid).run();
     else throw new HttpError(403, 'Можно удалить только свою новость');
     return json({ ok: true });
@@ -155,7 +221,7 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const b = await body<{ reason?: unknown }>(req);
     if (!pid || !REASONS.has(String(b.reason))) throw bad('Укажи причину жалобы');
     await limitAction(env, 'news:report:' + u.id, 20, 86400, 'Слишком много жалоб за день');
-    await env.DB.prepare('INSERT OR IGNORE INTO post_reports (post_id, reporter_id, reason, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM posts WHERE id = ?1 AND user_id <> ?2)').bind(pid, u.id, b.reason, now()).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO post_reports (post_id, reporter_id, reason, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM posts WHERE id = ?1 AND user_id <> ?2 AND kind <> 'official')").bind(pid, u.id, b.reason, now()).run();
     // Три жалобы — новость скрывается до решения модератора
     await env.DB.prepare(`UPDATE posts SET state = 'hidden' WHERE id = ?1 AND state = 'visible' AND (SELECT COUNT(*) FROM post_reports WHERE post_id = ?1 AND state = 'open') >= ${AUTO_HIDE}`).bind(pid).run();
     return json({ ok: true });

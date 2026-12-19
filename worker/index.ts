@@ -8,6 +8,8 @@ import { buildReport, fetchAnnouncements } from './lib/report';
 import type { EntryRow } from './lib/entries';
 import { sendReport } from './lib/notify';
 import { pushNotice } from './lib/notices';
+import { shikiCron } from './lib/shikimori';
+import { guardPlaybackEdge } from './lib/kodikPublic';
 
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -33,7 +35,8 @@ export default {
     setYaniBase(env.YANI_BASE);
     exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
     if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env));
-    else exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
+    else exec.waitUntil(shikiCron(env).catch(() => console.warn('Shikimori sync failed')));
+    if (ev.cron !== '0 4 * * 1') exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -48,6 +51,7 @@ export function protectApi(res: Response, keepCache = false): Response {
 
 async function handle(req: Request, env: Env, url: URL, exec: ExecutionContext) {
   try {
+    await guardPlaybackEdge(req,env,url);
     const m = router.match(req.method, url.pathname);
     if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
     return await m.h(req, { env, url, exec }, m.params);

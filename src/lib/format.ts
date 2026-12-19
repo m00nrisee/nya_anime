@@ -44,3 +44,11 @@ export function ago(unix: number, nowSec = Math.floor(Date.now() / 1000)) {
   const y = tash(nowSec).getUTCFullYear() === t.getUTCFullYear() ? '' : ' ' + t.getUTCFullYear();
   return `${t.getUTCDate()} ${MONTH_GEN[t.getUTCMonth()]}${y}`;
 }
+
+/** 14722800 → «14,7 млн», 8420 → «8,4 тыс.» */
+export function compactNum(n: number) {
+  const f = (v: number) => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace('.', ',');
+  if (n >= 1e6) return f(n / 1e6) + ' млн';
+  if (n >= 1e3) return f(n / 1e3) + ' тыс.';
+  return String(n);
+}

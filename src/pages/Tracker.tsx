@@ -4,11 +4,13 @@ import type { Entry, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
-import { PageHead } from '../components/layout';
+import { PageHead, PCard } from '../components/layout';
+
+type LooseFav = { animeId: number; title: string; url: string; poster: string | null; kind: string | null; year: number | null };
 import { plural, tash } from '../lib/format';
 import { Select } from '../components/ds';
 
-type Stats = { counts: Partial<Record<Status, number>>; episodes: number; hours: number; avgScore: number | null; months: { m: string; eps: number; mins: number }[]; genres: { name: string; n: number }[] };
+type Stats = { counts: Partial<Record<Status, number>>; episodes: number; hours: number; avgScore: number | null; months: { m: string; eps: number; mins: number }[]; genres: { name: string; n: number }[]; today?: number; week?: number[]; streakNow?: number; backlog?: { episodes: number; hours: number; titles: number } };
 type Today = { items: { entry: Entry; plan: string }[] };
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -20,6 +22,8 @@ export default function Tracker() {
   const [q, setQ] = useState('');
   const all = useLoad(() => api.get<{ items: Entry[] }>('/api/entries'), []);
   const stats = useLoad(() => api.get<Stats>('/api/stats'), []);
+  // Тайтлы только в избранном, без статуса в списке
+  const loose = useLoad(() => api.get<{ items: LooseFav[] }>('/api/favorites/only'), []);
 
   const counts = useMemo(() => {
     const c: Partial<Record<Status, number>> = {};
@@ -77,7 +81,7 @@ export default function Tracker() {
               </button>
             ))}
             <button role="tab" aria-selected={tab === 'favorites'} onClick={() => setSp({ tab: 'favorites' }, { replace: true })}>
-              <I.heartFill size={12} style={{ color: tab === 'favorites' ? 'var(--accent)' : 'var(--accent-soft)' }} />Избранное<span style={{ opacity: 0.6, fontWeight: 700 }}>{(all.data?.items || []).filter((e) => e.favorite).length}</span>
+              <I.heartFill size={14} style={{ color: tab === 'favorites' ? 'var(--accent)' : 'var(--accent-soft)' }} />Избранное<span style={{ opacity: 0.6, fontWeight: 700 }}>{(all.data?.items || []).filter((e) => e.favorite).length + (loose.data?.items.length ?? 0)}</span>
             </button>
           </div>
         </div>
@@ -85,10 +89,18 @@ export default function Tracker() {
         <div className="col" style={{ gap: 8 }}>
           {all.loading && !all.data ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={96} r={14} />) : null}
           {list.map((e) => <Row key={e.animeId} e={e} onPlus={() => plus(e)} onUpdate={(p) => update(e, p)} onRemove={() => remove(e)} />)}
-          {all.data && !list.length ? (
+          {tab === 'favorites' && loose.data?.items.length ? (
+            <div className="col" style={{ gap: 10, marginTop: list.length ? 14 : 0 }}>
+              <span className="sec-sub">Только в избранном · {loose.data.items.length}</span>
+              <div className="grid6">
+                {loose.data.items.map((f) => <PCard key={f.animeId} to={'/anime/' + f.url} poster={f.poster} title={f.title} meta={[f.kind, f.year].filter(Boolean).join(' · ')} />)}
+              </div>
+            </div>
+          ) : null}
+          {all.data && !list.length && !(tab === 'favorites' && loose.data?.items.length) ? (
             <div className="empty">
               {q ? 'Не найдено' : EMPTY[tab]}
-              {!q && (tab === 'watching' || tab === 'planned') ? <div style={{ marginTop: 12 }}><Link className="btn ghost sm" to="/top100">Топ-100</Link></div> : null}
+              {!q && (tab === 'watching' || tab === 'planned') ? <div style={{ marginTop: 12 }}><Link className="btn ghost sm" to="/top">Топ аниме</Link></div> : null}
             </div>
           ) : null}
         </div>
@@ -174,50 +186,89 @@ function TodayBox() {
   );
 }
 
+const WD_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const GOAL_KEY = 'nya.weekGoal';
+
+/** Рабочая панель трекера: что сделано сегодня и за неделю, огонёк серии дней, цель и «хвосты». Витрина для других — в профиле. */
 function StatsBox({ s }: { s: Stats | null }) {
+  const [goal, setGoal] = useState(() => Math.max(1, Number(localStorage.getItem(GOAL_KEY)) || 14));
+  const [editGoal, setEditGoal] = useState(false);
   if (!s) return <Skeleton h={300} r={22} />;
   const months = lastMonths(s.months);
   const max = Math.max(1, ...months.map((m) => m.eps));
-  const gmax = Math.max(1, ...s.genres.map((g) => g.n));
+  const week = s.week || [0, 0, 0, 0, 0, 0, 0];
+  const done = week.reduce((a, b) => a + b, 0);
+  const wmax = Math.max(1, ...week);
+  const pct = Math.min(1, done / goal);
+  const todayIdx = (new Date().getDay() + 6) % 7;
+  const R = 30, C = 2 * Math.PI * R;
+  const pace = Math.round(months.slice(-3).reduce((n, m) => n + m.eps, 0) / 3);
+  const saveGoal = (n: number) => { const v = Math.max(1, Math.min(500, n)); setGoal(v); localStorage.setItem(GOAL_KEY, String(v)); };
+  const streak = s.streakNow ?? 0;
   return (
-    <section className="card col" style={{ padding: 16, gap: 16 }}>
-      <h2 className="h3">Статистика</h2>
-      <div className="trk-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-        <Num v={s.counts.completed || 0} l="досмотрено" />
-        <Num v={s.episodes} l="серий" />
-        <Num v={s.hours} l="часов" />
+    <section className="card col trk-dash" style={{ padding: 16, gap: 16 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 className="h3">Мой прогресс</h2>
+        <span className={'streak-badge' + (streak >= 3 ? ' hot' : streak ? '' : ' off')} title="Дней подряд с просмотром">
+          <I.flame size={15} />{streak} {plural(streak, 'день', 'дня', 'дней')}
+        </span>
       </div>
-      {s.avgScore ? <div className="muted" style={{ fontSize: 14 }}>Средняя оценка: <b style={{ color: 'var(--text)' }}>{s.avgScore}</b></div> : null}
+
+      <div className="trk-goal">
+        <div className="trk-ring" aria-label={`Цель недели: ${done} из ${goal}`}>
+          <svg viewBox="0 0 72 72" aria-hidden="true">
+            <circle cx="36" cy="36" r={R} className="lvl-track" />
+            <circle cx="36" cy="36" r={R} className="lvl-bar" stroke={pct >= 1 ? 'var(--green, #3ecf8e)' : 'var(--accent)'} strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+          </svg>
+          <span>{pct >= 1 ? <I.check size={20} /> : <><b>{done}</b><small>из {goal}</small></>}</span>
+        </div>
+        <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
+          <b style={{ fontSize: 15 }}>{pct >= 1 ? 'Цель недели взята' : 'Цель недели'}</b>
+          {editGoal ? (
+            <div className="row" style={{ gap: 6 }}>
+              <button className="icon-btn sm" aria-label="Меньше" onClick={() => saveGoal(goal - 1)}><I.down size={14} /></button>
+              <b style={{ minWidth: 28, textAlign: 'center' }}>{goal}</b>
+              <button className="icon-btn sm" aria-label="Больше" onClick={() => saveGoal(goal + 1)}><I.up size={14} /></button>
+              <button className="link" onClick={() => setEditGoal(false)}>Готово</button>
+            </div>
+          ) : (
+            <span className="muted" style={{ fontSize: 13 }}>{pct >= 1 ? 'Можно поднять планку' : `Ещё ${goal - done} ${plural(goal - done, 'серия', 'серии', 'серий')} до цели`} · <button className="link" onClick={() => setEditGoal(true)}>изменить</button></span>
+          )}
+          <div className="trk-week" aria-label="Серии по дням этой недели">
+            {week.map((n, i) => (
+              <span key={i} className={i === todayIdx ? 'now' : i > todayIdx ? 'later' : ''} title={`${WD_SHORT[i]}: ${n}`}>
+                <i style={{ height: n ? Math.max(4, (n / wmax) * 26) : 2 }} /><em>{WD_SHORT[i]}</em>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="trk-tiles">
+        <div><span className="trk-ico" style={{ ['--c' as string]: '#ff8a98' }}><I.play size={14} /></span><b>{s.today ?? 0}</b><em>сегодня</em></div>
+        <div><span className="trk-ico" style={{ ['--c' as string]: '#7fb8ff' }}><I.layers size={14} /></span><b>{(s.backlog?.episodes ?? 0).toLocaleString('ru-RU')}</b><em>серий в хвостах</em></div>
+        <div><span className="trk-ico" style={{ ['--c' as string]: '#ffd86b' }}><I.clock size={14} /></span><b>{s.backlog?.hours ?? 0} ч</b><em>до конца «Смотрю»</em></div>
+      </div>
+
       <div className="col" style={{ gap: 8 }}>
-        <span style={{ fontSize: 14, fontWeight: 700 }}>Серий по месяцам</span>
-        <div className="row" role="img" aria-label={'Серий по месяцам: ' + months.map((m) => `${m.label} ${m.eps}`).join(', ')} style={{ alignItems: 'flex-end', gap: 4, height: 90 }}>
-          {months.map((m) => (
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 14, fontWeight: 700 }}>Темп по месяцам</span>
+          <span className="faint" style={{ fontSize: 12 }}>≈ {pace} в месяц</span>
+        </div>
+        <div className="row" role="img" aria-label={'Серий по месяцам: ' + months.map((m) => `${m.label} ${m.eps}`).join(', ')} style={{ alignItems: 'flex-end', gap: 4, height: 80 }}>
+          {months.map((m, i) => (
             <div key={m.key} className="col" style={{ flex: 1, alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${m.label}: ${m.eps} ${plural(m.eps, 'серия', 'серии', 'серий')}`}>
-              <div style={{ width: '100%', height: `${(m.eps / max) * 70}px`, minHeight: m.eps ? 3 : 1, background: m.eps ? 'var(--accent)' : '#ffffff1f', borderRadius: '4px 4px 1px 1px' }} />
+              <div className="trk-mbar" style={{ height: `${(m.eps / max) * 60}px`, minHeight: m.eps ? 3 : 1, opacity: i === months.length - 1 ? 1 : 0.55 + (i / months.length) * 0.4 }} />
               <span style={{ fontSize: 10, color: 'var(--faint)' }}>{m.label}</span>
             </div>
           ))}
         </div>
       </div>
-      {s.genres.length ? (
-        <div className="col" style={{ gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 700 }}>Любимые жанры</span>
-          {s.genres.map((g) => (
-            <div key={g.name} className="row" style={{ gap: 10, fontSize: 13 }}>
-              <span style={{ width: 110 }}>{g.name}</span>
-              <div className="grow" style={{ height: 6, borderRadius: 3, background: '#ffffff14' }}><div style={{ width: `${(g.n / gmax) * 100}%`, height: '100%', borderRadius: 3, background: 'var(--accent-soft)' }} /></div>
-              <span className="muted" style={{ width: 22, textAlign: 'right' }}>{g.n}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <Link className="link" to="/history" style={{ fontSize: 13, alignSelf: 'flex-start' }}>Вся история просмотров</Link>
     </section>
   );
 }
 
-function Num({ v, l }: { v: number; l: string }) {
-  return <div className="col" style={{ gap: 2 }}><span style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{v.toLocaleString('ru-RU')}</span><span className="muted" style={{ fontSize: 12 }}>{l}</span></div>;
-}
 
 function lastMonths(data: Stats['months']) {
   const d = tash(Math.floor(Date.now() / 1000));

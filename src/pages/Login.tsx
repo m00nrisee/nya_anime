@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { ApiError } from '../lib/api';
+import { useLoad } from '../components/ui';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { User } from '../../shared/types';
 import { Ambient } from '../components/ui';
@@ -21,6 +23,11 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const [reset, setReset] = useState<null | 'ask' | 'code'>(null);
   const [code, setCode] = useState('');
   const [info, setInfo] = useState('');
+  const [email, setEmail] = useState('');
+  const [pending, setPending] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
+  const cfg = useLoad(() => api.get<{ email: boolean }>('/api/auth/config'), []);
+  const needEmail = !!cfg.data?.email;
   const reg = mode === 'register';
   const next = sp.get('next')?.startsWith('/') ? sp.get('next')! : '/';
 
@@ -29,11 +36,13 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     setErr('');
     setBusy(true);
     try {
-      const r = await api.post<{ user: User }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone() } : { login, password });
-      setUser(r.user);
+      const r = await api.post<{ user?: User; pending?: boolean; email?: string }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone(), ...(needEmail ? { email } : {}) } : { login, password });
+      if (r.pending) { setPending(r.email ?? email); return; }
+      setUser(r.user!);
       nav(next, { replace: true });
     } catch (e: any) {
       setErr(e.message);
+      setUnverified(!reg && e instanceof ApiError && e.status === 403);
     } finally {
       setBusy(false);
     }
@@ -58,6 +67,29 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
+  const resend = async () => {
+    setBusy(true);
+    try { setInfo((await api.post<{ message: string }>('/api/auth/email/resend', { login })).message); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+
+  if (pending) return (
+    <div className="page">
+      <Ambient />
+      <main className="wrap" style={{ display: 'flex', justifyContent: 'center', paddingTop: 72 }}>
+        <div className="card col login-card" style={{ alignItems: 'center', textAlign: 'center' }}>
+          <span className="mail-ico" aria-hidden="true"><I.send size={26} /></span>
+          <h1 className="h2" style={{ fontSize: 24 }}>{t('Проверь почту')}</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{t('Мы отправили ссылку на')} <b style={{ color: 'var(--hi)' }}>{pending}</b>. {t('Открой письмо и нажми «Подтвердить почту» — после этого ты сразу войдёшь.')}</p>
+          <p className="faint" style={{ margin: 0, fontSize: 13 }}>{t('Письма нет пару минут — загляни в «Спам» или запроси ещё раз.')}</p>
+          {info ? <div className="ok-note" role="status">{info}</div> : null}
+          {err ? <div className="err" role="alert">{err}</div> : null}
+          <button className="btn ghost" disabled={busy} onClick={resend}>{t('Отправить письмо ещё раз')}</button>
+          <Link className="link" to="/login">{t('Ко входу')}</Link>
+        </div>
+      </main>
+    </div>
+  );
+
   if (!reg && reset) return (
     <div className="page">
       <Ambient />
@@ -65,11 +97,11 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
         <form onSubmit={resetSubmit} className="card col login-card">
           <h1 className="h2" style={{ fontSize: 24 }}>{t('Новый пароль')}</h1>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            {reset === 'ask' ? t('Пришлём шестизначный код в Telegram, если он привязан к аккаунту. Без Telegram сбросить пароль пока может только владелец сайта.') : info}
+            {reset === 'ask' ? t('Пришлём ссылку на почту аккаунта и код в Telegram, если он привязан.') : <>{info} {t('Пришла ссылка в письме — просто открой её. Код из Telegram введи ниже.')}</>}
           </p>
           <label className="lbl">
-            {t('Логин')}
-            <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={32} autoFocus={reset === 'ask'} readOnly={reset === 'code'} />
+            {t('Логин или почта')}
+            <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={254} autoFocus={reset === 'ask'} readOnly={reset === 'code'} />
           </label>
           {reset === 'code' ? (
             <>
@@ -85,7 +117,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
             </>
           ) : null}
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reset === 'ask' ? t('Прислать код') : t('Сохранить и войти')}</button>
+          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reset === 'ask' ? t('Прислать ссылку') : t('Сохранить и войти')}</button>
           <div className="row" style={{ justifyContent: 'space-between', fontSize: 14 }}>
             <button type="button" className="link-btn" onClick={() => { setReset(null); setErr(''); setCode(''); }}>{t('← Ко входу')}</button>
             {reset === 'code' ? <button type="button" className="link-btn" disabled={busy} onClick={() => { setReset('ask'); setCode(''); setErr(''); }}>{t('Прислать заново')}</button> : null}
@@ -106,6 +138,13 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
             <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={32} autoFocus />
             {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Латиница, цифры, точка, дефис')}</span> : null}
           </label>
+          {reg && needEmail ? (
+            <label className="lbl">
+              {t('Почта')}
+              <input className="field" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} placeholder="you@example.com" />
+              <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Пришлём ссылку для подтверждения. Нужна и для сброса пароля, другим не показывается.')}</span>
+            </label>
+          ) : null}
           {reg ? (
             <label className="lbl">
               {t('Как тебя называть')}
@@ -118,6 +157,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
             {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Не короче 8 символов')}</span> : null}
           </label>
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
+          {unverified ? <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="btn ghost sm" disabled={busy} onClick={resend}>{t('Прислать письмо ещё раз')}</button>{info ? <span className="faint" style={{ fontSize: 13 }}>{info}</span> : null}</div> : null}
           <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reg ? t('Создать аккаунт') : t('Войти')}</button>
           {!reg && passkeysSupported() ? (
             <>

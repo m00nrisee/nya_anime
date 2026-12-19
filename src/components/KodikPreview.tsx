@@ -99,7 +99,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
 
  </div>;
 }
-export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls}:{animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
+export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls,apiBase}:{apiBase:string;animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const [resumeNotice,setResumeNotice]=useState('');
@@ -114,20 +114,20 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
  async function openFor(ep:number,tr:string){
   if(!tr||!available(ep).some(t=>t.id===tr))return;
   const n=++generation.current;setBusy(true);setError('');setResumeNotice('');setSource(null);
-  try{const raw=await api.get<PlaybackSource>('/api/playback/preview-source/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));if(n!==generation.current)return;const resolved=safeSource(raw,animeId,ep,tr);if(resolved){
+  try{const raw=await api.get<PlaybackSource>(apiBase+'source/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));if(n!==generation.current)return;const resolved=safeSource(raw,animeId,ep,tr);if(resolved){
     const key=sourceKey(resolved);
     previous.current=checkpoints.current.get(key)??null;
     if(syncEnabled){
      try{
       const hash=await hashSource(resolved.url);
-      const saved=await api.get<{checkpoint:unknown;sourceHash:string}>('/api/playback/preview-resume/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));
+      const saved=await api.get<{checkpoint:unknown;sourceHash:string}>(apiBase+'resume/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));
       if(n!==generation.current)return;
       if(saved.sourceHash===hash){hashes.current.set(key,hash);if(!previous.current)previous.current=parseKodikResume(saved.checkpoint);}
       else setResumeNotice('Источник изменился; сохранённая позиция не перенесена.');
      }catch(e){if(n===generation.current)setResumeNotice('Не удалось загрузить позицию аккаунта.'+(e instanceof ApiError?' HTTP '+e.status:''));}
     }
     if(n===generation.current)setSource(resolved);
-   }else setError(raw.state==='disabled'?'Локальный просмотр не разрешён в настройках.':'Выбранный разрешённый источник недоступен.');}
+   }else setError(raw.state==='disabled'?'Просмотр недоступен.':'Выбранный разрешённый источник недоступен.');}
   catch{if(n===generation.current)setError('Не удалось открыть источник.');}finally{if(n===generation.current)setBusy(false);}
  }
  // Load the authorized catalog and account preference once, then automatically
@@ -136,8 +136,8 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
   const n=++generation.current;setBusy(true);setError('');setSource(null);setCatalog(null);
   try{
    const [c,saved]=await Promise.all([
-    api.get<PlaybackCatalog>('/api/playback/preview-catalog/'+animeId),
-    syncEnabled?api.get<{preferredTrack:string|null;episode:number|null}>('/api/playback/preview-resume/'+animeId).catch(()=>null):Promise.resolve(null)
+    api.get<PlaybackCatalog>(apiBase+'catalog/'+animeId),
+    syncEnabled?api.get<{preferredTrack:string|null;episode:number|null}>(apiBase+'resume/'+animeId).catch(()=>null):Promise.resolve(null)
    ]);
    if(n!==generation.current)return;
    if(saved?.preferredTrack&&!preferredTrack.current)preferredTrack.current=saved.preferredTrack;
@@ -162,7 +162,7 @@ export function KodikPreview({animeId,episode,hasMalId,prefs,onPrefs,nextEpisode
   if(old?.busy){if(force)pendingWrites.current.set(key,{source:s,checkpoint:cp,watch});return;}
   if(!force&&old&&at-old.at<30000)return;
   writes.current.set(key,{at,busy:true});
-  api.put('/api/playback/preview-resume/'+animeId,{episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp,watch})
+  api.put(apiBase+'resume/'+animeId,{episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp,watch})
    .then(()=>setResumeNotice(''))
    .catch(()=>{setResumeNotice('Позиция пока не сохранена; повторю при просмотре.');})
    .finally(()=>{writes.current.set(key,{at,busy:false});const pending=pendingWrites.current.get(key);if(pending){pendingWrites.current.delete(key);persist(pending.source,pending.checkpoint,true,pending.watch);}});

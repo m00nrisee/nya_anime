@@ -13,65 +13,99 @@ import { readKodikHistory,writeKodikCredit } from './kodikProgressStore';
 import {lookupEpisodeDetails} from './episodeDetails';
 import {readEpisodeMarks,writeEpisodeMark,clearEpisodeMark} from './kodikEpisodeMarks';
 import { playbackStatus } from './playback';
+import {publicPlaybackConfig,publicTitleAllowed,limitPublicPlayback} from './kodikPublic';
 import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './kodikLookup';
 import { authorizedTitle,parsePreviewOrigins } from './kodikSource';
 import guidesArchive from '../data/guides.json';
 const posInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 
+const loopback=(url:URL)=>['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+const localAccountEnabled=(env:Env,url:URL)=>env.KODIK_PROGRESS_PREVIEW==='1'&&env.LOCAL_BOOTSTRAP==='1'&&env.KODIK_EMBED_PREVIEW==='1'&&env.KODIK_CATALOG_PREVIEW==='1'&&loopback(url);
+function configuredMode(req:Request,env:Env,url:URL,publicMode:boolean){
+ if(publicMode)return publicPlaybackConfig(req,env,url);
+ if(!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return null;
+ return {token:env.KODIK_API_TOKEN,country:env.KODIK_PREVIEW_COUNTRY,ids:env.KODIK_AUTHORIZED_SHIKIMORI_IDS,origins:parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS)};
+}
+function sanitizePublic<T extends {state:string;reason?:string}>(value:T,publicMode:boolean){
+ return publicMode&&value.state!=='available'?{state:value.state,reason:value.reason}:value;
+}
+async function publicAnime(req:Request,env:Env,url:URL,id:string){
+ const config=publicPlaybackConfig(req,env,url);
+ if(!config||!/^\d{1,10}$/.test(id)||Number(id)<1)return null;
+ await limitPublicPlayback(req,env);
+ const a=await getAnime(id).catch(()=>null);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!publicTitleAllowed(config,a.shikimoriId)||a.statusAlias==='announcement')return null;
+ const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
+ const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
+ if(!kind||!posInt(aired)||aired>100000)return null;
+ return {a,config,aired,kind};
+}
 export function registerKodikRoutes(router:Router<Ctx>){
-router.get('/api/playback/status', () => json(playbackStatus()));
-router.get('/api/playback/preview-time',async(req,{env,url})=>{
- if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new HttpError(403,'Локальная статистика отключена');
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ router.get('/api/playback/status',(req,{env,url})=>json(publicPlaybackConfig(req,env,url)?{state:'available'}:playbackStatus()));
+ router.get('/api/playback/public-availability/:id',async(req,{env,url},{id})=>json({animeId:Number(id),available:!!await publicAnime(req,env,url,id)}));
+ registerMode(router,false);registerMode(router,true);registerCommonRoutes(router);
+}
+function registerMode(router:Router<Ctx>,publicMode:boolean){
+ const path=(name:string)=>'/api/playback/'+(publicMode?'public-':'preview-')+name;
+ const fetcher=(env:Env)=>kodikPreviewFetcher(!publicMode&&env.KODIK_LOCAL_BRIDGE==='1');
+ const skipEnabled=(env:Env)=>publicMode?env.ANISKIP_PUBLIC==='1':env.ANISKIP_PREVIEW==='1';
+ async function account(req:Request,env:Env,url:URL){
+  if(publicMode?!publicPlaybackConfig(req,env,url):!localAccountEnabled(env,url))throw new HttpError(403,'Сохранение просмотра отключено');
+  const u=await requireUser(req,env);if(!publicMode&&u.role!=='admin')throw new HttpError(403,'Только для админа');
+  if(publicMode)await limitPublicPlayback(req,env,req.method==='GET'?'read':'write');
+  return u;
+ }
+router.get(path('time'),async(req,{env,url})=>{
+ const u=await account(req,env,url);
  return json(await readWatchTime(env,u.id));
 });
-// Local metadata smoke only; not an embed or a public proxy.
-router.get('/api/playback/preview-catalog/:id', async (req,{env,url},{id})=>{
-  if(env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({state:'disabled',reason:'provider_not_configured'});
-  const u=await requireUser(req,env);
-  if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+// Metadata only; public access requires title and territory authorization.
+router.get(path('catalog/:id'), async (req,{env,url},{id})=>{
+  if(publicMode?!publicPlaybackConfig(req,env,url):env.KODIK_CATALOG_PREVIEW!=='1'||!loopback(url))return json({state:'disabled',reason:'provider_not_configured'});
+  if(publicMode)await limitPublicPlayback(req,env);
+  else{const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');}
   if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
-  if(!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json({state:'unavailable',reason:'provider_unavailable'});
+  const cfg=configuredMode(req,env,url,publicMode);
+  if(!cfg)return json({state:'unavailable',reason:'provider_unavailable'});
   const a=await getAnime(id).catch(()=>null);
-  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement')return json({state:'unavailable',reason:'title_not_available'});
+  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement'||(publicMode&&!authorizedTitle(cfg.ids,a.shikimoriId)))return json({state:'unavailable',reason:'title_not_available'});
   const total=a.episodes?.count??0, aired=a.episodes?.aired|| (a.statusAlias==='released'?(total|| (a.kindAlias==='movie'?1:0)):0);
   if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
   const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
   if(!kind)return json({state:'unavailable',reason:'title_not_available'});
-  return json(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
+  return json(sanitizePublic(await lookupKodikCatalog({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:cfg.country},cfg.token,fetcher(env)),publicMode));
 });
 
-// Local, explicit per-title authorization only. No public embed route.
-router.get('/api/playback/preview-source/:id', async(req,{env,url},{id})=>{
+// Direct provider iframe with separate explicit per-title authorization.
+router.get(path('source/:id'), async(req,{env,url},{id})=>{
  const disabled={state:'disabled',reason:'provider_not_configured'};
  const unavailable={state:'unavailable',reason:'title_not_available'};
- if(env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json(disabled);
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ if(publicMode?!publicPlaybackConfig(req,env,url):env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!loopback(url))return json(disabled);
+ if(publicMode)await limitPublicPlayback(req,env);
+ else{const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');}
  const episode=url.searchParams.get('episode')??'',track=url.searchParams.get('track')??'';
  if(!/^\d{1,10}$/.test(id)||!/^\d{1,6}$/.test(episode)||!/^\d{1,10}$/.test(track)||Number(episode)<1||Number(track)<1)throw bad('Некорректный выбор');
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)return json(disabled);
+ const cfg=configuredMode(req,env,url,publicMode);
+ if(!cfg?.origins.length)return json(disabled);
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
  const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
  if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
- return json(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,Number(episode),track,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1')));
+ return json(sanitizePublic(await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired:Math.min(aired,total||aired),kind,country:cfg.country},cfg.token,Number(episode),track,cfg.origins,fetcher(env)),publicMode));
 });
 
 
- // Local account writes only; same source permission checks as preview-source.
-router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
- if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))
-  throw new HttpError(403,'Сохранение локального прогресса отключено');
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ // Account writes remain scoped to the signed-in user and the same source checks.
+router.post(path('progress/:id'),async(req,{env,url},{id})=>{
+ const u=await account(req,env,url);
  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw new HttpError(403,'Источник не настроен');
+ const cfg=configuredMode(req,env,url,publicMode);
+ if(!cfg?.origins.length)throw new HttpError(403,'Источник не настроен');
  const c=await body<Record<string,unknown>>(req,32768);
  if(!posInt(c.episode)||c.episode>100000)throw bad('Некорректная серия');
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
  const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const aired=Math.min(rawAired,total||rawAired);
  const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
@@ -85,10 +119,10 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
  const skipTimes=new Map<number,{duration:number;segments:readonly import('../../shared/skipTimes').SkipSegment[]}>();
  if(c.kind==='played'){
   if(typeof c.trackId!=='string'||!/^\d{1,10}$/.test(c.trackId)||!posInt(c.season)||!validVideoDuration(c.duration))throw bad('Некорректный источник');
-  const source=await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},env.KODIK_API_TOKEN,c.episode,c.trackId,origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
+  const source=await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:cfg.country},cfg.token,c.episode,c.trackId,cfg.origins,fetcher(env));
   if(source.state!=='available'||source.season!==c.season)throw new HttpError(409,'Источник не подтверждён');
   if(Array.isArray(c.approvedSkips)&&c.approvedSkips.length){
-   const times=env.ANISKIP_PREVIEW==='1'&&a.malId?await lookupAniSkip(a.malId,c.episode,c.duration).catch(()=>null):null;
+   const times=skipEnabled(env)&&a.malId?await lookupAniSkip(a.malId,c.episode,c.duration).catch(()=>null):null;
    if(times?.state==='available')skipTimes.set(c.episode,{duration:times.duration,segments:times.segments});
    else c.approvedSkips=[]; // still mark terminal episode; unverifiable time contributes nothing
   }
@@ -103,48 +137,51 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
 
 
 async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
- if(env.KODIK_PROGRESS_PREVIEW!=='1'||env.LOCAL_BOOTSTRAP!=='1'||env.KODIK_EMBED_PREVIEW!=='1'||env.KODIK_CATALOG_PREVIEW!=='1'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))
-  throw new HttpError(403,'Сохранение позиции отключено');
- const u=await requireUser(req,env);if(u.role!=='admin')throw new HttpError(403,'Только для админа');
+ const u=await account(req,env,url);
+ const cfg=configuredMode(req,env,url,publicMode);
+ if(!cfg?.origins.length)throw bad('Источник недоступен');
  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(env.KODIK_AUTHORIZED_SHIKIMORI_IDS,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
  const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
- const origins=parsePreviewOrigins(env.KODIK_PREVIEW_ORIGINS);
- if(!kind||!posInt(aired)||aired>100000||!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw bad('Источник недоступен');
- return {u,malId:a.malId,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
+ if(!kind||!posInt(aired)||aired>100000)throw bad('Источник недоступен');
+ return {u,malId:a.malId,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:cfg.country},origins:cfg.origins,token:cfg.token};
 }
 // Read the same account-scoped history when restoring the local episode grid.
-router.get('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
+router.get(path('progress/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
  const h=await readKodikHistory(env,c.u.id,c.ctx.animeId);
  return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired),marks:await readEpisodeMarks(env,c.u.id,c.ctx.animeId,c.ctx.aired)});
 });
-router.put('/api/playback/preview-mark/:id',async(req,{env,url},{id})=>{
+router.put(path('mark/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);const b=await body<Record<string,unknown>>(req,2048);
  if(!posInt(b.episode)||b.episode>c.ctx.aired||typeof b.watched!=='boolean')throw bad('Некорректная отметка');
  await writeEpisodeMark(env,c.u.id,c.ctx.animeId,b.episode,b.watched);
  return json({ok:true});
 });
-router.get('/api/playback/preview-episodes/:id',async(req,{env,url},{id})=>{
- const c=await kodikResumeContext(req,env,url,id);const page=Number(url.searchParams.get('page')??1);
- if(!posInt(page)||page>Math.ceil(c.ctx.aired/100))throw bad('Некорректная страница');
- if(!c.malId)return json({page,episodes:[]});
+router.get(path('episodes/:id'),async(req,{env,url},{id})=>{
+ const c=publicMode?await publicAnime(req,env,url,id):null;
+ const local=publicMode?null:await kodikResumeContext(req,env,url,id);
+ if(publicMode&&!c)throw notFound('Тайтл недоступен');
+ const aired=c?.aired??local?.ctx.aired??0,malId=c?.a.malId??local?.malId;
+ const page=Number(url.searchParams.get('page')??1);
+ if(!posInt(page)||page>Math.ceil(aired/100))throw bad('Некорректная страница');
+ if(!malId)return json({page,episodes:[]});
  const cache=(globalThis as unknown as {caches?:{default?:Cache}}).caches?.default;
- const key=new Request('https://episode-metadata.invalid/mal/'+c.malId+'/'+page+'/'+c.ctx.aired);
+ const key=new Request('https://episode-metadata.invalid/mal/'+malId+'/'+page+'/'+aired);
  try{const hit=await cache?.match(key);if(hit)return json({page,episodes:await hit.json()});}catch{/* optional cache */}
- const episodes=await lookupEpisodeDetails(c.malId,page,c.ctx.aired);
+ const episodes=await lookupEpisodeDetails(malId,page,aired);
  if(episodes.length)try{await cache?.put(key,new Response(JSON.stringify(episodes),{headers:{'content-type':'application/json','cache-control':'public,max-age=3600'}}));}catch{/* no cache */}
  return json({page,episodes});
 });
 async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
  if(!posInt(ep)||ep>c.ctx.aired||typeof track!=='string'||!/^\d{1,10}$/.test(track))throw bad('Некорректный выбор');
- const source=await lookupKodikSource(c.ctx,c.token,ep,track,c.origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));
+ const source=await lookupKodikSource(c.ctx,c.token,ep,track,c.origins,fetcher(env));
  if(source.state!=='available')throw new HttpError(409,'Источник не подтверждён');
  return {ep,track,season:source.season,hash:await sha256(source.url)};
 }
-router.get('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
+router.get(path('resume/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
  const track=url.searchParams.get('track');
  if(!track){
@@ -156,7 +193,7 @@ router.get('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
  let checkpoint=null;try{if(row)checkpoint=parseKodikResume(JSON.parse(row.checkpoint));}catch{/* invalid old record */}
  return json({checkpoint,sourceHash:s.hash});
 });
-router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
+router.put(path('resume/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
  const b=await body<Record<string,unknown>>(req,32768);
  const checkpoint=parseKodikResume(b.checkpoint);
@@ -173,7 +210,7 @@ router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
   const observed=w&&parseKodikResume(w.checkpoint);
   if(!w||typeof w.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(w.id)||!observed||Math.abs(observed.duration-checkpoint.duration)>.25)throw bad('Некорректная сессия просмотра');
   let segments:readonly import('../../shared/skipTimes').SkipSegment[]=[];
-  if(observed.approvedSkips?.length&&env.ANISKIP_PREVIEW==='1'&&c.malId){
+  if(observed.approvedSkips?.length&&skipEnabled(env)&&c.malId){
    const times=await lookupAniSkip(c.malId,s.ep,observed.duration).catch(()=>null);
    if(times?.state==='available'&&Math.abs(times.duration-observed.duration)<=.25)segments=times.segments;
   }
@@ -184,10 +221,13 @@ router.put('/api/playback/preview-resume/:id',async(req,{env,url},{id})=>{
 });
 
 
-router.get('/api/anime/:id/skip-times', async (_req, { env, url }, { id }) => {
-  // Доступ только в локальном opt-in. До проверки условий источника production не проксирует запросы.
-  if (env.ANISKIP_PREVIEW !== '1' || !['localhost','127.0.0.1','[::1]'].includes(url.hostname))
+}
+function registerCommonRoutes(router:Router<Ctx>){
+router.get('/api/anime/:id/skip-times', async (req, { env, url }, { id }) => {
+  const publicMode=!loopback(url);
+  if (publicMode?env.ANISKIP_PUBLIC!=='1'||!publicPlaybackConfig(req,env,url):env.ANISKIP_PREVIEW!=='1')
     return json({state:'disabled',duration:0,segments:[]});
+  if(publicMode&&!await publicAnime(req,env,url,id))return json({state:'disabled',duration:0,segments:[]});
   const episodeRaw = url.searchParams.get('episode') ?? '';
   const durationRaw = url.searchParams.get('duration') ?? '';
   const episode = Number(episodeRaw), duration = Number(durationRaw), animeId = Number(id);

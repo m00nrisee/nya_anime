@@ -27,7 +27,8 @@ export default function WatchPreview() {
   return <Preview key={r.data.anime.id + ':' + (query.get('episode') ?? '')} data={r.data} requested={query.get('episode')} />;
 }
 
-export function Preview({ data, requested, embedded=false,onSynced }: { data: AnimeResponse; requested: string | null; embedded?:boolean;onSynced?:()=>void }) {
+export function Preview({ data, requested, embedded=false,onSynced,publicMode=false,accountAllowed=true }: { data: AnimeResponse; requested: string | null; embedded?:boolean;onSynced?:()=>void;publicMode?:boolean;accountAllowed?:boolean }) {
+  const apiBase='/api/playback/'+(import.meta.env.DEV&&!publicMode?'preview-':'public-');
   const { anime, entry } = data;
   const count = airedEpisodes(anime);
   const watched = Math.min(count, Math.max(0, entry?.episode ?? 0));
@@ -60,7 +61,8 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};
   },[settingsOpen]);
   const [credits,setCredits] = useState<EpisodeCredit[]>([]);
-  const [syncEnabled,setSyncEnabled]=useState(embedded);
+  const [syncPreference,setSyncEnabled]=useState(embedded);
+  const syncEnabled=accountAllowed&&syncPreference;
   const [queue,setQueue]=useState<QueuedClaim[]>([]);
   const [syncError,setSyncError]=useState('');
   
@@ -71,7 +73,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   useEffect(()=>{
     if(!syncEnabled)return;
     let alive=true;
-    api.get<{contiguous:number;episodes:[number,EpisodeCredit['kind']][];marks:[number,boolean][]}>(`/api/playback/preview-progress/${anime.id}`)
+    api.get<{contiguous:number;episodes:[number,EpisodeCredit['kind']][];marks:[number,boolean][]}>(`${apiBase}progress/${anime.id}`)
       .then(r=>{if(alive){setAccountHistory(new Map(r.episodes));setManualMarks(old=>mergeEpisodeMarks(r.marks??[],old,touchedMarks.current));setSyncedEpisode(old=>Math.max(old,r.contiguous));setHistoryWarning('');}})
       .catch(e=>{if(alive)setHistoryWarning('Не удалось загрузить отметки серий.'+(e instanceof ApiError?' HTTP '+e.status:''));});
     return()=>{alive=false;};
@@ -88,7 +90,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     if(!next)return;
     const [ep,change]=next;
     inFlight.current=true;setMarkBusy(ep);
-    api.put<{ok:boolean}>('/api/playback/preview-mark/'+anime.id,{episode:ep,watched:change.value})
+    api.put<{ok:boolean}>(apiBase+'mark/'+anime.id,{episode:ep,watched:change.value})
       .then(r=>{
         if(r?.ok!==true)throw new Error('Отметка не подтверждена');
         setPendingMarks(old=>acknowledgeEpisodeMark(old,ep,change.revision));
@@ -102,7 +104,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
     if(!syncEnabled||!queue.length||syncError||inFlight.current||markBusy!==null||(!markError&&Object.keys(pendingMarks).length>0))return;
     inFlight.current=true;
     const {markRevision:atClaim,...claim}=queue[0];
-    api.post<{state:'saved';changed:boolean;contiguous:number;kind:EpisodeCredit['kind']|null}>(`/api/playback/preview-progress/${anime.id}`,claim)
+    api.post<{state:'saved';changed:boolean;contiguous:number;kind:EpisodeCredit['kind']|null}>(`${apiBase}progress/${anime.id}`,claim)
       .then(result=>{
         if(result.state!=='saved')throw new Error('Сохранение не подтверждено');
         setSyncedEpisode(result.contiguous);
@@ -153,7 +155,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
   
   const page = episodeWindow(count, pageAnchor,20);
   const metadataPage=Math.floor(Math.max(0,page.start-1)/100)+1;
-  const meta=useLoad(()=>anime.malId?api.get<{page:number;episodes:EpisodeDetails[]}>(`/api/playback/preview-episodes/${anime.id}?page=${metadataPage}`):Promise.resolve({page:metadataPage,episodes:[]}),[anime.id,metadataPage]);
+  const meta=useLoad(()=>anime.malId?api.get<{page:number;episodes:EpisodeDetails[]}>(`${apiBase}episodes/${anime.id}?page=${metadataPage}`):Promise.resolve({page:metadataPage,episodes:[]}),[anime.id,metadataPage]);
   const episodeMeta=new Map((meta.data?.page===metadataPage?meta.data.episodes:[]).map(e=>[e.number,e]));
   const episodeList=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{const list=episodeList.current;const active=list?.querySelector<HTMLElement>('.watch-episode-card.selected');if(list&&active){const a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom)list.scrollTop+=a.top-b.top-(list.clientHeight-active.offsetHeight)/2;}},[selected,page.start]);
@@ -189,7 +191,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
             <Checkbox checked={skipFillers} disabled={!marks.length} onChange={v=>changePrefs({skipFillers:v})} label="Пропускать филлеры и пересказы" />
             <Checkbox checked={theater} onChange={v=>changePrefs({theater:v})} label="Широкий экран" />
           </div>
-          <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранять прогресс и озвучку" />
+          {accountAllowed?<Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранять прогресс и озвучку" />:<Link className="link" to={'/login?next='+encodeURIComponent('/anime/'+anime.url+'#t-watch')}>Войти, чтобы сохранять прогресс</Link>}
           {warning?<div className="watch-sync-warning" role="status">
             <strong>Синхронизация аккаунта</strong>
             {historyWarning?<div>{historyWarning} <button className="link" onClick={()=>setHistoryAttempt(v=>v+1)}>Повторить загрузку</button></div>:null}
@@ -197,7 +199,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
             {syncError?<div>{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить сохранение</button></div>:null}
             {resumeNotice?<div>{resumeNotice} <button className="link" onClick={retryResume}>Перезагрузить плеер</button></div>:null}
           </div>:null}
-          {!syncEnabled&&Object.keys(pendingMarks).length>0?<small className="muted">Отметки только в этой вкладке. Включи сохранение, чтобы синхронизировать.</small>:null}
+          {!syncEnabled&&Object.keys(pendingMarks).length>0?<small className="muted">Отметки только в этой вкладке. {accountAllowed?'Включи сохранение, чтобы синхронизировать.':'Войди, чтобы сохранять отметки.'}</small>:null}
           {selected!==null?<button type="button" className="watch-top-button" onClick={()=>markEpisode(selected)}>{isDone(selected)?'Отметить непросмотренной':'Отметить просмотренной'}</button>:null}
           {currentKind&&selected!==null&&!isDone(selected)?<button className="watch-top-button" onClick={()=>{skipEpisode();setSettingsOpen(false);}}>Пропустить {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
           {skipFillers&&next.skipped>0&&next.episode===null&&selected!==null?<button className="watch-top-button" onClick={()=>creditRange(selected+1,count)}>Пропустить оставшиеся филлеры</button>:null}
@@ -218,7 +220,7 @@ export function Preview({ data, requested, embedded=false,onSynced }: { data: An
         {!embedded?<><Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link><div className="watch-preview-heading"><Poster src={anime.poster} alt="" style={{width:48,borderRadius:8}}/><h1>{anime.title}</h1></div></>:null}
         <div className={`watch-preview-grid${theater?' theater':''}`}>
           <section className="watch-preview-main" aria-label="Просмотр">
-            {selected!==null?<KodikPreview key={anime.id} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
+            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
           </section>
           <div className="watch-episodes-slot">
           <aside className="watch-preview-episodes">

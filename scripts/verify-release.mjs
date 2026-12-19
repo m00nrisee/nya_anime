@@ -9,4 +9,4 @@ for (const name of js) {
     throw new Error('Локальный предпросмотр плеера попал в production: ' + name);
   }
 }
-console.log('Production assets: local-only playback preview excluded (' + js.length + ' JS files).');
+console.log('Production assets: local-only playback routes excluded (' + js.length + ' JS files).');

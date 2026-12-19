@@ -2,7 +2,7 @@ import {useLoad} from './ui';
 import {api} from '../lib/api';
 const format=(seconds:number)=>{const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60);return h+' ч '+m+' мин';};
 export function SiteWatchTime(){
- const r=useLoad(()=>api.get<{playedSeconds:number;creditedSeconds:number}>('/api/playback/preview-time'),[]);
+ const r=useLoad(()=>api.get<{playedSeconds:number;creditedSeconds:number}>('/api/playback/'+(import.meta.env.DEV?'preview-time':'public-time')),[]);
  if(!r.data)return null;
  return <section className="card pad col" style={{gap:8}}>
   <h2 className="h3">Просмотр на Nya Anime</h2>

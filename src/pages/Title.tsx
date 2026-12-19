@@ -19,7 +19,7 @@ import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
-const InlineWatch=import.meta.env.DEV?lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview}))):null;
+const InlineWatch=lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview})));
 
 type Resp = { anime: AnimeFull; entry: Entry | null; archive: { rank: number; hooks: string; why: string; mal: number } | null };
 
@@ -35,6 +35,9 @@ export default function Title() {
   useEffect(() => setEntry(r.data?.entry ?? null), [r.data]);
   // Отметил серию в подсказке «Досмотрел?» или в другой вкладке
   const animeId = r.data?.anime.id;
+  const localWatch=import.meta.env.DEV&&user?.role==='admin';
+  const publicAccess=useLoad(()=>animeId&&!localWatch?api.get<{animeId:number;available:boolean}>('/api/playback/public-availability/'+animeId):Promise.resolve({animeId:animeId??0,available:false}),[animeId,localWatch]);
+  const showWatch=localWatch||!!(publicAccess.data?.animeId===animeId&&publicAccess.data?.available);
   const reload = useRef(r.reload);
   reload.current = r.reload;
   useEffect(() => {
@@ -111,9 +114,8 @@ export default function Title() {
 
   const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
-  const localWatch=!!InlineWatch&&user?.role==='admin';
-  const nav = [
-    ...(localWatch?[{id:'t-watch',label:'Смотреть'}]:[]),
+   const nav = [
+    ...(showWatch?[{id:'t-watch',label:'Смотреть'}]:[]),
     ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
     { id: 't-similar', label: 'Похожие' },
@@ -140,7 +142,7 @@ export default function Title() {
               {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
             <div className="t-actions">
-              {localWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
+              {showWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
@@ -163,7 +165,7 @@ export default function Title() {
           </div>
         </section>
 
-        {localWatch&&InlineWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
+        {showWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id+':'+(user?.id??'guest')+':'+localWatch} publicMode={!localWatch} accountAllowed={!!user} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
         <SectionNav items={nav} />
 
         <div className="title-details">

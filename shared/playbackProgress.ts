@@ -16,6 +16,7 @@ export interface PlaybackCheckpoint {
   played: PlayedRange[];
   covered: number;
   complete: boolean;
+  tailSkipped?: PlayedRange; // явный переход в последние 20 секунд без ED
   approvedSkips?: PlayedRange[]; // явно пропущенные подтверждённые OP/ED, не фактический просмотр
 }
 
@@ -48,9 +49,10 @@ export function updatePlaybackCheckpoint(previous: PlaybackCheckpoint | null, sa
   const played = normalizePlayed([...(old?.played ?? []), ...sample.played], duration);
   const covered = played.reduce((sum, [start,end]) => sum + end - start, 0);
   const approvedSkips = normalizePlayed(old?.approvedSkips ?? [], duration);
-  const credited = normalizePlayed([...played, ...approvedSkips], duration).reduce((sum, [start,end]) => sum + end - start, 0);
+  const tailSkipped = parseTerminalRange(old?.tailSkipped,duration,position);
+  const credited = normalizePlayed([...played, ...approvedSkips,...(tailSkipped?[tailSkipped]:[])], duration).reduce((sum, [start,end]) => sum + end - start, 0);
   const complete = !!old?.complete || (credited / duration >= .9 && (position / duration >= .9 || sample.ended === true));
-  return { position, duration, played, covered, complete, ...(approvedSkips.length ? { approvedSkips } : {}) };
+  return { position, duration, played, covered, complete, ...(tailSkipped?{tailSkipped}:{}), ...(approvedSkips.length ? { approvedSkips } : {}) };
 }
 
 /** Досмотренное запускается с начала; неподтверждённая перемотка почти в конец — тоже. */
@@ -71,5 +73,31 @@ export function creditExplicitSkip(previous: PlaybackCheckpoint | null, sample: 
   return updatePlaybackCheckpoint({...checkpoint,approvedSkips},{...sample,position:active.end});
 }
 export function creditedPlayback(checkpoint: PlaybackCheckpoint): number {
-  return normalizePlayed([...checkpoint.played,...(checkpoint.approvedSkips ?? [])],checkpoint.duration).reduce((sum,[start,end]) => sum + end-start,0);
+  return normalizePlayed([...checkpoint.played,...(checkpoint.approvedSkips ?? []),...(checkpoint.tailSkipped?[checkpoint.tailSkipped]:[])],checkpoint.duration).reduce((sum,[start,end]) => sum + end-start,0);
+}
+
+/** Structural resume validation only; long tails require trusted ending metadata for credit. */
+export const NEXT_EPISODE_SECONDS=20;
+export function parseTerminalRange(raw:unknown,duration:number,position:number):PlayedRange|undefined{
+ if(!Array.isArray(raw)||raw.length!==2||!Number.isFinite(duration)||duration<=0||position!==duration)return;
+ const [from,to]=raw;
+ if(typeof from!=='number'||!Number.isFinite(from)||from<0||from>=duration||duration-from>NEXT_EPISODE_SECONDS+300||to!==duration)return;
+ return [from,to];
+}
+/** Remaining story time, including any scenes after the ending. Never guess missing timestamps. */
+export function remainingStorySeconds(position:number,duration:number,segments:readonly SkipSegment[]=[]):number{
+ if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||position<0||position>duration)return Infinity;
+ const ending=segments.filter(s=>s.kind==='ed'&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end>s.start&&s.end<=duration+.25&&s.end-s.start<=300);
+ const ed=ending.length===1?ending[0]:undefined;
+ const overlap=ed?Math.max(0,Math.min(ed.end,duration)-Math.max(position,ed.start)):0;
+ return Math.max(0,duration-position-overlap);
+}
+export function validatedTail(raw:unknown,duration:number,position:number,segments:readonly SkipSegment[]=[]):PlayedRange|undefined{
+ const tail=parseTerminalRange(raw,duration,position);
+ return tail&&remainingStorySeconds(tail[0],duration,segments)<=NEXT_EPISODE_SECONDS?tail:undefined;
+}
+export function creditFinalSeconds(cp:PlaybackCheckpoint,segments:readonly SkipSegment[]=[]):PlaybackCheckpoint|null{
+ const tailSkipped=validatedTail([cp.position,cp.duration],cp.duration,cp.duration,segments);
+ if(!tailSkipped)return null;
+ return updatePlaybackCheckpoint({...cp,tailSkipped},{position:cp.duration,duration:cp.duration,played:[],ended:true});
 }

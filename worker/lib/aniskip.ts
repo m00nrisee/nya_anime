@@ -3,6 +3,13 @@ const cache = new Map<string,{until:number; data:unknown}>();
 const MAX_CACHE = 128;
 const MAX_RESPONSE_BYTES = 65536;
 
+async function readBoundedJson(res:Response):Promise<unknown>{
+ if(!res.body||Number(res.headers.get('content-length'))>MAX_RESPONSE_BYTES)throw new Error('invalid response');
+ const reader=res.body.getReader(),buf=new Uint8Array(MAX_RESPONSE_BYTES);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.byteLength>buf.length)throw new Error('response too large');buf.set(value,offset);offset+=value.byteLength;}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(buf.subarray(0,offset)));
+ }finally{try{await reader.cancel();}catch{/* closed */}reader.releaseLock();}
+}
 /** Фиксированный публичный endpoint; только GET. В локальном preview нет массового прокси. */
 export async function lookupAniSkip(malId: number, episode: number, duration: number, fetcher: typeof fetch = fetch): Promise<SkipTimesResult> {
   const empty = (state: SkipTimesResult['state']): SkipTimesResult => ({state,duration,segments:[]});
@@ -23,9 +30,7 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
       else {
         if (!res.ok) return empty('unavailable');
         if (Number(res.headers.get('content-length')) > MAX_RESPONSE_BYTES) return empty('unavailable');
-        const body = await res.text();
-        if (body.length > MAX_RESPONSE_BYTES) return empty('unavailable');
-        raw = JSON.parse(body);
+        raw = await readBoundedJson(res);
       }
       if (cache.size >= MAX_CACHE) {
         const oldest = cache.keys().next().value;
@@ -34,6 +39,25 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
       cache.set(key,{until:Date.now()+5*60*1000,data:raw});
     }
   } catch { return empty('unavailable'); }
-  const segments = parseAniSkip(raw,duration);
+  let segments = parseAniSkip(raw,duration);
+  // AniSkip's documented length=0 lists alternative cuts. Only accept a cut
+  // matching the actual duration through the same strict parser.
+  if(!segments.length){
+    const all=new URL(url);all.searchParams.set('episodeLength','0');
+    const allKey=all.toString(),hit=cache.get(allKey);
+    try{
+      let alternatives:unknown;
+      if(hit&&hit.until>Date.now())alternatives=hit.data;
+      else{
+        const res=await fetcher(all,{headers:{accept:'application/json'},signal:AbortSignal.timeout(5000),redirect:'manual'});
+        if(res.status===404)alternatives={found:false};
+        else if(res.ok&&Number(res.headers.get('content-length'))<=MAX_RESPONSE_BYTES){
+          alternatives=await readBoundedJson(res);
+        }
+        if(alternatives!==undefined){if(cache.size>=MAX_CACHE){const oldest=cache.keys().next().value;if(oldest!==undefined)cache.delete(oldest);}cache.set(allKey,{until:Date.now()+5*60*1000,data:alternatives});}
+      }
+      segments=parseAniSkip(alternatives,duration);
+    }catch{/* no unverified timestamps */}
+  }
   return segments.length ? {state:'available',duration,segments} : empty('not_found');
 }

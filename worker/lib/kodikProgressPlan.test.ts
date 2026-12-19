@@ -41,3 +41,11 @@ describe('Kodik tracker dry-run planner',()=>{
   expect(planKodikProgress(Array.from({length:129},()=>play(3)),context())).toMatchObject({state:'invalid'});
  });
 });
+
+it('counts a long final skip only if its ending is verified and no more than 20 story seconds remain',()=>{
+ const claim=play(3,{duration:200,position:200,played:[[0,100]],tailSkipped:[100,200]});
+ const ctx=context({skipTimes:new Map([[3,{duration:200,segments:[{kind:'ed',start:100,end:180}]}]])});
+ expect(planKodikProgress([claim],ctx)).toMatchObject({state:'ready',rows:[{seconds:200}]});
+ expect(planKodikProgress([claim],context())).toMatchObject({state:'invalid'});
+ expect(planKodikProgress([{...claim,tailSkipped:[99,200]}],ctx)).toMatchObject({state:'invalid'});
+});

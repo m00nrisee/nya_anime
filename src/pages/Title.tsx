@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CompactTitle } from '../components/CompactTitle';
 import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
@@ -20,7 +21,7 @@ import { episodeRange, guideTimeline } from '../lib/guideTimeline';
 import { readStrictSpoilers,readGuideSpoilers,saveGuideSpoilers,hideArcName,showArcNote } from '../lib/spoilerSettings';
 import { guideState, isBusy, partialText, retryText } from '../lib/guideStatus';
 
-const InlineWatch=import.meta.env.DEV?lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview}))):null;
+const InlineWatch=lazy(()=>import('./WatchPreview').then(m=>({default:m.Preview})));
 
 type Resp = { anime: AnimeFull; entry: Entry | null; favOnly?: boolean };
 
@@ -37,6 +38,9 @@ export default function Title() {
   useEffect(() => { setEntry(r.data?.entry ?? null); setFavOnly(!!r.data?.favOnly); }, [r.data]);
   // Отметил серию в подсказке «Досмотрел?» или в другой вкладке
   const animeId = r.data?.anime.id;
+  const localWatch=import.meta.env.DEV&&user?.role==='admin';
+  const publicAccess=useLoad(()=>animeId&&!localWatch?api.get<{animeId:number;available:boolean}>('/api/playback/public-availability/'+animeId):Promise.resolve({animeId:animeId??0,available:false}),[animeId,localWatch]);
+  const showWatch=localWatch||!!(publicAccess.data?.animeId===animeId&&publicAccess.data?.available);
   const reload = useRef(r.reload);
   reload.current = r.reload;
   useEffect(() => {
@@ -126,10 +130,9 @@ export default function Title() {
 
   const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
-  const localWatch=!!InlineWatch&&user?.role==='admin';
   const nav = [
     { id: 't-top', label: 'О тайтле', icon: <I.info size={15} /> },
-    ...(localWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
+    ...(showWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
     ...(!single ? [{ id: 't-guide', label: 'Серии', icon: <I.list size={15} /> }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length, icon: <I.layers size={15} /> }] : []),
     { id: 't-reviews', label: 'Рецензии', icon: <I.star size={15} /> },
@@ -145,7 +148,7 @@ export default function Title() {
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
             <div className="col t-headblock" style={{ gap: 6 }}>
-              <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
+              <CompactTitle title={a.title}/>
               {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}
             </div>
             <div className="t-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>
@@ -156,7 +159,7 @@ export default function Title() {
               {a.genres.slice(0, 5).map((g) => <Link key={g} className="chip chip-link" to={'/catalog?genre=' + encodeURIComponent(g)} title={'Каталог: ' + g}>{g}</Link>)}
             </div>
             <div className="t-actions">
-              {localWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
+              {showWatch?<button className="btn primary" onClick={()=>{document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"});}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className={'btn ghost t-score-btn' + (entry?.score ? ' on' : '')} onClick={() => (user ? setScoreOpen(true) : save({}))}>
@@ -178,7 +181,7 @@ export default function Title() {
           </div>
         </section>
 
-        {localWatch&&InlineWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
+        {showWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id+':'+(user?.id??'guest')+':'+localWatch} publicMode={!localWatch} accountAllowed={!!user} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
 
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>

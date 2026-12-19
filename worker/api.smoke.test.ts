@@ -20,6 +20,17 @@ describe('worker API smoke', () => {
     expect(await res.json()).toEqual({ state: 'disabled', reason: 'provider_not_configured' });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
+  it('public mode requires explicit configuration and never trusts visitor country headers',async()=>{
+    const flags={KODIK_PUBLIC_ENABLED:'1',KODIK_PUBLIC_SHIKIMORI_IDS:'20',KODIK_PUBLIC_COUNTRIES:'UZ',KODIK_PUBLIC_ORIGINS:'https://kodikplayer.com',KODIK_API_TOKEN:'fixture'} as Env;
+    const fake=new Request('https://nyani.uk/api/playback/public-catalog/111',{headers:{'cf-ipcountry':'UZ','cf-connecting-ip':'192.0.2.1'}});
+    expect(await(await worker.fetch(fake,flags,exec)).json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+    const countryRequest=(path:string,method='GET')=>{const req=new Request('https://nyani.uk'+path,{method});Object.defineProperty(req,'cf',{value:{country:'UZ'}});return req;};
+    expect(await(await worker.fetch(countryRequest('/api/playback/status'),flags,exec)).json()).toEqual({state:'available'});
+    expect(await(await worker.fetch(countryRequest('/api/playback/preview-source/111?episode=1&track=7'),flags,exec)).json()).toEqual({state:'disabled',reason:'provider_not_configured'});
+    for(const [path,method] of [['public-progress/111','POST'],['public-progress/111','GET'],['public-resume/111','PUT'],['public-resume/111','GET'],['public-mark/111','PUT'],['public-time','GET']]){
+      expect((await worker.fetch(countryRequest('/api/playback/'+path,method),flags,exec)).status).toBe(401);
+    }
+  });
   it('keeps catalog preview disabled on public host even when configured',async()=>{
     const res=await worker.fetch(new Request('https://example.test/api/playback/preview-catalog/111'),{KODIK_CATALOG_PREVIEW:'1',KODIK_API_TOKEN:'test',KODIK_PREVIEW_COUNTRY:'UZ'} as Env,exec);
     expect(await res.json()).toEqual({state:'disabled',reason:'provider_not_configured'});

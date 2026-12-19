@@ -2,6 +2,7 @@
 import type { Env } from '../env';
 import { dayRuns, evaluate, type AchievementMetrics, type AchievementSummary } from '../../shared/achievements';
 import { tzOffset } from '../../shared/timezone';
+import { pushNotice } from './notices';
 
 const DAY = 86400;
 const MOVIE = /п\/ф|фильм|movie/i;
@@ -73,4 +74,20 @@ export async function achievementsFor(env: Env, userId: number): Promise<Achieve
     voice: people?.voice ?? 0, mentor: people?.mentor ?? 0, liked: people?.liked ?? 0, followers: people?.followers ?? 0, curator: people?.curator ?? 0,
   };
   return evaluate(metrics);
+}
+
+/** Новые ступени достижений → уведомления. Проверяем не чаще раза в 10 минут; первый расчёт только запоминается. */
+export async function checkAchievements(env: Env, userId: number) {
+  const t = Math.floor(Date.now() / 1000);
+  const u = await env.DB.prepare('SELECT ach_state, ach_checked_at FROM users WHERE id = ?').bind(userId).first<{ ach_state: string | null; ach_checked_at: number | null }>();
+  if (!u || (u.ach_checked_at && t - u.ach_checked_at < 600)) return;
+  const s = await achievementsFor(env, userId);
+  const now: Record<string, number> = Object.fromEntries(s.items.map((i) => [i.id, i.tier]));
+  let prev: Record<string, number> | null = null;
+  try { prev = u.ach_state ? JSON.parse(u.ach_state) : null; } catch { prev = null; }
+  await env.DB.prepare('UPDATE users SET ach_state = ?, ach_checked_at = ? WHERE id = ?').bind(JSON.stringify(now), t, userId).run();
+  if (!prev) return;
+  for (const i of s.items) {
+    if (i.tier > (prev[i.id] ?? 0)) await pushNotice(env, { userId, kind: 'achievement', data: { achievement: { id: i.id, title: i.title, tier: i.tier } }, dedupe: `achievement:${i.id}:${i.tier}` });
+  }
 }

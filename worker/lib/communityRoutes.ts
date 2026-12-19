@@ -4,8 +4,11 @@ import type { Env } from '../env';
 import type { Ctx } from '../routes';
 import type { Author, Comment, CommentPage, CommentThread, CommenterState, CommunityReport, Counts, DmConversation, DmMessage, DmPolicy, DmThread } from '../../shared/community';
 import type { Notice } from '../../shared/notices';
+import { readNotifyPrefs, validNotifyPrefs } from '../../shared/notices';
 import { pushNotice } from './notices';
 import { touchOnline } from './presence';
+import { checkAchievements } from './achievements';
+import { touchSession } from './securityRoutes';
 import { COMMENT_MAX, MESSAGE_MAX } from '../../shared/community';
 import { currentUser, requireUser, type UserRow } from './auth';
 import { limitAction } from './auth-limit';
@@ -148,6 +151,7 @@ async function sendCheck(env: Env, me: UserRow, myProfile: ProfileRow | null, pe
 
 async function counts(env: Env, u: UserRow): Promise<Counts> {
   await touchOnline(env, u.id);
+  await checkAchievements(env, u.id).catch(() => {});
   const [m, n, p] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id
       WHERE (t.user_lo = ?1 OR t.user_hi = ?1) AND m.sender_id <> ?1 AND m.deleted = 0
@@ -320,7 +324,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
 
   // ---------- Личные сообщения ----------
 
-  router.get('/api/community/counts', async (req, { env }) => json(await counts(env, await requireUser(req, env))));
+  router.get('/api/community/counts', async (req, { env }) => { const u = await requireUser(req, env); await touchSession(req, env).catch(() => {}); return json(await counts(env, u)); });
 
   router.get('/api/dm', async (req, { env }) => {
     const u = await requireUser(req, env);
@@ -452,6 +456,22 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
       }];
     });
     return json({ items, nextCursor: rows.results.length > 40 ? page[page.length - 1].id : null });
+  });
+
+  router.get('/api/me/notify-prefs', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const r = await env.DB.prepare('SELECT notify_prefs FROM users WHERE id = ?').bind(u.id).first<{ notify_prefs: string | null }>();
+    return json({ prefs: readNotifyPrefs(r?.notify_prefs) });
+  });
+  router.put('/api/me/notify-prefs', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const b = (await body(req)) as any;
+    const cur = readNotifyPrefs((await env.DB.prepare('SELECT notify_prefs FROM users WHERE id = ?').bind(u.id).first<{ notify_prefs: string | null }>())?.notify_prefs);
+    // Можно прислать только изменённые поля — остальное берём из текущих настроек
+    const p = b && typeof b === 'object' ? validNotifyPrefs({ ...cur, ...b, types: { ...cur.types, ...(b.types ?? {}) }, quiet: { ...cur.quiet, ...(b.quiet ?? {}) } }) : null;
+    if (!p) throw bad('Некорректные настройки уведомлений');
+    await env.DB.prepare('UPDATE users SET notify_prefs = ? WHERE id = ?').bind(JSON.stringify(p), u.id).run();
+    return json({ prefs: p });
   });
 
   router.post('/api/notifications/seen', async (req, { env }) => {

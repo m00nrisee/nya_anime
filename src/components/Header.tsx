@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { AnimeCard } from '../../shared/types';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { I } from './ui';
+import { I, useToast } from './ui';
+import { useNoticePopups } from '../lib/noticePopups';
 
 /** Четыре раздела; внутри — вкладки. tab.also — адреса, при которых вкладка тоже активна. */
 type Tab = { to: string; label: string; priv?: boolean; exact?: boolean; also?: string[] };
@@ -36,6 +37,10 @@ export function Header() {
   const sections = SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !t.priv || user) })).filter((s) => s.tabs.length);
   const current = sections.find((s) => inSection(s, pathname));
   const counts = useCounts(!!user, pathname);
+  const toast = useToast();
+  const go = useNavigate();
+  const popup = useCallback((_n: unknown, d: { text: string; to: string }) => toast({ text: d.text, kind: 'info', action: { label: 'Открыть', run: () => go(d.to) } }), [toast, go]);
+  useNoticePopups(counts.lastNotice, !!user, popup);
   const [drawer, setDrawer] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => { setDrawer(false); setSearchOpen(false); }, [pathname]);

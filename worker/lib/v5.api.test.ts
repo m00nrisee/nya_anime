@@ -6,13 +6,14 @@ import { validLinks } from '../../shared/community';
 import { inQuiet, readNotifyPrefs } from '../../shared/notices';
 import { readUiPrefs } from '../../shared/uiPrefs';
 
+const sched = vi.hoisted(() => ({ items: [] as any[] }));
 vi.mock('./yani', async (orig) => ({
   ...(await orig<typeof import('./yani')>()),
   getAnime: async (id: string | number) => ({ id: Number(id), url: 'anime-' + id, title: 'Тайтл ' + id, poster: null, episodes: { count: 12, aired: 12, next: null, prev: null }, durationMin: 24, genres: ['Драма'], kind: 'ТВ', year: 2020, malId: 1000 + Number(id) }),
-  schedule: async () => [],
+  schedule: async () => sched.items,
   yani: async (path: string) => (path.startsWith('/search') ? [{ anime_id: 7, anime_url: 'anime-7', title: 'Тайтл 7', year: 2020, poster: { big: '//static.yani.tv/p.webp' }, remote_ids: { myanimelist_id: 5114 }, genres: [] }] : []),
 }));
-const { default: worker } = await import('../index');
+const { default: worker, checkEpisodes } = await import('../index');
 
 let D1: ReturnType<typeof createD1>;
 const env = () => ({ DB: D1 }) as any;
@@ -40,7 +41,7 @@ const befriend = async (a: string, ha: string, b: string, hb: string) => {
   await call(`/api/social/profiles/${ha}/follow`, { method: 'POST', as: b, body: {} });
 };
 
-beforeEach(() => { D1 = createD1(); });
+beforeEach(() => { D1 = createD1(); sched.items = []; });
 
 describe('pure helpers', () => {
   it('maps external list formats', () => {
@@ -165,5 +166,46 @@ describe('profile additions', () => {
     await call('/api/social/profiles/alice/follow', { method: 'POST', as: b, body: {} });
     expect((await call('/api/notifications', { as: a })).data.items).toHaveLength(0);
     expect((await call('/api/community/counts', { as: a })).data.requests).toBe(1);
+  });
+  it('stores notification settings and validates them', async () => {
+    const a = user('alice');
+    expect((await call('/api/me/notify-prefs', { as: a })).data.prefs.types.reply).toBe(true);
+    const put = await call('/api/me/notify-prefs', { method: 'PUT', as: a, body: { types: { like: false }, popup: false, browser: true, quiet: { on: true, from: 23, to: 8 } } });
+    expect(put.status).toBe(200);
+    const got = (await call('/api/me/notify-prefs', { as: a })).data.prefs;
+    expect(got).toMatchObject({ popup: false, browser: true, quiet: { on: true, from: 23, to: 8 } });
+    expect(got.types.like).toBe(false);
+    expect((await call('/api/me/notify-prefs', { method: 'PUT', as: a, body: { quiet: { on: true, from: 99, to: 8 } } })).status).toBe(400);
+  });
+  it('creates site notices about new episodes without Telegram', async () => {
+    const a = user('alice');
+    const uid = (D1.db.prepare("SELECT id FROM users WHERE login = 'alice'").get() as any).id;
+    const t = Math.floor(Date.now() / 1000);
+    D1.db.prepare("INSERT INTO entries (user_id, anime_id, url, title, status, episode, updated_at) VALUES (?, 7, 'anime-7', 'Тайтл 7', 'watching', 3, ?)").run(uid, t);
+    sched.items = [{ id: 7, episode: 5, title: 'Тайтл 7', url: 'anime-7', poster: null, at: t + DAY }];
+    await checkEpisodes(env()); // первый проход только запоминает
+    expect((await call('/api/notifications', { as: a })).data.items).toHaveLength(0);
+    sched.items = [{ id: 7, episode: 6, title: 'Тайтл 7', url: 'anime-7', poster: null, at: t + DAY }];
+    await checkEpisodes(env());
+    await checkEpisodes(env());
+    const items = (await call('/api/notifications', { as: a })).data.items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'episode', data: { episode: 5 }, anime: { url: 'anime-7' } });
+  });
+  it('announces new achievement levels once', async () => {
+    const a = user('alice');
+    const uid = (D1.db.prepare("SELECT id FROM users WHERE login = 'alice'").get() as any).id;
+    await call('/api/community/counts', { as: a }); // запоминает исходное состояние
+    expect((await call('/api/notifications', { as: a })).data.items).toHaveLength(0);
+    const t = Math.floor(Date.now() / 1000);
+    for (let i = 1; i <= 12; i++) D1.db.prepare("INSERT INTO entries (user_id, anime_id, url, title, status, episode, episodes_total, duration_min, kind, completed_at, updated_at) VALUES (?, ?, ?, ?, 'completed', 12, 12, 24, 'tv', ?, ?)").run(uid, 100 + i, 'a' + i, 'Т' + i, t, t);
+    D1.db.prepare('UPDATE users SET ach_checked_at = 0 WHERE id = ?').run(uid);
+    await call('/api/community/counts', { as: a });
+    const items = (await call('/api/notifications', { as: a })).data.items;
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((n: any) => n.kind === 'achievement' && n.data.achievement.title)).toBe(true);
+    D1.db.prepare('UPDATE users SET ach_checked_at = 0 WHERE id = ?').run(uid);
+    await call('/api/community/counts', { as: a });
+    expect((await call('/api/notifications', { as: a })).data.items).toHaveLength(items.length);
   });
 });

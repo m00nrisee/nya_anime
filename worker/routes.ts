@@ -4,6 +4,7 @@ import { registerCommunityRoutes } from './lib/communityRoutes';
 import { registerAvatarRoutes } from './lib/avatarRoutes';
 import { registerPostRoutes } from './lib/postRoutes';
 import { registerImportRoutes } from './lib/importRoutes';
+import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -44,6 +45,7 @@ registerCommunityRoutes(router);
 registerAvatarRoutes(router);
 registerPostRoutes(router);
 registerImportRoutes(router);
+registerSecurityRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -79,7 +81,7 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
   if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
-  const cookie = await createSession(env, id, url.protocol === 'https:');
+  const cookie = await openSession(env, req, id, url.protocol === 'https:', 'register');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
 
@@ -91,7 +93,7 @@ router.post('/api/auth/login', async (req, { env, url }) => {
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);
   if (!safeEqual(hash, row.pass_hash)) throw new HttpError(401, 'Неверный логин или пароль');
-  const cookie = await createSession(env, row.id, url.protocol === 'https:');
+  const cookie = await openSession(env, req, row.id, url.protocol === 'https:', 'password');
   return json({ user: toUser((await userById(env, row.id))!) }, { headers: { 'set-cookie': cookie } });
 });
 

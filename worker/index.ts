@@ -7,6 +7,7 @@ import { deliver, enqueue } from './lib/notifyQueue';
 import { buildReport, fetchAnnouncements } from './lib/report';
 import type { EntryRow } from './lib/entries';
 import { sendReport } from './lib/notify';
+import { pushNotice } from './lib/notices';
 
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -79,7 +80,19 @@ export async function checkEpisodes(env: Env) {
     if (p !== undefined && n > p) fresh.push(id);
   }
   for (let i = 0; i < upd.length; i += 100) await env.DB.batch(upd.slice(i, i + 100));
-  if (!fresh.length || !env.TELEGRAM_BOT_TOKEN) return;
+  if (!fresh.length) return;
+  // Уведомления на сайте о новой серии — всем, у кого тайтл в списках и включены уведомления о нём
+  for (let i = 0; i < fresh.length; i += 90) {
+    const chunk = fresh.slice(i, i + 90);
+    const rows = (await env.DB.prepare(`SELECT e.user_id, e.anime_id, e.episode, e.title, e.url, e.poster FROM entries e
+      WHERE e.anime_id IN (${chunk.map(() => '?').join(',')}) AND e.notify = 1 AND e.status IN ('watching','planned','paused')
+        AND NOT EXISTS (SELECT 1 FROM dismissed d WHERE d.user_id = e.user_id AND d.anime_id = e.anime_id AND d.kind = 'calendar')`).bind(...chunk).all<any>()).results;
+    for (const r of rows) {
+      const ep = aired.get(r.anime_id)!.aired;
+      if (ep > r.episode) await pushNotice(env, { userId: r.user_id, kind: 'episode', animeId: r.anime_id, data: { episode: ep, anime: { url: r.url, title: r.title, poster: r.poster } }, dedupe: `episode:${r.anime_id}:${ep}` }).catch(() => {});
+    }
+  }
+  if (!env.TELEGRAM_BOT_TOKEN) return;
   for (let i = 0; i < fresh.length; i += 90) {
     const chunk = fresh.slice(i, i + 90);
     const rows = (

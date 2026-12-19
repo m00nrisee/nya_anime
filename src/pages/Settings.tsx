@@ -13,6 +13,8 @@ import './platform.css';
 import { PageHead, SectionNav } from '../components/layout';
 import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
 import { TimezoneSelect } from '../components/TimezoneSelect';
+import { NotifySettings } from './SettingsNotify';
+import { SecuritySettings } from './SettingsSecurity';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
@@ -21,15 +23,19 @@ export default function Settings() {
     <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
       <PageHead title="Настройки" />
       <SectionNav items={[
+        { id: 's-notify', label: 'Уведомления' },
         { id: 's-tg', label: 'Telegram' },
         { id: 's-account', label: 'Аккаунт' },
+        { id: 's-security', label: 'Безопасность' },
         { id: 's-public', label: 'Публичный профиль' },
         { id: 's-spoilers', label: 'Спойлеры' },
         { id: 's-data', label: 'Данные' },
         ...(user.role === 'admin' ? [{ id: 's-admin', label: 'Модерация' }] : []),
       ]} />
+      <div id="s-notify" className="anchor"><NotifySettings /></div>
       <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
       <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>
+      <div id="s-security" className="anchor"><SecuritySettings /></div>
       <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
       <div id="s-data" className="anchor"><Data /></div>

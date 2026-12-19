@@ -5,6 +5,7 @@ import type { EntryRow } from './entries';
 import { notifyEpisode, tg } from './telegram';
 import { TZ } from './history';
 import { tzOffset } from '../../shared/timezone';
+import { inQuiet, readNotifyPrefs } from '../../shared/notices';
 
 export const MAX_ATTEMPTS = 3;
 export const BATCH = 300;
@@ -26,7 +27,7 @@ export function classify(r: any): SendOutcome {
 
 export interface QueueRow extends EntryRow {
   user_id: number; q_episode: number; attempts: number; tg_chat_id: number | null; notify_episodes: number;
-  notify_mode: string; notify_hour: number; notify_digest_day: string | null; has_entry: number; hidden: number; tz?: string | null;
+  notify_mode: string; notify_hour: number; notify_digest_day: string | null; has_entry: number; hidden: number; tz?: string | null; notify_prefs?: string | null;
 }
 
 /** Почему уведомление больше не нужно; null — отправлять. */
@@ -85,7 +86,7 @@ export async function deliver(env: Env, t: number) {
   ]);
   if (!env.TELEGRAM_BOT_TOKEN) return { sent: 0, skipped: 0, failed: 0 };
   const rows = (await env.DB.prepare(
-    `SELECT q.user_id, q.anime_id, q.episode AS q_episode, q.attempts, u.tg_chat_id, u.notify_episodes, u.notify_mode, u.notify_hour, u.notify_digest_day, u.tz,
+    `SELECT q.user_id, q.anime_id, q.episode AS q_episode, q.attempts, u.tg_chat_id, u.notify_episodes, u.notify_mode, u.notify_hour, u.notify_digest_day, u.tz, u.notify_prefs,
             e.status, e.episode, e.notify, e.title, e.url, e.poster, (e.anime_id IS NOT NULL) AS has_entry,
             EXISTS (SELECT 1 FROM dismissed d WHERE d.user_id = q.user_id AND d.anime_id = q.anime_id AND d.kind = 'calendar') AS hidden
      FROM notify_queue q JOIN users u ON u.id = q.user_id
@@ -102,6 +103,8 @@ export async function deliver(env: Env, t: number) {
   for (const [userId, list] of byUser) {
     const u = list[0];
     const off = tzOffset(u.tz ?? null, t);
+    // Тихие часы: в Telegram ничего не шлём, очередь подождёт до утра
+    if (inQuiet(readNotifyPrefs(u.notify_prefs).quiet, localHour(t, off))) continue;
     const how = plan(u.notify_mode, u.notify_hour, u.notify_digest_day, t, off);
     if (how === 'wait') continue;
     if (how === 'digest') {

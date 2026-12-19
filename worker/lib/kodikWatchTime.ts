@@ -1,11 +1,12 @@
 import type {Env} from '../env';
-import {normalizePlayed,type PlaybackCheckpoint} from '../../shared/playbackProgress';
+import {validatedTail,normalizePlayed,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {SkipSegment} from '../../shared/skipTimes';
 export function measuredTime(cp:PlaybackCheckpoint,segments:readonly SkipSegment[]){
  const played=normalizePlayed(cp.played,cp.duration);
  const skip=(cp.approvedSkips??[]).filter(([from,to])=>segments.some(s=>(s.kind==='op'||s.kind==='ed')&&from>=s.start&&to<=s.end));
+ const tail=validatedTail(cp.tailSkipped,cp.duration,cp.position);
  const length=(ranges:readonly (readonly [number,number])[])=>Math.floor(ranges.reduce((sum,[from,to])=>sum+to-from,0));
- return {playedSeconds:length(played),creditedSeconds:length(normalizePlayed([...played,...skip],cp.duration))};
+ return {playedSeconds:length(played),creditedSeconds:length(normalizePlayed([...played,...skip,...(tail?[tail]:[])],cp.duration))};
 }
 export function watchTimeStatement(env:Env,userId:number,sessionId:string,animeId:number,source:{ep:number;track:string;season:number;hash:string},time:ReturnType<typeof measuredTime>){
  return env.DB.prepare(`INSERT INTO kodik_watch_time(user_id,session_id,anime_id,episode,track_id,season,source_hash,played_seconds,credited_seconds,updated_at)

@@ -89,3 +89,5 @@
 .watch-settings-anchor.has-warning>.watch-top-button::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--yellow);pointer-events:none}
 .watch-sync-warning{display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.45;color:var(--muted);padding:10px;border-radius:8px;background:var(--watch-control);border:1px solid color-mix(in srgb,var(--yellow) 28%,transparent)}
 .watch-sync-warning strong{color:var(--yellow)}
+
+.watch-episode-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.watch-episode-open{width:100%}.watch-episode-copy{flex:1}.watch-episode-title{overflow-wrap:anywhere;line-height:1.25}.watch-episode-title.long{font-size:12px}.watch-episode-title:not(.expanded){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.watch-episode-more{align-self:flex-end;font-size:11px;padding:2px 4px}.watch-quick-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}

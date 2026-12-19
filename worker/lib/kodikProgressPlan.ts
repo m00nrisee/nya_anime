@@ -1,4 +1,4 @@
-import {normalizePlayed,type PlayedRange} from '../../shared/playbackProgress';
+import {validatedTail,normalizePlayed,type PlayedRange} from '../../shared/playbackProgress';
 import {validVideoDuration,type SkipSegment} from '../../shared/skipTimes';
 import type {WatchMarker,SkipKind} from '../../shared/watchNavigation';
 
@@ -55,7 +55,9 @@ function playedClaim(c:Record<string,unknown>,ctx:KodikProgressContext,episode:n
    if(!actual.segments.some(s=>(s.kind==='op'||s.kind==='ed')&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end<=duration+.25&&s.end-s.start<=300&&s.end>s.start&&from>=s.start&&to<=s.end))return null;
   }
  }
- const covered=normalizePlayed([...played,...skips],duration).reduce((n,[a,b])=>n+b-a,0);
+ const tail=validatedTail(c.tailSkipped,duration,c.position);
+ if(c.tailSkipped!==undefined&&!tail)return null;
+ const covered=normalizePlayed([...played,...skips,...(tail?[tail]:[])],duration).reduce((n,[a,b])=>n+b-a,0);
  // The terminal event marks the episode; only observed/verified ranges add time.
  return covered;
 }

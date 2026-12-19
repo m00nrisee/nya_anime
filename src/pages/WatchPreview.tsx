@@ -7,13 +7,14 @@ import { creditCompleted, creditGuideRange, type EpisodeCredit } from '../../sha
 import { adjacentEpisode, type EpisodeStep, type WatchMarkers, type SkipKind } from '../../shared/watchNavigation';
 import { type PlaybackCheckpoint, type PlayedRange } from '../../shared/playbackProgress';
 import { Checkbox, Toggle } from '../components/ds';
+import {CompactTitle,useCompactTitle} from '../components/CompactTitle';
 import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite, type EpisodeMarkChange, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
 
-type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
+type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];tailSkipped?:PlayedRange;ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
 type QueuedClaim=ProgressClaim&{markRevision:number};
 type AnimeResponse = { anime: AnimeFull; entry: Entry | null; progress?: WatchProgress[] };
 
@@ -217,10 +218,10 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
     <div className={embedded?"watch-inline":"page watch-page"}>
       {!embedded?<Ambient src={anime.posterFull || anime.poster} />:null}
       <div className={embedded?"watch-preview watch-embedded":"wrap watch-preview"}>
-        {!embedded?<><Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link><div className="watch-preview-heading"><Poster src={anime.poster} alt="" style={{width:48,borderRadius:8}}/><h1>{anime.title}</h1></div></>:null}
+        {!embedded?<><Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link><div className="watch-preview-heading"><Poster src={anime.poster} alt="" style={{width:48,borderRadius:8}}/><CompactTitle title={anime.title} className="watch-title"/></div></>:null}
         <div className={`watch-preview-grid${theater?' theater':''}`}>
           <section className="watch-preview-main" aria-label="Просмотр">
-            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
+            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],tailSkipped:cp.tailSkipped,ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
           </section>
           <div className="watch-episodes-slot">
           <aside className="watch-preview-episodes">
@@ -235,10 +236,7 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
                 const kind=markerByEpisode.get(ep),done=isDone(ep),detail=episodeMeta.get(ep);
                 const skipped=manualMarks[ep]===undefined&&done&&['filler','recap'].includes(displayedHistory.get(ep)??'');
                 return <article key={ep} className={'watch-episode-card'+(ep===selected?' selected':'')+(done?' finished':'')+(skipped?' skipped':'')}>
-                  <button className="watch-episode-open" aria-current={ep===selected?'true':undefined} onClick={()=>choose(ep)}>
-                    <EpisodeCover image={detail?.thumbnail} poster={anime.poster} number={ep}/>
-                    <span className="watch-episode-copy"><strong title={detail?.title}>{detail?.title??`Серия ${ep}`}</strong>{detail?.title?<span className="watch-episode-name">Серия {ep}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span>
-                  </button>
+                  <EpisodeOpen ep={ep} detail={detail} poster={anime.poster} kind={kind} selected={ep===selected} choose={()=>choose(ep)}/>
                   <button type="button" className={'watch-mark'+(pendingMarks[ep]?' pending':'')} aria-pressed={done} title={(done?'Отметить непросмотренной':'Отметить просмотренной')+(pendingMarks[ep]?' · ещё не сохранено в аккаунте':'')} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
                 </article>;
               })}</div>
@@ -263,3 +261,8 @@ function browserStorage():Storage|undefined {
 }
 
 function EpisodeCover({image,poster,number}:{image?:string;poster:string|null;number:number}){const [failed,setFailed]=useState<string[]>([]);const src=image&&!failed.includes(image)?image:poster&&!failed.includes(poster)?poster:null;return <span className={'watch-episode-cover'+(image&&src===image?' actual':'')}>{src?<img src={src} loading="lazy" alt="" referrerPolicy="no-referrer" onError={()=>setFailed(old=>[...old,src])}/>:null}<span>{number}</span></span>;}
+
+function EpisodeOpen({ep,detail,poster,kind,selected,choose}:{ep:number;detail?:EpisodeDetails;poster:string|null;kind?:SkipKind;selected:boolean;choose:()=>void}){
+ const title=detail?.title??`Серия ${ep}`,{ref,expanded,overflow,toggle}=useCompactTitle(title);
+ return <div className="watch-episode-main"><button type="button" className="watch-episode-open" aria-current={selected?'true':undefined} onClick={choose}><EpisodeCover image={detail?.thumbnail} poster={poster} number={ep}/><span className="watch-episode-copy"><strong ref={el=>{ref.current=el;}} className={'watch-episode-title'+(expanded?' expanded':'')+(title.length>40?' long':'')} title={title}>{title}</strong>{detail?.title?<span className="watch-episode-name">Серия {ep}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span></button>{overflow||expanded?<button type="button" className="watch-episode-more link" aria-expanded={expanded} onClick={toggle}>{expanded?'Свернуть':'Ещё'}</button>:null}</div>;
+}

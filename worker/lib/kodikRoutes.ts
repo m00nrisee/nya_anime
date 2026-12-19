@@ -174,7 +174,7 @@ router.get(path('episodes/:id'),async(req,{env,url},{id})=>{
  if(!posInt(page)||page>Math.ceil(aired/EPISODE_DETAILS_PAGE_SIZE))throw bad('Некорректная страница');
  if(!validMalId(malId))return json({page,episodes:[]});
  const cache=(globalThis as unknown as {caches?:{default?:Cache}}).caches?.default;
- const key=new Request('https://nyani.uk/__internal/episode-details-v2/'+malId+'/'+page+'/'+aired);
+ const key=new Request('https://nyani.uk/__internal/episode-details-v3/'+malId+'/'+page+'/'+aired);
  try{const hit=await cache?.match(key);if(hit)return json({page,episodes:await hit.json()});}catch{/* optional cache */}
  const episodes=await lookupEpisodeDetails(malId,page,aired);
  if(episodes.length)try{await cache?.put(key,new Response(JSON.stringify(episodes),{headers:{'content-type':'application/json','cache-control':episodes.length===Math.min(EPISODE_DETAILS_PAGE_SIZE,aired-(page-1)*EPISODE_DETAILS_PAGE_SIZE)&&episodes.every(e=>e.title&&e.thumbnail)?'public,max-age=3600':'public,max-age=300'}}));}catch{/* no cache */}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CompactTitle } from '../components/CompactTitle';
 import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
@@ -147,7 +148,7 @@ export default function Title() {
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
             <div className="col t-headblock" style={{ gap: 6 }}>
-              <h1 className="t-title" style={{ fontSize: a.title.length > 40 ? 30 : 38 }}>{a.title}</h1>
+              <CompactTitle title={a.title}/>
               {a.otherTitles[0] && a.otherTitles[0] !== a.title ? <div className="muted" style={{ fontSize: 14 }}>{a.otherTitles[0]}</div> : null}
             </div>
             <div className="t-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>

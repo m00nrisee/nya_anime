@@ -1,4 +1,4 @@
-import {normalizePlayed, type PlaybackCheckpoint,type PlayedRange} from './playbackProgress';
+import {validatedTail,normalizePlayed, type PlaybackCheckpoint,type PlayedRange} from './playbackProgress';
 import {validVideoDuration} from './skipTimes';
 /** A saved checkpoint is self-reported resume data, never proof of completion.
  * Reject malformed values; preserve disjoint played ranges and independently
@@ -20,6 +20,8 @@ export function parseKodikResume(value:unknown):PlaybackCheckpoint|null{
  const played=ranges(v.played),approvedSkips=ranges(v.approvedSkips??[]);
  if(!played||!approvedSkips)return null;
  const covered=played.reduce((n,[a,b])=>n+b-a,0);
- const credited=normalizePlayed([...played,...approvedSkips],duration).reduce((n,[a,b])=>n+b-a,0);
- return {position:v.position,duration,played,covered,approvedSkips,complete:v.complete&&credited/duration>=.9&&v.position/duration>=.9};
+ const tailSkipped=validatedTail(v.tailSkipped,duration,v.position);
+ if(v.tailSkipped!==undefined&&!tailSkipped)return null;
+ const credited=normalizePlayed([...played,...approvedSkips,...(tailSkipped?[tailSkipped]:[])],duration).reduce((n,[a,b])=>n+b-a,0);
+ return {position:v.position,duration,played,covered,approvedSkips,...(tailSkipped?{tailSkipped}:{}),complete:v.complete&&credited/duration>=.9&&v.position/duration>=.9};
 }

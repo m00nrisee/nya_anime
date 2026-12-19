@@ -36,9 +36,9 @@ export function exactKitsuAnime(raw:unknown,malId:number):string|null{
  }
  return ids.size===1?[...ids][0]:null;
 }
-async function readJson(res:Response):Promise<unknown>{
- if(!res.ok||!res.body||Number(res.headers.get('content-length'))>1000000)return null;
- const reader=res.body.getReader();const buf=new Uint8Array(1000000);let offset=0;
+async function readJson(res:Response,limit=1000000):Promise<unknown>{
+ if(!res.ok||!res.body||Number(res.headers.get('content-length'))>limit)return null;
+ const reader=res.body.getReader();const buf=new Uint8Array(limit);let offset=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.byteLength>buf.length)return null;buf.set(value,offset);offset+=value.byteLength;}return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(buf.subarray(0,offset)));}
  catch{return null;}finally{try{await reader.cancel();}catch{/* closed */}reader.releaseLock();}
 }
@@ -46,11 +46,11 @@ export async function lookupEpisodeDetails(rawMalId:unknown,page:number,aired:nu
  const malId=validMalId(rawMalId);if(!malId||!Number.isSafeInteger(page)||page<1||page>Math.ceil(aired/EPISODE_DETAILS_PAGE_SIZE))return [];
  const {min,max}=bounds(page,aired);
  const cache=(globalThis as unknown as {caches?:{default?:Cache}}).caches?.default;
- const get=async(url:string,init:RequestInit={},cacheSeconds=0)=>{
+ const get=async(url:string,init:RequestInit={},cacheSeconds=0,limit=1000000)=>{
   const key=new Request('https://nyani.uk/__internal/episode-v2/'+encodeURIComponent(url));
   if(cacheSeconds)try{const hit=await cache?.match(key);if(hit)return await hit.json();}catch{/* optional */}
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
-  try{const raw=await readJson(await fetcher(url,{...init,signal:controller.signal,redirect:'manual',headers:{accept:'application/json',...init.headers}}));
+  try{const raw=await readJson(await fetcher(url,{...init,signal:controller.signal,redirect:'manual',headers:{accept:'application/json',...init.headers}}),limit);
    if(raw!==null&&cacheSeconds)try{await cache?.put(key,new Response(JSON.stringify(raw),{headers:{'content-type':'application/json','cache-control':'public,max-age='+cacheSeconds}}));}catch{/* optional */}
    return raw;
   }catch{return null;}finally{clearTimeout(timer);}
@@ -63,11 +63,26 @@ export async function lookupEpisodeDetails(rawMalId:unknown,page:number,aired:nu
   const q=new URLSearchParams({'page[limit]':String(EPISODE_DETAILS_PAGE_SIZE),'page[offset]':String(min-1),sort:'number','fields[episodes]':'number,titles,canonicalTitle,thumbnail'});
   return get('https://kitsu.io/api/edge/anime/'+id+'/episodes?'+q,{headers:kitsuHeaders},3600);
  };
- const [jikan,anilist,k]=await Promise.all([
+ const [jikan,anilist,k,zip]=await Promise.all([
   get('https://api.jikan.moe/v4/anime/'+malId+'/episodes?page='+Math.ceil(min/100),{},3600),
   get('https://graphql.anilist.co',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:'query($id:Int){Media(idMal:$id,type:ANIME){idMal streamingEpisodes{title thumbnail}}}',variables:{id:malId}})}),
-  kitsu()
+  kitsu(),
+  get('https://api.ani.zip/mappings?mal_id='+malId,{},3600,4000000)
  ]);
  const media=obj(obj(obj(anilist).data).Media);
- return mergeEpisodeDetails(jikan,media.idMal===malId?anilist:null,page,max,k);
+ return mergeAniZip(mergeEpisodeDetails(jikan,media.idMal===malId?anilist:null,page,max,k),zip,malId,page,aired);
+}
+
+/** AniZip provides explicit episode keys; reject mismatched MAL mappings. */
+export function mergeAniZip(existing:EpisodeDetails[],raw:unknown,malId:number,page:number,aired:number):EpisodeDetails[]{
+ const root=obj(raw);if(validMalId(obj(root.mappings).mal_id)!==malId)return existing;
+ const {min,max}=bounds(page,aired),result=new Map(existing.map(e=>[e.number,e]));
+ for(const [key,value] of Object.entries(obj(root.episodes))){
+  if(!/^[1-9]\d{0,5}$/.test(key))continue;
+  const number=Number(key);if(number<min||number>max)continue;
+  const row=obj(value),names=obj(row.title),ru=title(names.ru),name=ru||title(names.en)||title(names['x-jat'])||title(names.ja),thumbnail=image(row.image);
+  const prev=result.get(number)??{number};
+  if(ru||name||thumbnail)result.set(number,{...prev,...(ru||(!prev.title&&name)?{title:ru||name}:{}),...(!prev.thumbnail&&thumbnail?{thumbnail}:{})});
+ }
+ return [...result.values()].sort((a,b)=>a.number-b.number);
 }

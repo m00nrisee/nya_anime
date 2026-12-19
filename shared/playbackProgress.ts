@@ -16,6 +16,7 @@ export interface PlaybackCheckpoint {
   played: PlayedRange[];
   covered: number;
   complete: boolean;
+  tailSkipped?: PlayedRange; // явный переход в последние 5 секунд
   approvedSkips?: PlayedRange[]; // явно пропущенные подтверждённые OP/ED, не фактический просмотр
 }
 
@@ -48,9 +49,10 @@ export function updatePlaybackCheckpoint(previous: PlaybackCheckpoint | null, sa
   const played = normalizePlayed([...(old?.played ?? []), ...sample.played], duration);
   const covered = played.reduce((sum, [start,end]) => sum + end - start, 0);
   const approvedSkips = normalizePlayed(old?.approvedSkips ?? [], duration);
-  const credited = normalizePlayed([...played, ...approvedSkips], duration).reduce((sum, [start,end]) => sum + end - start, 0);
+  const tailSkipped = validatedTail(old?.tailSkipped,duration,position);
+  const credited = normalizePlayed([...played, ...approvedSkips,...(tailSkipped?[tailSkipped]:[])], duration).reduce((sum, [start,end]) => sum + end - start, 0);
   const complete = !!old?.complete || (credited / duration >= .9 && (position / duration >= .9 || sample.ended === true));
-  return { position, duration, played, covered, complete, ...(approvedSkips.length ? { approvedSkips } : {}) };
+  return { position, duration, played, covered, complete, ...(tailSkipped?{tailSkipped}:{}), ...(approvedSkips.length ? { approvedSkips } : {}) };
 }
 
 /** Досмотренное запускается с начала; неподтверждённая перемотка почти в конец — тоже. */
@@ -71,5 +73,18 @@ export function creditExplicitSkip(previous: PlaybackCheckpoint | null, sample: 
   return updatePlaybackCheckpoint({...checkpoint,approvedSkips},{...sample,position:active.end});
 }
 export function creditedPlayback(checkpoint: PlaybackCheckpoint): number {
-  return normalizePlayed([...checkpoint.played,...(checkpoint.approvedSkips ?? [])],checkpoint.duration).reduce((sum,[start,end]) => sum + end-start,0);
+  return normalizePlayed([...checkpoint.played,...(checkpoint.approvedSkips ?? []),...(checkpoint.tailSkipped?[checkpoint.tailSkipped]:[])],checkpoint.duration).reduce((sum,[start,end]) => sum + end-start,0);
+}
+
+/** A terminal skip credits at most five remaining seconds, not playback. */
+export function validatedTail(raw:unknown,duration:number,position:number):PlayedRange|undefined{
+ if(!Array.isArray(raw)||raw.length!==2||!Number.isFinite(duration)||duration<=0||position!==duration)return;
+ const [from,to]=raw;
+ if(typeof from!=='number'||!Number.isFinite(from)||from<0||from>=duration||duration-from>5||to!==duration)return;
+ return [from,to];
+}
+export function creditFinalSeconds(cp:PlaybackCheckpoint):PlaybackCheckpoint|null{
+ const tailSkipped=validatedTail([cp.position,cp.duration],cp.duration,cp.duration);
+ if(!tailSkipped)return null;
+ return updatePlaybackCheckpoint({...cp,tailSkipped},{position:cp.duration,duration:cp.duration,played:[],ended:true});
 }

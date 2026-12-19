@@ -637,3 +637,5 @@ html[data-theme='light'] .streak-badge.hot { color: #a8420d; }
 .fold.open .fold-state svg { transform: rotate(180deg); }
 .fold.open .fold-head { min-height: 52px; }
 @media (max-width: 640px) { .fold-hint { display: none; } .fold-head { padding: 0 14px; } .fold-title { font-size: 16px; } }
+
+.compact-title-wrap{min-width:0;max-width:100%;overflow-wrap:anywhere}.compact-title:not(.expanded){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.compact-title-more{font-size:12px;margin-top:4px;display:inline-block}

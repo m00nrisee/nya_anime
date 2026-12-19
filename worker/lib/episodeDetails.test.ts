@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {mergeEpisodeDetails,exactKitsuAnime,lookupEpisodeDetails,validMalId} from './episodeDetails';
+import {mergeAniZip,mergeEpisodeDetails,exactKitsuAnime,lookupEpisodeDetails,validMalId} from './episodeDetails';
 describe('episode cards metadata',()=>{
  it('combines exact numbers and excludes wrong pages, unsafe images and unnumbered titles',()=>{
  const j={data:[{mal_id:1,title:'First'},{mal_id:101,title:'Next page'},{mal_id:3,title:'Third'}]};
@@ -33,4 +33,10 @@ describe('metadata fallback',()=>{
   };
   expect(await lookupEpisodeDetails('20',6,220,fetcher)).toEqual([{number:101,title:'Actual title'}]);
  });
+});
+
+it('uses exact AniZip mappings and episode numbers only',()=>{
+ const raw={mappings:{mal_id:20},episodes:{'1':{title:{en:'First episode'},image:'https://img.example/1.jpg'},'2':{title:{ru:'Вторая серия'}},'S1':{title:{en:'Special'}},'21':{title:{en:'Other page'}}}};
+ expect(mergeAniZip([],raw,20,1,220)).toEqual([{number:1,title:'First episode',thumbnail:'https://img.example/1.jpg'},{number:2,title:'Вторая серия'}]);
+ expect(mergeAniZip([],raw,21,1,220)).toEqual([]);
 });

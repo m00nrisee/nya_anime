@@ -11,7 +11,7 @@ import { ago, plural } from '../lib/format';
 import './social.css';
 
 type Dir = { items: (SocialIdentity & { avatar?: string | null })[]; nextCursor?: string | null };
-type Tab = 'friends' | 'requests' | 'find';
+type Tab = 'friends' | 'requests' | 'find' | 'taste';
 
 export function PersonCard({ p, note, children }: { p: SocialIdentity & { avatar?: string | null }; note?: string; children?: React.ReactNode }) {
   return (
@@ -49,7 +49,7 @@ export default function People() {
   };
   const f = fr.data;
   const reqCount = (f?.incoming.length ?? 0);
-  const tabs: [Tab, string, number | null][] = user ? [['friends', 'Друзья', f?.friends.length ?? null], ['requests', 'Заявки', reqCount || null], ['find', 'Найти людей', null]] : [];
+  const tabs: [Tab, string, number | null][] = user ? [['friends', 'Друзья', f?.friends.length ?? null], ['requests', 'Заявки', reqCount || null], ['find', 'Найти людей', null], ['taste', 'Похожий вкус', null]] : [];
   return (
     <main className="wrap col" style={{ gap: 20, paddingBottom: 64 }}>
       <PageHead title="Люди" />
@@ -100,11 +100,40 @@ export default function People() {
         )
       ) : null}
       {tab === 'find' ? <Find friends={f} onAdd={(h, n) => act(h, 'follow', n)} /> : null}
+      {tab === 'taste' && user ? <TasteMatches compare={!!mine.data?.profile?.compareTaste && !!mine.data?.profile?.enabled} /> : null}
     </main>
   );
 }
 
 const since = (p: FriendItem) => ago(p.since);
+
+type Match = { handle: string; displayName: string; avatar: string | null; percent: number; shared: string };
+/** Люди с похожим вкусом: по общим оценкам, только среди тех, кто разрешил сравнение. */
+function TasteMatches({ compare }: { compare: boolean }) {
+  const [items, setItems] = useState<Match[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const load = async () => {
+    setBusy(true); setErr('');
+    try { setItems((await api.get<{ items: Match[] }>('/api/social/taste-matches')).items); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  if (!compare) return (
+    <div className="c2-empty"><I.heart size={26} /><b>Включи сравнение вкусов</b><span>Похожих людей ищем по общим оценкам — только среди тех, кто сам разрешил сравнение. Включается в настройках профиля.</span><Link className="btn primary sm" style={{ marginTop: 8 }} to="/profile">Настроить профиль</Link></div>
+  );
+  return (
+    <section className="col" style={{ gap: 12 }}>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>Сравниваем твои оценки с оценками других — нужно хотя бы 10 общих оценённых тайтлов. Процент округлён до десятков, чужие оценки не раскрываются.</p>
+      {items === null ? <button className="btn primary" style={{ alignSelf: 'flex-start' }} aria-busy={busy} onClick={load}><I.users size={15} />Найти похожих</button> : null}
+      {err ? <div className="notice-err">{err}</div> : null}
+      {items && !items.length ? <div className="c2-empty"><I.users size={26} /><b>Пока никого</b><span>Оцени больше тайтлов в трекере — совпадения появятся, когда наберётся 10 общих оценок.</span></div> : null}
+      {items?.length ? <div className="social-people">{items.map((p) => (
+        <PersonCard key={p.handle} p={p} note={'общих оценок ' + p.shared}>
+          <span className={'taste-pct' + (p.percent >= 80 ? ' hi' : p.percent >= 60 ? ' mid' : '')} title="Совпадение вкусов">{p.percent}%</span>
+        </PersonCard>
+      ))}</div> : null}
+    </section>
+  );
+}
 
 function Find({ friends, onAdd }: { friends: FriendsPage | null; onAdd: (handle: string, name: string) => void }) {
   const { user } = useAuth();

@@ -86,6 +86,7 @@ export function FranchisePage() {
       {f ? (
         <>
           <PageHead title={f.title} count={[years(f), `${f.parts.length} ${plural(f.parts.length, 'часть', 'части', 'частей')}`, seen ? `просмотрено ${seen}` : null].filter(Boolean).join(' · ')} />
+          <FranchiseTime fkey={f.key} />
           <ol className="order-list">
             {f.parts.map((p, i) => (
               <li key={p.id}>
@@ -104,5 +105,47 @@ export function FranchisePage() {
         </>
       ) : null}
     </main>
+  );
+}
+
+type TPart = { id: number; kind: string | null; episodes: number; minutes: number; mine: { status: string; episode: number } | null };
+const EXTRA = /^(OVA|ONA|Спешл|SP|Клип|ТВ-спешл)/i;
+const hm = (min: number) => { const h = Math.floor(min / 60); return h ? `${h} ч${min % 60 ? ' ' + (min % 60) + ' мин' : ''}` : `${min} мин`; };
+/** Калькулятор времени франшизы: всего, осталось тебе и дата финиша при выбранном темпе. */
+function FranchiseTime({ fkey }: { fkey: string }) {
+  const r = useLoad(() => api.get<{ parts: TPart[] }>('/api/franchises/' + encodeURIComponent(fkey) + '/time'), [fkey]);
+  const [perDay, setPerDay] = useState(3);
+  const [noExtras, setNoExtras] = useState(false);
+  if (!r.data) return r.loading ? <Skeleton h={92} r={14} /> : null;
+  const parts = r.data.parts.filter((p) => !(noExtras && p.kind && EXTRA.test(p.kind)));
+  const total = parts.reduce((n, p) => n + p.episodes * p.minutes, 0);
+  const eps = parts.reduce((n, p) => n + p.episodes, 0);
+  const leftParts = parts.map((p) => {
+    const seen = p.mine?.status === 'completed' ? p.episodes : Math.min(p.mine?.episode ?? 0, p.episodes);
+    return { eps: p.episodes - seen, min: (p.episodes - seen) * p.minutes };
+  });
+  const leftEps = leftParts.reduce((n, x) => n + x.eps, 0), leftMin = leftParts.reduce((n, x) => n + x.min, 0);
+  const days = Math.ceil(leftEps / perDay);
+  const finish = new Date(Date.now() + days * 86400000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: days > 300 ? 'numeric' : undefined });
+  if (!eps) return null;
+  return (
+    <section className="card pad fr-time">
+      <div className="fr-time-row">
+        <span><b>{eps}</b> {plural(eps, 'серия', 'серии', 'серий')}</span>
+        <span><b>{hm(total)}</b> всего</span>
+        {leftEps !== eps ? <span>осталось тебе <b>{hm(leftMin)}</b></span> : null}
+      </div>
+      <div className="fr-time-row">
+        <label className="row" style={{ gap: 8 }}>
+          <span className="muted">По</span>
+          <select className="fr-sel" value={perDay} onChange={(e) => setPerDay(Number(e.target.value))} aria-label="Серий в день">
+            {[1, 2, 3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <span className="muted">{plural(perDay, 'серии', 'серии', 'серий')} в день</span>
+        </label>
+        <span>{leftEps ? <>— досмотришь за <b>{days} {plural(days, 'день', 'дня', 'дней')}</b>, к <b>{finish}</b></> : <b>Франшиза просмотрена целиком</b>}</span>
+        <label className="row fr-chk"><input type="checkbox" checked={noExtras} onChange={(e) => setNoExtras(e.target.checked)} />без OVA и спешлов</label>
+      </div>
+    </section>
   );
 }

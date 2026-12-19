@@ -674,3 +674,19 @@ html[data-theme='light'] .streak-badge.hot { color: #a8420d; }
 .nav a.nav-random { display: inline-flex; align-items: center; gap: 6px; }
 .nav a.nav-random svg { opacity: 0.8; }
 @media (max-width: 1180px) { .nav a.nav-random { padding-inline: 10px; font-size: 0; gap: 0; } .nav a.nav-random svg { opacity: 1; } }
+
+/* Франшиза: калькулятор времени */
+.fr-time { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; }
+.fr-time-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; font-size: 14px; color: var(--muted-2, var(--muted)); }
+.fr-time-row b { color: var(--text); }
+.fr-time-row > span:first-child b { font-size: 18px; }
+.fr-sel { height: 32px; padding: 0 8px; border-radius: 10px; border: 1px solid rgb(var(--ink) / 14.1%); background: var(--field-bg); color: var(--text); font: inherit; font-weight: 700; }
+.fr-chk { gap: 6px; margin-left: auto; cursor: pointer; }
+@media (max-width: 640px) { .fr-chk { margin-left: 0; } }
+
+/* Гид по сезону */
+.season-lead { display: flex; flex-wrap: wrap; gap: 10px; }
+.season-lead-i { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px; background: rgb(var(--ink) / 5%); color: var(--text); max-width: 100%; min-width: 0; font-size: 14px; }
+.season-lead-i > b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 13px; flex-shrink: 0; }
+.season-lead-i .faint { font-size: 12px; white-space: nowrap; }
+.pcard .chip.badge svg { margin-right: 3px; vertical-align: -1px; }

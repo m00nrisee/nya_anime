@@ -36,6 +36,9 @@ const Login = lazy(() => import('./pages/Login'));
 const Legal = lazy(() => import('./pages/Legal'));
 const Random = lazy(() => import('./pages/Random'));
 const Plan = lazy(() => import('./pages/Plan'));
+const Season = lazy(() => import('./pages/Season'));
+const Quiz = lazy(() => import('./pages/Quiz'));
+const Swipe = lazy(() => import('./pages/Swipe'));
 const VerifyEmail = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.VerifyEmail })));
 const ResetPassword = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.ResetPassword })));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -83,6 +86,9 @@ export default function App() {
           <Route path="/anime/:id" element={<Title />} />
           {WatchPreview ? <Route path="/watch-preview/:id" element={<Private><WatchPreview /></Private>} /> : null}
           <Route path="/random" element={<Random />} />
+          <Route path="/season" element={<Season />} />
+          <Route path="/quiz" element={<Quiz />} />
+          <Route path="/swipe" element={<Swipe />} />
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/catalog/ongoing" element={<Catalog key="ongoing" preset="ongoing" />} />
           <Route path="/catalog/announces" element={<Catalog key="announces" preset="announcement" />} />

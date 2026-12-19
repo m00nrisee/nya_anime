@@ -70,6 +70,7 @@ function MyHome() {
     ) : null,
     top: <TopRow />,
     personal: <PersonalHome />,
+    friends: <FriendsWatching />,
   };
 
   return (
@@ -290,6 +291,32 @@ function OngoingRow() {
 }
 
 /** Популярное на Yummy Anime: общий топ сайта (не личный список). */
+type FriendWatch = { friend: { handle: string; displayName: string; avatar: string | null }; anime: { id: number; url: string; title: string; poster: string | null }; episode: number; at: number };
+/** «Друзья смотрят»: что взаимные друзья отмечали за двое суток (если их списки открыты). Пусто — блок не показываем. */
+function FriendsWatching() {
+  const { user } = useAuth();
+  const r = useLoad(() => (user ? api.get<{ items: FriendWatch[] }>('/api/social/friends-watching') : Promise.resolve({ items: [] as FriendWatch[] })), [user?.id]);
+  if (!r.data?.items.length) return null;
+  return (
+    <section className="sec">
+      <SecHead icon={<I.users size={16} />} tone="violet" title="Друзья смотрят" to="/people" />
+      <div className="fw-row">
+        {r.data.items.map((w) => (
+          <Link key={w.friend.handle + w.anime.id} to={'/anime/' + w.anime.url} className="fw-card">
+            <Poster src={w.anime.poster} alt="" className="fw-poster" />
+            <span className="fw-who">
+              {w.friend.avatar ? <img src={w.friend.avatar} alt="" /> : <b aria-hidden="true">{Array.from(w.friend.displayName)[0]?.toUpperCase()}</b>}
+              <span className="ellipsis">{w.friend.displayName}</span>
+            </span>
+            <span className="fw-t clamp2">{w.anime.title}</span>
+            <span className="fw-m">{w.episode}-я серия · {ago(w.at)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function TopRow() {
   const top = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', limit: 12 })), []);
   return (

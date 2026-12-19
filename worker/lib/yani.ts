@@ -63,7 +63,17 @@ export function toCard(a: any): AnimeCard {
     genres: (a.genres || []).map((g: any) => g.title),
     episodes: e ? { count: e.count || 0, aired: e.aired || 0, next: e.next_date || null, prev: e.prev_date || null } : null,
     views: typeof a.views === 'number' && a.views > 0 ? a.views : null,
+    seasonNo: a.season >= 1 && a.season <= 4 ? a.season : null,
+    blurb: typeof a.description === 'string' && a.description.trim() ? clipText(a.description, 220) : null,
   };
+}
+
+/** Обрезка по слову с многоточием. */
+function clipText(s: string, n: number) {
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 30)).replace(/[\s,.;:—-]+$/, '') + '…';
 }
 
 const SEASONS = ['Зима', 'Весна', 'Лето', 'Осень'];

@@ -27,6 +27,10 @@ export interface AnimeCard {
   genres: string[];
   episodes: { count: number; aired: number; next: number | null; prev: number | null } | null;
   views?: number | null;        // просмотры на Yummy (мерило популярности)
+  /** Сезон выхода 1–4 (зима, весна, лето, осень), если известен. */
+  seasonNo?: number | null;
+  /** Короткое описание (до ~220 символов) — для свайпов и квиза. */
+  blurb?: string | null;
 }
 
 export interface ViewingItem {

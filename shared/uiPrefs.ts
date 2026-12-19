@@ -20,6 +20,7 @@ export const HOME_BLOCKS = [
   { id: 'planned', label: 'В планах' },
   { id: 'top', label: 'Популярное' },
   { id: 'personal', label: 'Подборки для тебя' },
+  { id: 'friends', label: 'Друзья смотрят' },
 ] as const;
 export type HomeBlock = (typeof HOME_BLOCKS)[number]['id'];
 const HOME_IDS = HOME_BLOCKS.map((b) => b.id) as HomeBlock[];

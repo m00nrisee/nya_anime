@@ -7,10 +7,12 @@ describe('Kodik progress in local D1',()=>{
  it('keeps gaps, deduplicates concurrent claims, replaces only player skips and isolates accounts',async()=>{
   const bundle=await build({stdin:{contents:`
    import {writeKodikCredit,readKodikHistory} from './worker/lib/kodikProgressStore.ts';
+   import {readEpisodeMarks,writeEpisodeMark,clearEpisodeMark} from './worker/lib/kodikEpisodeMarks.ts';
    import {watchTimeStatement,readWatchTime} from './worker/lib/kodikWatchTime.ts';
    const anime={id:111,title:'Test',url:'test',poster:null,episodes:{count:4,aired:4},kind:'TV',kindAlias:'tv',statusAlias:'released',durationMin:24,malId:20,genres:[],year:2002};
    export default {async fetch(req,env){
-    const {user=1,row,watch}=await req.json();
+    const {user=1,row,watch,mark}=await req.json();
+    if(mark){if(mark.clear)await clearEpisodeMark(env,user,111,mark.ep);else await writeEpisodeMark(env,user,111,mark.ep,mark.watched);return Response.json(await readEpisodeMarks(env,user,111,4));}
     if(watch)await watchTimeStatement(env,user,watch.id,111,{ep:1,track:'735',season:1,hash:'source'},{playedSeconds:watch.seconds,creditedSeconds:watch.seconds+5}).run();
     if(watch)return Response.json(await readWatchTime(env,user));
     if(row)await writeKodikCredit(env,user,anime,4,row);
@@ -52,6 +54,12 @@ describe('Kodik progress in local D1',()=>{
    expect(await watch('a',50)).toEqual({playedSeconds:50,creditedSeconds:55});
    expect(await watch('b',20)).toEqual({playedSeconds:70,creditedSeconds:80});
    expect(await watch('a',10,2)).toEqual({playedSeconds:10,creditedSeconds:15});
+   const mark=async(ep:number,watched:boolean,user=1,clear=false)=>await(await mf.dispatchFetch('http://localhost/',{method:'POST',body:JSON.stringify({user,mark:{ep,watched,clear}})})).json();
+   expect(await mark(3,false)).toEqual([[3,false]]);
+   expect(await mark(2,true)).toEqual([[2,true],[3,false]]);
+   expect(await mark(3,true,2)).toEqual([[3,true]]);
+   expect(await mark(3,true,1,true)).toEqual([[2,true]]);
+   expect((await db.prepare('SELECT COUNT(*) n FROM watch_log WHERE user_id=1').first()).n).toBe(4);
    // Resume is keyed by account, title, episode, translation and season, not extension history.
    for(const user of [1,2])await db.prepare('INSERT INTO kodik_resume VALUES (?,?,?,?,?,?,?,?)').bind(user,111,1,'735',1,'hash-'+user,JSON.stringify({position:user*10}),user).run();
    expect(await db.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(1,111,1,'735',1,'hash-2').first()).toBeNull();

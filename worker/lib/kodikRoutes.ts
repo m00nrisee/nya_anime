@@ -10,6 +10,8 @@ import { parseKodikResume } from '../../shared/kodikResume';
 import {measuredTime,watchTimeStatement,readWatchTime} from './kodikWatchTime';
 import { planKodikProgress } from './kodikProgressPlan';
 import { readKodikHistory,writeKodikCredit } from './kodikProgressStore';
+import {lookupEpisodeDetails} from './episodeDetails';
+import {readEpisodeMarks,writeEpisodeMark,clearEpisodeMark} from './kodikEpisodeMarks';
 import { playbackStatus } from './playback';
 import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './kodikLookup';
 import { authorizedTitle,parsePreviewOrigins } from './kodikSource';
@@ -94,6 +96,7 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
  const plan=planKodikProgress([c],{...history,aired,markers,nominalSeconds:a.durationMin?a.durationMin*60:null,skipTimes});
  if(plan.state!=='ready')throw bad('Просмотр или пропуск не подтверждён');
  const result=plan.rows.length?await writeKodikCredit(env,u.id,a,aired,plan.rows[0]):{changed:false};
+ await clearEpisodeMark(env,u.id,a.id,c.episode);
  const actual=await readKodikHistory(env,u.id,a.id);
  return json({state:'saved',changed:result.changed,contiguous:actual.contiguous,kind:actual.existing.get(c.episode)??null});
 });
@@ -116,7 +119,24 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
 router.get('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
  const h=await readKodikHistory(env,c.u.id,c.ctx.animeId);
- return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired)});
+ return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired),marks:await readEpisodeMarks(env,c.u.id,c.ctx.animeId,c.ctx.aired)});
+});
+router.put('/api/playback/preview-mark/:id',async(req,{env,url},{id})=>{
+ const c=await kodikResumeContext(req,env,url,id);const b=await body<Record<string,unknown>>(req,2048);
+ if(!posInt(b.episode)||b.episode>c.ctx.aired||typeof b.watched!=='boolean')throw bad('Некорректная отметка');
+ await writeEpisodeMark(env,c.u.id,c.ctx.animeId,b.episode,b.watched);
+ return json({ok:true});
+});
+router.get('/api/playback/preview-episodes/:id',async(req,{env,url},{id})=>{
+ const c=await kodikResumeContext(req,env,url,id);const page=Number(url.searchParams.get('page')??1);
+ if(!posInt(page)||page>Math.ceil(c.ctx.aired/100))throw bad('Некорректная страница');
+ if(!c.malId)return json({page,episodes:[]});
+ const cache=(globalThis as unknown as {caches?:{default?:Cache}}).caches?.default;
+ const key=new Request('https://episode-metadata.invalid/mal/'+c.malId+'/'+page+'/'+c.ctx.aired);
+ try{const hit=await cache?.match(key);if(hit)return json({page,episodes:await hit.json()});}catch{/* optional cache */}
+ const episodes=await lookupEpisodeDetails(c.malId,page,c.ctx.aired);
+ if(episodes.length)try{await cache?.put(key,new Response(JSON.stringify(episodes),{headers:{'content-type':'application/json','cache-control':'public,max-age=3600'}}));}catch{/* no cache */}
+ return json({page,episodes});
 });
 async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
  if(!posInt(ep)||ep>c.ctx.aired||typeof track!=='string'||!/^\d{1,10}$/.test(track))throw bad('Некорректный выбор');

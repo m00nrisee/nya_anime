@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
-import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
+import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -110,7 +110,6 @@ export default function Title() {
       r.reload();
     } catch (e: any) { toast(e.message); }
   };
-  const nextEp = Math.min(ep + 1, total || ep + 1);
 
   const next = a.episodes?.next && a.episodes.next * 1000 > Date.now() ? a.episodes.next : null;
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
@@ -143,10 +142,7 @@ export default function Title() {
               {a.genres.slice(0, 4).map((g) => <span key={g} className="chip">{g}</span>)}
             </div>
             <div className="t-actions">
-              {localWatch?<button className="btn primary" onClick={()=>{setWatchOpen(true);requestAnimationFrame(()=>document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"}));}}><I.play size={14} />Смотреть</button>:<a className="btn primary" href={yummyLink(a.url)} target="_blank" rel="noreferrer">
-                <I.play size={14} />{entry && !single && ep > 0 && ep < (total || Infinity) ? `Смотреть ${nextEp}-ю` : 'Смотреть'}
-              </a>}
-              {localWatch?<a className="btn ghost sm" href={yummyLink(a.url)} target="_blank" rel="noreferrer">Yummy Anime ↗</a>:null}
+              {localWatch?<button className="btn primary" onClick={()=>{setWatchOpen(true);requestAnimationFrame(()=>document.getElementById("t-watch")?.scrollIntoView({behavior:"smooth",block:"start"}));}}><I.play size={14} />Смотреть</button>:null}
               <StatusMenu entry={entry} onPick={(s) => (s === 'dropped' ? (user ? setDropOpen(true) : save({})) : save({ status: s }, `Статус: ${STATUS_LABEL[s].toLowerCase()}`))} onRemove={entry ? remove : undefined} />
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>

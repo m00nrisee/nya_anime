@@ -21,3 +21,5 @@ export type PlaybackCatalog =
 export type PlaybackStatus =
   | { state: 'disabled'; reason: 'provider_not_configured' }
   | { state: 'available' };
+
+export interface EpisodeDetails { number:number; title?:string; thumbnail?:string }

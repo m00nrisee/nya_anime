@@ -60,7 +60,7 @@ export default function Title() {
     if (!ready || !location.hash) return;
     const t = setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
     return () => clearTimeout(t);
-  }, [ready, id]);
+  }, [ready, id, location.hash === '#t-watch' && showWatch]);
   useEffect(() => {
     if (r.data) document.title = r.data.anime.title + ' — Nya Anime';
     return () => { document.title = 'Nya Anime'; };

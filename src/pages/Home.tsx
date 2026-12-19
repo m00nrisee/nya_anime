@@ -6,9 +6,9 @@ import type { AnimeCard, Entry, Guide, ScheduleItem } from '../../shared/types';
 import type { NewsPage } from '../../shared/news';
 import { OFFICIAL_TAGS } from '../../shared/news';
 import '../components/community.css';
-import { yummyLink } from '../../shared/types';
+import { watchLink } from '../lib/watchLink';
 import { ArcBar, arcLine } from '../components/ArcBar';
-import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { PCard, SecHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -28,7 +28,6 @@ export default function Home() {
 const Sk6 = () => <div className="grid6">{Array.from({ length: 6 }, (_, k) => <Skeleton key={k} h={320} r={14} />)}</div>;
 
 function MyHome() {
-  const toast = useToast();
   const entries = useLoad(() => api.get<{ items: Entry[] }>('/api/entries?status=watching'), []);
   const planned = useLoad(() => api.get<{ items: Entry[] }>('/api/entries?status=planned'), []);
   const sched = useLoad(() => api.get<Sched>('/api/schedule'), []);
@@ -43,16 +42,6 @@ function MyHome() {
   // Первым всегда идёт то, что смотрел последним
   const list = useMemo(() => [...(entries.data?.items || [])].sort((a, b) => b.updatedAt - a.updatedAt), [entries.data]);
 
-  const plus = async (e: Entry) => {
-    try {
-      const r = await api.post<{ entry: Entry }>(`/api/entries/${e.animeId}/plus`);
-      entries.setData((d) => d && { items: d.items.map((x) => (x.animeId === e.animeId ? r.entry : x)).filter((x) => x.status === 'watching') });
-      toast(r.entry.status === 'completed' ? `«${e.title}» просмотрено целиком` : `${r.entry.episode}-я серия отмечена`);
-    } catch (err: any) {
-      toast(err.message);
-    }
-  };
-
   const prefs = usePrefs();
   const order = prefs.homeOrder;
   const hidden = new Set(prefs.homeHidden);
@@ -62,7 +51,7 @@ function MyHome() {
       <section className="sec">
         <SecHead icon={<I.play size={16} />} title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
         <div className="grid6">
-          {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} onPlus={() => plus(e)} />)}
+          {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} />)}
         </div>
       </section>
     ) : null,
@@ -101,7 +90,7 @@ function MyHome() {
             </div>
           </section>
         ) : null}
-        {list.length ? <Slider items={list.slice(0, 6)} smap={smap} nowSec={nowSec} onPlus={plus} /> : null}
+        {list.length ? <Slider items={list.slice(0, 6)} smap={smap} nowSec={nowSec} /> : null}
 
         {order.filter((b) => !hidden.has(b)).map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
         <Link className="home-tune" to="/settings#s-home"><I.drag size={14} />Настроить главную</Link>
@@ -111,7 +100,7 @@ function MyHome() {
 }
 
 /** Большой слайдер: первым — последний просмотренный тайтл. */
-function Slider({ items, smap, nowSec, onPlus }: { items: Entry[]; smap: SchedMap; nowSec: number; onPlus: (e: Entry) => void }) {
+function Slider({ items, smap, nowSec }: { items: Entry[]; smap: SchedMap; nowSec: number }) {
   const [i, setI] = useState(0);
   const [guide, setGuide] = useState<Guide | null>(null);
   const e = items[Math.min(i, items.length - 1)];
@@ -148,10 +137,9 @@ function Slider({ items, smap, nowSec, onPlus }: { items: Entry[]; smap: SchedMa
         </div>
         {line ? <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{line}</div> : null}
         <div className="row" style={{ gap: 8, marginTop: 4 }}>
-          <a className="btn primary" href={yummyLink(e.url)} target="_blank" rel="noreferrer">
+          <Link className="btn primary" to={watchLink(e.url)}>
             <I.play size={14} />Смотреть
-          </a>
-          <button className="btn" onClick={() => onPlus(e)} style={{ background: '#ffffff26', backdropFilter: 'blur(10px)' }}>+1 серия</button>
+          </Link>
         </div>
       </div>
       {e.poster ? (
@@ -172,8 +160,8 @@ function Slider({ items, smap, nowSec, onPlus }: { items: Entry[]; smap: SchedMa
   );
 }
 
-/** Карточка «Продолжить»: номер серии, полное название, «Смотреть» и «+1». */
-function EpCard({ e, smap, nowSec, onPlus }: { e: Entry; smap: SchedMap; nowSec: number; onPlus: () => void }) {
+/** Карточка «Продолжить»: номер серии, полное название и «Смотреть» (наш плеер на странице тайтла). */
+function EpCard({ e, smap, nowSec }: { e: Entry; smap: SchedMap; nowSec: number }) {
   const total = e.episodesTotal || e.episodesAired || 0;
   const aired = e.episodesAired ?? e.episodesTotal ?? 0;
   const ready = aired > e.episode;
@@ -189,8 +177,7 @@ function EpCard({ e, smap, nowSec, onPlus }: { e: Entry; smap: SchedMap; nowSec:
       progress={total ? e.episode / total : undefined}
       actions={
         <>
-          <a className="btn primary xs grow" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'}><I.play size={11} />Смотреть</a>
-          <button className="btn xs" onClick={onPlus} aria-label={'Плюс одна серия: ' + e.title}>+1</button>
+          <Link className="btn primary xs grow" to={watchLink(e.url)} aria-label={'Смотреть «' + e.title + '»'}><I.play size={11} />Смотреть</Link>
         </>
       }
     />

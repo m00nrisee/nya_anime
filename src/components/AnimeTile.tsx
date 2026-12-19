@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { AnimeCard, Status } from '../../shared/types';
-import { STATUS_LABEL, yummyLink } from '../../shared/types';
+import { STATUS_LABEL } from '../../shared/types';
+import { watchLink } from '../lib/watchLink';
 import { I, Poster } from './ui';
 import { PCard } from './layout';
 import { usePrefs } from '../lib/prefs';
@@ -57,7 +58,7 @@ export function AnimeRow({ a, mine, extra }: { a: AnimeCard; mine?: Mine; extra?
         {a.genres.length ? <span className="hm">{a.genres.slice(0, 5).join(' · ')}</span> : null}
         {extra}
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
-          <a className="btn primary xs" href={yummyLink(a.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + a.title + '» на Yummy Anime'}><I.play size={11} />Смотреть</a>
+          <Link className="btn primary xs" to={watchLink(a.url)} aria-label={'Смотреть «' + a.title + '»'}><I.play size={11} />Смотреть</Link>
           {mine ? <span className="chip" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1] }}>{STATUS_LABEL[mine.status]}</span> : null}
         </div>
       </div>

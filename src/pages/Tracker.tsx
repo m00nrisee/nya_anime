@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Entry, Status } from '../../shared/types';
-import { STATUS_LABEL, STATUS_ORDER, yummyLink } from '../../shared/types';
+import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
+import { watchLink } from '../lib/watchLink';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { PageHead, PCard } from '../components/layout';
@@ -145,7 +146,7 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
         options={[{ value: 0, label: 'Без оценки' }, ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({ value: n, label: <span className="row" style={{ gap: 6 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{n}</span>, text: String(n) }))]} />
       <div className="row" style={{ gap: 6 }}>
         {e.status === 'watching' || e.status === 'paused' ? <button className="btn xs" onClick={onPlus} aria-label="Плюс одна серия" style={{ height: 34, width: 40, padding: 0 }}>+1</button> : null}
-        <a className="btn primary xs" href={yummyLink(e.url)} target="_blank" rel="noreferrer" aria-label={'Смотреть «' + e.title + '» на Yummy Anime'} style={{ height: 34, width: 34, padding: 0 }}><I.play size={12} /></a>
+        <Link className="btn primary xs" to={watchLink(e.url)} aria-label={'Смотреть «' + e.title + '»'} style={{ height: 34, width: 34, padding: 0 }}><I.play size={12} /></Link>
         <button className="icon-btn" onClick={onRemove} aria-label="Убрать из трекера" title="Убрать из трекера" style={{ width: 34, height: 34 }}><I.trash size={14} /></button>
       </div>
     </article>

@@ -14,7 +14,8 @@
 
 .c2-collapsed { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px 10px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--faint); font: inherit; font-size: 15px; text-align: left; cursor: text; transition: border-color var(--t-fast), background var(--t-fast); }
 .c2-collapsed:hover { border-color: var(--border-hover); background: rgb(var(--ink) / 3.9%); color: var(--muted); }
-.c2-collapsed span { flex: 1; }
+.c2-collapsed > span:not(.ava) { flex: 1; }
+.c2-collapsed > .ava { flex: none; }
 
 .c2-editor { display: flex; gap: 12px; align-items: flex-start; animation: pop-in var(--t-mid) var(--ease); }
 .c2-editor-box { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 18px; border: 1px solid rgb(var(--ink) / 14.1%); background: #0000002e; transition: border-color var(--t-fast), box-shadow var(--t-fast); overflow: hidden; }

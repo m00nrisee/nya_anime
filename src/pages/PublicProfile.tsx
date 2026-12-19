@@ -250,8 +250,8 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
             </div>
           </section>
         ) : null}
-        {ov ? <StatsBlocks ov={ov} counts={counts} /> : null}
-        {ov ? <Activity days={ov.activity} activeDays={ov.activeDays} streak={ach?.items.find((i) => i.id === 'streak')?.value ?? null} binge={ach?.items.find((i) => i.id === 'binge')?.value ?? null} /> : null}
+        {ov ? <StatsBlocks ov={ov} counts={counts} streak={ach?.items.find((i) => i.id === 'streak')?.value ?? null} binge={ach?.items.find((i) => i.id === 'binge')?.value ?? null} /> : null}
+        {ov ? <Activity days={ov.activity} /> : null}
       </div>
       <aside className="col" style={{ gap: 16, minWidth: 0 }}>
         {total ? (
@@ -290,7 +290,7 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
 }
 
 /** Тепловая карта: 12 недель, столбец — неделя, строка — день недели. */
-function Activity({ days, activeDays, streak, binge }: { days: Record<string, number>; activeDays: number; streak: number | null; binge: number | null }) {
+function Activity({ days }: { days: Record<string, number> }) {
   const cells: { d: string; n: number }[] = [];
   const today = new Date();
   const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
@@ -311,9 +311,8 @@ function Activity({ days, activeDays, streak, binge }: { days: Record<string, nu
         </div>
         <div className="pf-act-stats">
           <div><b>{sum}</b><span>{plural(sum, 'серия', 'серии', 'серий')} за 12 недель</span></div>
-          {streak !== null ? <div><b>{streak}</b><span>{plural(streak, 'день', 'дня', 'дней')} подряд — рекорд</span></div> : null}
-          {binge !== null ? <div><b>{binge}</b><span>{plural(binge, 'серия', 'серии', 'серий')} за день — рекорд</span></div> : null}
-          <div><b>{activeDays}</b><span>{plural(activeDays, 'день', 'дня', 'дней')} с просмотром</span></div>
+          <div><b>{Math.round(sum / 12)}</b><span>в среднем за неделю</span></div>
+          <div className="pf-heat-legend"><span>меньше</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} className={'l' + l} />)}<span>больше</span></div>
         </div>
       </div>
     </section>
@@ -462,34 +461,82 @@ function ProfileCollections({ base, own }: { base: string; own: boolean }) {
   );
 }
 
-/** Статистика: время по форматам и спискам, распределение оценок. */
-function StatsBlocks({ ov, counts }: { ov: ProfileOverview; counts: Partial<Record<Status, number>> }) {
-  const fmtMax = Math.max(1, ...ov.timeByFormat.map((f) => f.hours));
+const FORMAT_COLORS = ['#ff7d92', '#7fb8ff', '#ffd86b', '#5fe3d0', '#b58cff', '#ff9f43'];
+const scoreColor = (i: number) => (i >= 8 ? '#3ecf8e' : i >= 6 ? '#ffd86b' : i >= 4 ? '#ff9f43' : '#ff5a6e');
+
+/** Витрина статистики для гостей профиля: крупные плитки со значками, кольцо форматов, полоса списков, оценки. */
+function StatsBlocks({ ov, counts, streak, binge }: { ov: ProfileOverview; counts: Partial<Record<Status, number>>; streak: number | null; binge: number | null }) {
   const sMax = Math.max(1, ...ov.scoreDist);
   const rated = ov.scoreDist.reduce((a, b) => a + b, 0);
   const avg = rated ? ov.scoreDist.reduce((n, c, i) => n + c * (i + 1), 0) / rated : 0;
+  const fmtTotal = ov.timeByFormat.reduce((n, f) => n + f.hours, 0);
+  const stTotal = STATUS_ORDER.reduce((n, st) => n + (ov.timeByStatus[st] ?? 0), 0);
+  const days = Math.floor(ov.hours / 24);
+  const R = 42, C = 2 * Math.PI * R;
+  let acc = 0;
+  const tiles: { ico: React.ReactNode; c: string; v: string; l: string }[] = [
+    { ico: <I.clock size={18} />, c: '#ffd86b', v: ov.hours.toLocaleString('ru-RU') + ' ч', l: days ? `≈ ${days} ${plural(days, 'сутки', 'суток', 'суток')} в аниме` : 'в аниме' },
+    { ico: <I.check size={18} />, c: '#3ecf8e', v: String(counts.completed ?? 0), l: plural(counts.completed ?? 0, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено') },
+    { ico: <I.flame size={18} />, c: '#ff9f43', v: String(streak ?? 0), l: 'дней подряд — рекорд' },
+    { ico: <I.bolt size={18} />, c: '#b58cff', v: String(binge ?? 0), l: 'серий за день — рекорд' },
+    { ico: <I.calendar size={18} />, c: '#7fb8ff', v: String(ov.activeDays), l: plural(ov.activeDays, 'день', 'дня', 'дней') + ' с просмотром' },
+    { ico: <I.star size={18} />, c: '#ff7d92', v: rated ? avg.toFixed(1) : '—', l: rated ? `средняя из ${rated} ${plural(rated, 'оценки', 'оценок', 'оценок')}` : 'оценок пока нет' },
+  ];
   return (
     <section className="col" style={{ gap: 12 }}>
       <h2 className="h2">Статистика</h2>
+      <div className="pf-tiles">
+        {tiles.map((t) => (
+          <div key={t.l} className="pf-tile" style={{ ['--c' as string]: t.c }}>
+            <span className="pf-tile-ico">{t.ico}</span>
+            <b>{t.v}</b><span>{t.l}</span>
+          </div>
+        ))}
+      </div>
       <div className="stat-cards">
-        <div className="card pad col" style={{ gap: 10 }}>
-          <h3 className="h3">Время по форматам</h3>
-          {ov.timeByFormat.length ? ov.timeByFormat.map((f) => (
-            <div key={f.name} className="stat-bar-row"><span>{f.name}</span><span className="stat-bar"><i style={{ width: (f.hours / fmtMax) * 100 + '%' }} /></span><b>{f.hours.toLocaleString('ru-RU')} ч</b></div>
-          )) : <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span>}
+        <div className="card pad col" style={{ gap: 12 }}>
+          <h3 className="h3">Форматы</h3>
+          {fmtTotal ? (
+            <div className="pf-donut-row">
+              <svg viewBox="0 0 100 100" className="pf-donut" role="img" aria-label={'Время по форматам: ' + ov.timeByFormat.map((f) => `${f.name} ${f.hours} ч`).join(', ')}>
+                <circle cx="50" cy="50" r={R} fill="none" stroke="rgb(var(--ink) / 6%)" strokeWidth="12" />
+                {ov.timeByFormat.map((f, i) => {
+                  const len = (f.hours / fmtTotal) * C;
+                  const el = <circle key={f.name} cx="50" cy="50" r={R} fill="none" stroke={FORMAT_COLORS[i % FORMAT_COLORS.length]} strokeWidth="12" strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`} strokeDashoffset={-acc} transform="rotate(-90 50 50)" />;
+                  acc += len;
+                  return el;
+                })}
+                <text x="50" y="48" textAnchor="middle" className="pf-donut-v">{fmtTotal.toLocaleString('ru-RU')}</text>
+                <text x="50" y="62" textAnchor="middle" className="pf-donut-l">часов</text>
+              </svg>
+              <div className="col" style={{ gap: 6, minWidth: 0 }}>
+                {ov.timeByFormat.map((f, i) => (
+                  <span key={f.name} className="pf-legend"><i style={{ background: FORMAT_COLORS[i % FORMAT_COLORS.length] }} />{f.name}<b>{Math.round((f.hours / fmtTotal) * 100)}%</b></span>
+                ))}
+              </div>
+            </div>
+          ) : <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span>}
+        </div>
+        <div className="card pad col" style={{ gap: 12 }}>
+          <h3 className="h3">Списки</h3>
+          {stTotal ? (
+            <>
+              <div className="pf-stack" role="img" aria-label="Время по спискам">
+                {STATUS_ORDER.filter((st) => ov.timeByStatus[st]).map((st) => <i key={st} style={{ flex: ov.timeByStatus[st], background: STATUS_COLOR[st] }} title={`${STATUS_LABEL[st]}: ${ov.timeByStatus[st]} ч`} />)}
+              </div>
+              <div className="col" style={{ gap: 6 }}>
+                {STATUS_ORDER.filter((st) => ov.timeByStatus[st] || counts[st]).map((st) => (
+                  <span key={st} className="pf-legend"><i style={{ background: STATUS_COLOR[st] }} />{STATUS_LABEL[st]}<span className="faint">{counts[st] ?? 0}</span><b>{(ov.timeByStatus[st] ?? 0).toLocaleString('ru-RU')} ч</b></span>
+                ))}
+              </div>
+            </>
+          ) : <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span>}
         </div>
         <div className="card pad col" style={{ gap: 10 }}>
-          <h3 className="h3">Время по спискам</h3>
-          {STATUS_ORDER.filter((s) => ov.timeByStatus[s]).map((s) => (
-            <div key={s} className="stat-bar-row"><span><i className="dot" style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}</span><span className="faint" style={{ fontSize: 12 }}>{counts[s] ?? ''}</span><b>{(ov.timeByStatus[s] ?? 0).toLocaleString('ru-RU')} ч</b></div>
-          ))}
-          {!Object.keys(ov.timeByStatus).length ? <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span> : null}
-        </div>
-        <div className="card pad col" style={{ gap: 10 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}><h3 className="h3">Оценки</h3>{rated ? <span className="faint" style={{ fontSize: 13 }}>средняя {avg.toFixed(1)} · {rated}</span> : null}</div>
+          <div className="row" style={{ justifyContent: 'space-between' }}><h3 className="h3">Оценки</h3>{rated ? <span className="faint" style={{ fontSize: 13 }}>{rated}</span> : null}</div>
           {rated ? (
             <div className="score-dist" role="img" aria-label={`Распределение ${rated} оценок`}>
-              {ov.scoreDist.map((c, i) => <div key={i} title={`${i + 1}: ${c}`}><i style={{ height: c ? Math.max(4, (c / sMax) * 90) : 2, opacity: c ? 1 : 0.25 }} /><span>{i + 1}</span></div>)}
+              {ov.scoreDist.map((c, i) => <div key={i} title={`${i + 1}: ${c}`}><i style={{ height: c ? Math.max(4, (c / sMax) * 90) : 2, opacity: c ? 1 : 0.25, background: scoreColor(i + 1) }} /><span>{i + 1}</span></div>)}
             </div>
           ) : <span className="faint" style={{ fontSize: 14 }}>Оценок пока нет</span>}
         </div>

@@ -494,6 +494,22 @@ router.get('/api/stats', async (req, { env }) => {
     ).bind(userOffset(u), u.id, now() - 370 * 86400).all<any>(),
     env.DB.prepare("SELECT genres, score FROM entries WHERE user_id = ? AND status IN ('completed','watching')").bind(u.id).all<any>(),
   ]);
+  // Рабочая панель трекера: сегодня, неделя, текущая серия дней и сколько осталось досмотреть
+  const off = userOffset(u);
+  const today = Math.floor((now() + off) / 86400);
+  const weekStart = today - ((today + 3) % 7); // понедельник (1 января 1970 — четверг)
+  const [dayRows, backlog] = await Promise.all([
+    env.DB.prepare('SELECT (at + ?2) / 86400 AS d, COUNT(*) AS n FROM watch_log WHERE user_id = ?1 AND at > ?3 AND filler_skipped = 0 GROUP BY d ORDER BY d DESC')
+      .bind(u.id, off, now() - 400 * 86400).all<{ d: number; n: number }>(),
+    env.DB.prepare(`SELECT SUM(MAX(0, COALESCE(episodes_aired, episodes_total, episode) - episode)) AS eps,
+        SUM(MAX(0, COALESCE(episodes_aired, episodes_total, episode) - episode) * COALESCE(duration_min, 24)) AS mins, COUNT(*) AS titles
+      FROM entries WHERE user_id = ? AND status IN ('watching', 'paused')`).bind(u.id).first<{ eps: number | null; mins: number | null; titles: number }>(),
+  ]);
+  const byDay = new Map(dayRows.results.map((r) => [r.d, r.n]));
+  let streakNow = 0;
+  // Серия не рвётся, пока сегодня ещё не смотрел: считаем от вчера
+  for (let d = byDay.has(today) ? today : today - 1; byDay.has(d); d--) streakNow++;
+  const week = Array.from({ length: 7 }, (_, i) => byDay.get(weekStart + i) ?? 0);
   const g = new Map<string, number>();
   for (const r of genres.results) for (const x of JSON.parse(r.genres || '[]') as string[]) if (!['Сёнэн', 'Сэйнэн', 'Сёдзё', 'Дзёсэй'].includes(x)) g.set(x, (g.get(x) || 0) + 1);
   return json({
@@ -503,6 +519,10 @@ router.get('/api/stats', async (req, { env }) => {
     avgScore: totals?.avg ? Math.round(totals.avg * 10) / 10 : null,
     months: months.results,
     genres: [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, n]) => ({ name, n })),
+    today: byDay.get(today) ?? 0,
+    week,
+    streakNow,
+    backlog: { episodes: backlog?.eps || 0, hours: Math.round((backlog?.mins || 0) / 60), titles: backlog?.titles || 0 },
   });
 });
 

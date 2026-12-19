@@ -138,6 +138,9 @@ html[data-theme='light'] .badge-l.chip.white, html[data-theme='light'] .chip.whi
 html[data-theme='light'] .ach-tier.t1 { color: #a0521c; }
 html[data-theme='light'] .ach-tier.t2 { color: #4a5568; background: #64748b1f; }
 html[data-theme='light'] .ach-tier.t3 { color: #8a6400; }
+html[data-theme='light'] .ach-tier.t4 { color: #0f766e; }
+html[data-theme='light'] .ach-tier.t5 { color: #3346c4; }
+html[data-theme='light'] .ach-tier.t6 { color: #9b2c8a; }
 html[data-theme='light'] .ach-tier.t4 { color: #8a2e6a; }
 
 /* Наверх */

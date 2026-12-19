@@ -258,8 +258,8 @@ export function Preview({ data, requested, status, statusError, embedded=false,o
             <div className="watch-preview-options">
               <Checkbox checked={skipFillers} disabled={!marks.length} onChange={v=>changePrefs({skipFillers:v})} label="Пропускать филлеры и пересказы" />
               {mode==='official'?<Checkbox checked={autoResume} onChange={v=>changePrefs({autoResume:v})} label="Автоматически продолжать просмотр" />:null}
-              <Checkbox checked={prefs.autoSkipOpening} onChange={v=>changePrefs({autoSkipOpening:v})} label="Автопропуск опенинга" />
-              <Checkbox checked={prefs.autoSkipEnding} onChange={v=>changePrefs({autoSkipEnding:v})} label="Автопропуск эндинга" />
+              {mode==='official'?<><Checkbox checked={prefs.autoSkipOpening} onChange={v=>changePrefs({autoSkipOpening:v})} label="Автопропуск опенинга" />
+              <Checkbox checked={prefs.autoSkipEnding} onChange={v=>changePrefs({autoSkipEnding:v})} label="Автопропуск эндинга" /></>:null}
               <Checkbox checked={autoAdvance} onChange={v=>changePrefs({autoAdvance:v})} label="Автопереход к следующей серии" />
             </div>
             <div className="watch-setting-source"><span className="muted">Источник для локальной проверки</span><div className="row" style={{gap:8,flexWrap:'wrap'}}><button className={`btn sm ${mode==='official'?'primary':'ghost'}`} onClick={()=>{closeFile();setMode('official');}} aria-pressed={mode==='official'}>Онлайн</button><button className={`btn sm ${mode==='file'?'primary':'ghost'}`} onClick={()=>setMode('file')} aria-pressed={mode==='file'}>Свой файл</button></div></div>

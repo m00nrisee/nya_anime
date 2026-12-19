@@ -57,7 +57,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,hasMalId
    if(next.confirmed&&next.playing&&next.duration!==null&&latest.current.prefs.autoResume&&resumeOffered.current>0&&!autoResumeSent.current){
     autoResumeSent.current=true;resumed=true;send({method:'seek',seconds:resumeOffered.current});
    }
-   if(!resumed&&event.type==='time'){
+   if(!resumed&&(!latest.current.prefs.autoResume||!resumeOffered.current)&&event.type==='time'){
     const candidate=automaticKodikSegment(next,known?.state==='available'?known:null,latest.current.prefs,attempted.current);
     if(candidate){
      const requested=requestKodikSkip(next,candidate.segment,at);

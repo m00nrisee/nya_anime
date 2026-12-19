@@ -28,7 +28,7 @@
 .gchat-reply b { color: var(--accent); }
 .gchat-reply .faint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gchat-gate { border-top: 1px solid var(--border); padding: 14px; display: flex; align-items: center; gap: 10px; }
-@media (max-width: 640px) { .gchat-log { height: 58vh; padding: 10px 4px; } .gmsg { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; padding: 5px 6px; } }
+@media (max-width: 640px) { .gchat-log { height: 52vh; padding: 10px 4px; } .gmsg { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; padding: 5px 6px; } }
 
 /* V7: обсуждения по аниме */
 .adisc { display: flex; flex-direction: column; gap: 8px; }

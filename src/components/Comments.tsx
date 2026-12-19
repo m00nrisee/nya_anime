@@ -282,7 +282,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         {!gone && !edit ? (
           <div className="c2-acts">
             <button className={'c2-act like' + (c.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={like} aria-pressed={c.liked} aria-label={`Нравится${c.likes ? ', ' + c.likes : ''}`} disabled={c.mine} title={c.mine ? 'Свой комментарий отметить нельзя' : undefined}>
-              {c.liked ? <I.heartFill size={15} /> : <I.heart size={15} />}<span>{c.likes || ''}</span>
+              {c.liked ? <I.heartFill size={17} /> : <I.heart size={17} />}<span>{c.likes || ''}</span>
             </button>
             {me.state === 'ok' && c.state === 'visible' ? <button className="c2-act" onClick={onReply}><I.reply size={15} />Ответить</button> : null}
             {logged ? (

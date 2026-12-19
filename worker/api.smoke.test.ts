@@ -30,7 +30,7 @@ describe('worker API smoke', () => {
   });
   it('gates all player account routes before accessing data',async()=>{
     const flags={KODIK_CATALOG_PREVIEW:'1',KODIK_EMBED_PREVIEW:'1',LOCAL_BOOTSTRAP:'1',KODIK_PROGRESS_PREVIEW:'1'} as Env;
-    for(const [path,method] of [['preview-progress','POST'],['preview-resume','PUT'],['preview-resume','GET']]){
+    for(const [path,method] of [['preview-progress','GET'],['preview-progress','POST'],['preview-resume','PUT'],['preview-resume','GET']]){
       const suffix='/api/playback/'+path+'/111';
       expect((await worker.fetch(new Request('https://example.test'+suffix,{method}),flags,exec)).status).toBe(403);
       expect((await worker.fetch(new Request('http://localhost'+suffix,{method}),flags,exec)).status).toBe(401);

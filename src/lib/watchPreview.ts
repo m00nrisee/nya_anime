@@ -34,3 +34,10 @@ export function episodeWindow(count: number, current: number | null, size = 60):
   const start = Math.floor((selected - 1) / size) * size + 1;
   return { start, end: Math.min(count, start + size - 1) };
 }
+
+/** Union of contiguous tracker position and individually credited episodes. */
+export function countCreditedEpisodes(count:number,contiguous:number,episodes:Iterable<number>):number {
+ if(!Number.isSafeInteger(count)||count<=0)return 0;
+ const base=Number.isSafeInteger(contiguous)?Math.max(0,Math.min(count,contiguous)):0;
+ return base+new Set([...episodes].filter(ep=>Number.isSafeInteger(ep)&&ep>base&&ep<=count)).size;
+}

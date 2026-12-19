@@ -12,7 +12,7 @@ import { Checkbox, Toggle } from '../components/ds';
 import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
-import { airedEpisodes, chooseEpisode, episodeWindow, type WatchProgress } from '../lib/watchPreview';
+import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
 
 type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
@@ -52,6 +52,16 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   const [syncError,setSyncError]=useState('');
   const [syncNote,setSyncNote]=useState('');
   const [syncedEpisode,setSyncedEpisode]=useState(watched);
+  const [accountHistory,setAccountHistory]=useState<Map<number,EpisodeCredit['kind']>>(()=>new Map());
+  const [historyWarning,setHistoryWarning]=useState('');
+  useEffect(()=>{
+    if(!syncEnabled)return;
+    let alive=true;
+    api.get<{contiguous:number;episodes:[number,EpisodeCredit['kind']][]}>(`/api/playback/preview-progress/${anime.id}`)
+      .then(r=>{if(alive){setAccountHistory(new Map(r.episodes));setSyncedEpisode(old=>Math.max(old,r.contiguous));setHistoryWarning('');}})
+      .catch(()=>{if(alive)setHistoryWarning('Не удалось загрузить сохранённые отметки серий.');});
+    return()=>{alive=false;};
+  },[syncEnabled,anime.id]);
   const inFlight=useRef(false);
   function enqueue(claims:ProgressClaim[]){
     if(!syncEnabled||mode!=='official'||!claims.length)return;
@@ -62,10 +72,11 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
     inFlight.current=true;
     const claim=queue[0];
     setSyncNote('Сохраняю серию '+claim.episode+'…');
-    api.post<{state:'saved';changed:boolean;contiguous:number}>(`/api/playback/preview-progress/${anime.id}`,claim)
+    api.post<{state:'saved';changed:boolean;contiguous:number;kind:EpisodeCredit['kind']|null}>(`/api/playback/preview-progress/${anime.id}`,claim)
       .then(result=>{
         if(result.state!=='saved')throw new Error('Сохранение не подтверждено');
         setSyncedEpisode(result.contiguous);
+        if(result.kind){const kind=result.kind;setAccountHistory(old=>new Map(old).set(claim.episode,kind));}
         setSyncNote(result.changed?'Серия '+claim.episode+' сохранена.':'Серия '+claim.episode+' уже учтена.');
         inFlight.current=false;
         setQueue(old=>old.slice(1));
@@ -74,6 +85,10 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
   },[syncEnabled,queue,syncError,anime.id]);
   const summary=summarizeCredits(credits);
   const creditedSet=new Set(credits.map(e=>e.episode));
+  const displayedHistory=new Map(accountHistory);
+  for(const c of credits) if(displayedHistory.get(c.episode)!=='played')displayedHistory.set(c.episode,c.kind);
+  const contiguous=Math.max(watched,syncedEpisode);
+  const doneCount=countCreditedEpisodes(count,contiguous,displayedHistory.keys());
   function creditRange(from:number,to:number) {
     setCredits(old=>creditGuideRange(old,count,watched,from,to,marks,anime.durationMin?anime.durationMin*60:null));
     const skipped=creditGuideRange([],count,watched,from,to,marks,null).filter(e=>e.kind!=='played'&&!creditedSet.has(e.episode));
@@ -240,32 +255,35 @@ function Preview({ data, requested, status, statusError }: { data: AnimeResponse
               {mode==='official'?<Checkbox checked={autoResume} onChange={v=>changePrefs({autoResume:v})} label="Автоматически продолжать просмотр" />:null}
               <Checkbox checked={autoAdvance} onChange={v=>changePrefs({autoAdvance:v})} label="Автопереход к следующей серии" />
             </div>
-            {currentKind && selected!==null && selected>watched && !creditedSet.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
+            {currentKind && selected!==null && selected>contiguous && !displayedHistory.has(selected)?<button className="btn ghost sm" onClick={skipEpisode}>Пропустить и засчитать {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
             {summary.episodes>0?<div className="watch-preview-note">За эту сессию засчитано {summary.episodes} серий · {formatPosition(summary.seconds)} мин:сек · пропущено филлеров: {summary.fillers}{summary.recaps? ` · пересказов: ${summary.recaps}`:''}{summary.unknownDuration? ` · у ${summary.unknownDuration} серий длительность неизвестна`:''}. </div>:null}
             {navigationNotice ? <p className="watch-preview-note" role="status" style={{ margin: 0 }}>{navigationNotice}</p> : null}
             {skipFillers && next.skipped > 0 && next.episode === null ? <p className="watch-preview-note" style={{ margin: 0 }}>Оставшиеся {next.skipped} серии помечены как необязательные. <button className="link" onClick={()=>{if(selected!==null){creditRange(selected+1,count);setNavigationNotice('Оставшиеся известные необязательные серии засчитаны.');}}}>Пропустить и засчитать</button></p> : null}
             {mode==='official'?<div className="col" style={{gap:8}}>
               <Toggle on={syncEnabled} onChange={setSyncEnabled} label="Сохранение прогресса и озвучки" sub="Локальный аккаунт" />
               <div className="watch-preview-note" role="status">{syncEnabled?('В трекере: '+syncedEpisode+' / '+count+(queue.length?' · в очереди: '+queue.length:'')+(syncNote?' · '+syncNote:'')):'Без сохранения в аккаунт. Включи настройку до открытия плеера.'}</div>
+              {historyWarning?<div className="watch-preview-note" role="status">{historyWarning}</div>:null}
               {syncError?<div className="err" role="alert">{syncError} <button className="link" onClick={()=>setSyncError('')}>Повторить</button></div>:null}
             </div>:<div className="watch-preview-note">Свой файл не изменяет историю аккаунта.</div>}
           </section>
           <aside className="card watch-preview-episodes">
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
               <h2 className="h3">Серии</h2>
-              <span className="muted" style={{ fontSize: 13 }}>{Math.min(count,watched+summary.episodes)} / {count}</span>
+              <span className="muted" style={{ fontSize: 13 }}>{doneCount} / {count}</span>
             </div>
             {count ? <>
               <div className="watch-preview-episode-grid">{episodes.map(ep => {
                 const kind = markerByEpisode.get(ep);
-                return <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${(ep <= watched || creditedSet.has(ep)) ? ' finished' : ''}${kind ? ' skip-episode' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${(ep <= watched || creditedSet.has(ep)) ? ', засчитано' : ''}${kind ? ', ' + markerLabel(kind) + ', можно пропустить' : ''}`} title={kind ? markerLabel(kind) + ' · можно пропустить' : `Серия ${ep}`} onClick={() => choose(ep)}>{ep}{kind ? <span aria-hidden="true" className="watch-episode-dot" /> : null}</button>;
+                const credited=displayedHistory.get(ep),done=ep<=contiguous||!!credited;
+                const skipped=credited==='filler'||credited==='recap';
+                return <button key={ep} className={`watch-episode${ep === selected ? ' selected' : ''}${done ? ' finished' : ''}${skipped ? ' credited-skip' : ''}${kind ? ' skip-episode' : ''}`} aria-pressed={ep === selected} aria-label={`Серия ${ep}${skipped ? ', пропущено и засчитано' : done ? ', засчитано' : ''}${kind ? ', ' + markerLabel(kind) + ', можно пропустить' : ''}`} title={kind ? markerLabel(kind) + ' · можно пропустить' : `Серия ${ep}`} onClick={() => choose(ep)}>{ep}{kind ? <span aria-hidden="true" className="watch-episode-dot" /> : null}</button>;
               })}</div>
               {count > 60 ? <div className="watch-preview-pagination">
                 <button className="btn ghost sm" disabled={page.start <= 1} onClick={() => setPageAnchor(Math.max(1, page.start - 60))}>←</button>
                 <span className="muted">{page.start}–{page.end}</span>
                 <button className="btn ghost sm" disabled={page.end >= count} onClick={() => setPageAnchor(page.end + 1)}>→</button>
               </div> : null}
-              <div className="watch-preview-note">Активная серия выделена цветом сайта, просмотренные — зелёным. Жёлтая точка — известный филлер или пересказ.</div>
+              <div className="watch-preview-note">Зелёный номер — просмотрено, жёлтый — пропущено и засчитано. Точка — известный филлер или пересказ.</div>
               {markersRequest.loading ? <span className="watch-preview-note">Загружаю сохранённые метки гайда…</span> : markersRequest.error ? <div className="watch-preview-note">Метки гайда недоступны. <button className="link" onClick={markersRequest.reload}>Повторить</button></div> : markings?.status === 'partial' ? <span className="watch-preview-note">Гайд неполный: пропускаются только известные метки.</span> : !marks.length ? <span className="watch-preview-note">Нет сохранённых меток для вышедших серий.</span> : null}
             </> : <p className="muted">Нет вышедших серий.</p>}
             <a className="btn ghost" href={yummyLink(anime.url)} target="_blank" rel="noreferrer">Открыть карточку на Yummy Anime</a>

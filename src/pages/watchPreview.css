@@ -66,3 +66,5 @@
 
 .watch-preview-main .sel{min-width:0}.watch-preview-options .cbx{min-height:36px}.watch-preview-heading .h2{font-size:26px}.watch-preview-main .tgl{padding:10px 0}.watch-preview-empty{color:var(--text)}.watch-preview-main,.watch-preview-episodes{border:1px solid rgb(var(--ink) / 9%);background:var(--surf-1)}
 @media(max-width:520px){.watch-preview{padding-bottom:calc(90px + env(safe-area-inset-bottom))}.watch-preview-heading .h2{font-size:20px}.watch-preview-options{flex-direction:column;align-items:stretch}.watch-preview-main .sel{width:100%}}
+
+.watch-episode.finished.credited-skip:not(.selected){color:var(--yellow);border-style:dashed}

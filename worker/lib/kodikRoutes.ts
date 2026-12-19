@@ -90,7 +90,7 @@ router.post('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
  if(plan.state!=='ready')throw bad('Просмотр или пропуск не подтверждён');
  const result=plan.rows.length?await writeKodikCredit(env,u.id,a,aired,plan.rows[0]):{changed:false};
  const actual=await readKodikHistory(env,u.id,a.id);
- return json({state:'saved',changed:result.changed,contiguous:actual.contiguous});
+ return json({state:'saved',changed:result.changed,contiguous:actual.contiguous,kind:actual.existing.get(c.episode)??null});
 });
 
 
@@ -107,6 +107,12 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
  if(!kind||!posInt(aired)||aired>100000||!origins.length||!env.KODIK_API_TOKEN||!env.KODIK_PREVIEW_COUNTRY)throw bad('Источник недоступен');
  return {u,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:env.KODIK_PREVIEW_COUNTRY},origins,token:env.KODIK_API_TOKEN};
 }
+// Read the same account-scoped history when restoring the local episode grid.
+router.get('/api/playback/preview-progress/:id',async(req,{env,url},{id})=>{
+ const c=await kodikResumeContext(req,env,url,id);
+ const h=await readKodikHistory(env,c.u.id,c.ctx.animeId);
+ return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired)});
+});
 async function resolveResumeSource(env:Env,c:Awaited<ReturnType<typeof kodikResumeContext>>,ep:unknown,track:unknown){
  if(!posInt(ep)||ep>c.ctx.aired||typeof track!=='string'||!/^\d{1,10}$/.test(track))throw bad('Некорректный выбор');
  const source=await lookupKodikSource(c.ctx,c.token,ep,track,c.origins,kodikPreviewFetcher(env.KODIK_LOCAL_BRIDGE==='1'));

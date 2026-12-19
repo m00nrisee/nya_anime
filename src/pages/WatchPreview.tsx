@@ -9,7 +9,7 @@ import { type PlaybackCheckpoint, type PlayedRange } from '../../shared/playback
 import { Checkbox, Toggle } from '../components/ds';
 import {CompactTitle,useCompactTitle} from '../components/CompactTitle';
 import { KodikPreview } from '../components/KodikPreview';
-import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
+import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, useLoad } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite, type EpisodeMarkChange, type WatchProgress } from '../lib/watchPreview';
 import './watchPreview.css';
@@ -260,9 +260,18 @@ function browserStorage():Storage|undefined {
   try { return window.localStorage; } catch { return undefined; }
 }
 
-function EpisodeCover({image,poster,number}:{image?:string;poster:string|null;number:number}){const [failed,setFailed]=useState<string[]>([]);const src=image&&!failed.includes(image)?image:poster&&!failed.includes(poster)?poster:null;return <span className={'watch-episode-cover'+(image&&src===image?' actual':'')}>{src?<img src={src} loading="lazy" alt="" referrerPolicy="no-referrer" onError={()=>setFailed(old=>[...old,src])}/>:null}<span>{number}</span></span>;}
+function EpisodeCover({image,poster,number,kind}:{image?:string;poster:string|null;number:number;kind?:SkipKind}){const [failed,setFailed]=useState<string[]>([]);const src=image&&!failed.includes(image)?image:poster&&!failed.includes(poster)?poster:null;return <span className={'watch-episode-cover'+(image&&src===image?' actual':'')+(kind?' marked':'')} title={kind?markerLabel(kind):undefined}>{src?<img src={src} loading="lazy" alt="" referrerPolicy="no-referrer" onError={()=>setFailed(old=>[...old,src])}/>:null}<span>{number}</span></span>;}
 
 function EpisodeOpen({ep,detail,poster,kind,selected,choose}:{ep:number;detail?:EpisodeDetails;poster:string|null;kind?:SkipKind;selected:boolean;choose:()=>void}){
- const title=detail?.title??`Серия ${ep}`,{ref,expanded,overflow,toggle}=useCompactTitle(title);
- return <div className="watch-episode-main"><button type="button" className="watch-episode-open" aria-current={selected?'true':undefined} onClick={choose}><EpisodeCover image={detail?.thumbnail} poster={poster} number={ep}/><span className="watch-episode-copy"><strong ref={el=>{ref.current=el;}} className={'watch-episode-title'+(expanded?' expanded':'')+(title.length>40?' long':'')} title={title}>{title}</strong>{detail?.title?<span className="watch-episode-name">Серия {ep}</span>:null}{kind?<span className="watch-episode-kind">{markerLabel(kind)}</span>:null}</span></button>{overflow||expanded?<button type="button" className="watch-episode-more link" aria-expanded={expanded} onClick={toggle}>{expanded?'Свернуть':'Ещё'}</button>:null}</div>;
+ const title=detail?.title??`Серия ${ep}`,{ref,overflow}=useCompactTitle(title);
+ const [showTitle,setShowTitle]=useState(false);
+ return <div className="watch-episode-main">
+   <button type="button" className="watch-episode-open" aria-current={selected?'true':undefined} aria-label={`Серия ${ep}: ${title}${kind?', '+markerLabel(kind):''}`} title={title} onClick={choose}/>
+   <EpisodeCover image={detail?.thumbnail} poster={poster} number={ep} kind={kind}/>
+   <div className="watch-episode-copy">
+     <strong ref={el=>{ref.current=el;}} className="watch-episode-title">{title}</strong>
+     {detail?.title?<div className="watch-episode-meta"><span className="watch-episode-name">Серия {ep}</span>{overflow?<button type="button" className="watch-episode-more link" aria-haspopup="dialog" aria-label={`Полное название серии ${ep}`} onClick={()=>setShowTitle(true)}>Ещё</button>:null}</div>:null}
+   </div>
+   {showTitle?<Modal size="sm" label={`Название серии ${ep}`} title={`Серия ${ep}`} onClose={()=>setShowTitle(false)}><p className="watch-full-episode-title">{title}</p></Modal>:null}
+ </div>;
 }

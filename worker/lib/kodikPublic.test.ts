@@ -28,6 +28,17 @@ describe('public playback authorization',()=>{
   expect(publicTitleAllowed(config('UZ')!,20)).toBe(true);
   expect(publicTitleAllowed(config('UZ')!,21)).toBe(false);
  });
+ it('supports explicitly authorized global coverage without weakening the origin or country checks',()=>{
+  const all={KODIK_PUBLIC_SHIKIMORI_IDS:'ALL',KODIK_PUBLIC_COUNTRIES:'ALL'};
+  for(const c of ['UZ','US','JP'])expect(config(c,all)?.country).toBe(c);
+  for(const c of [undefined,'XX','ZZ','T1'])expect(config(c,all)).toBeNull();
+  expect(config('UZ',all,'https://example.com')).toBeNull();
+  expect(config('UZ',{...all,KODIK_PUBLIC_ENABLED:'0'})).toBeNull();
+  expect(config('UZ',{...all,KODIK_PUBLIC_SHIKIMORI_IDS:'ALL,20'})).toBeNull();
+  expect(config('UZ',{...all,KODIK_PUBLIC_COUNTRIES:'ALL,UZ'})).toBeNull();
+  expect(publicTitleAllowed(config('JP',all)!,999)).toBe(true);
+  expect(publicTitleAllowed(config('JP',all)!,0)).toBe(false);
+ });
  it('allows guest catalog and source for an approved id, refuses other ids and never uses local bridge',async()=>{
   const router=new Router<Ctx>();registerKodikRoutes(router);
   const anime=(id:number,shikimoriId:number)=>({id,shikimoriId,kindAlias:'tv',statusAlias:'released',episodes:{count:1,aired:1}} as Awaited<ReturnType<typeof getAnime>>);
@@ -47,6 +58,10 @@ describe('public playback authorization',()=>{
   expect(lookupKodikSource).toHaveBeenCalledTimes(1);
   expect(lookupKodikSource).toHaveBeenCalledWith(expect.objectContaining({country:'UZ',shikimoriId:20}),'fixture',1,'7',['https://kodikplayer.com'],expect.any(Function));
   expect(kodikPreviewFetcher).toHaveBeenCalledWith(false);
+  const allEnv={...env,KODIK_PUBLIC_SHIKIMORI_IDS:'ALL',KODIK_PUBLIC_COUNTRIES:'ALL'};
+  const req=request('/api/playback/public-catalog/112','JP'),url=new URL(req.url),m=router.match('GET',url.pathname)!;
+  await m.h(req,{env:allEnv,url,exec:{} as ExecutionContext},m.params);
+  expect(lookupKodikCatalog).toHaveBeenLastCalledWith(expect.objectContaining({country:'JP',shikimoriId:21}),'fixture',expect.any(Function));
  });
 });
 

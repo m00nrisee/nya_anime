@@ -73,7 +73,7 @@ router.get(path('catalog/:id'), async (req,{env,url},{id})=>{
   const cfg=configuredMode(req,env,url,publicMode);
   if(!cfg)return json({state:'unavailable',reason:'provider_unavailable'});
   const a=await getAnime(id).catch(()=>null);
-  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement'||(publicMode&&!authorizedTitle(cfg.ids,a.shikimoriId)))return json({state:'unavailable',reason:'title_not_available'});
+  if(!a||a.id!==Number(id)||!a.shikimoriId||a.statusAlias==='announcement'||(publicMode&&!publicTitleAllowed(cfg,a.shikimoriId)))return json({state:'unavailable',reason:'title_not_available'});
   const total=a.episodes?.count??0, aired=a.episodes?.aired|| (a.statusAlias==='released'?(total|| (a.kindAlias==='movie'?1:0)):0);
   if(!Number.isSafeInteger(aired)||aired<1||aired>100000)return json({state:'unavailable',reason:'title_not_available'});
   const kind=a.kindAlias==='movie'?'movie':a.kindAlias==='tv'||a.kindAlias==='ona'||a.kindAlias==='ova'?'serial':null;
@@ -93,7 +93,7 @@ router.get(path('source/:id'), async(req,{env,url},{id})=>{
  const cfg=configuredMode(req,env,url,publicMode);
  if(!cfg?.origins.length)return json(disabled);
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')return json(unavailable);
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!(publicMode?publicTitleAllowed(cfg,a.shikimoriId):authorizedTitle(cfg.ids,a.shikimoriId))||a.statusAlias==='announcement')return json(unavailable);
  const total=a.episodes?.count??0, aired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
  if(!kind||!Number.isSafeInteger(aired)||aired<1||aired>100000||Number(episode)>Math.min(aired,total||aired))return json(unavailable);
@@ -110,7 +110,7 @@ router.post(path('progress/:id'),async(req,{env,url},{id})=>{
  const c=await readPlaybackBody(req,32768);
  if(!posInt(c.episode)||c.episode>100000)throw bad('Некорректная серия');
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!(publicMode?publicTitleAllowed(cfg,a.shikimoriId):authorizedTitle(cfg.ids,a.shikimoriId))||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
  const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const aired=Math.min(rawAired,total||rawAired);
  const kind=a.kindAlias==='movie'?'movie':['tv','ona','ova'].includes(a.kindAlias??'')?'serial':null;
@@ -147,7 +147,7 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
  if(!cfg?.origins.length)throw bad('Источник недоступен');
  if(!/^\d{1,10}$/.test(id)||Number(id)<1)throw bad('Некорректный тайтл');
  const a=await getAnime(id).catch(()=>null);
- if(!a||a.id!==Number(id)||!a.shikimoriId||!authorizedTitle(cfg.ids,a.shikimoriId)||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
+ if(!a||a.id!==Number(id)||!a.shikimoriId||!(publicMode?publicTitleAllowed(cfg,a.shikimoriId):authorizedTitle(cfg.ids,a.shikimoriId))||a.statusAlias==='announcement')throw bad('Тайтл недоступен');
  const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
  if(!kind||!posInt(aired)||aired>100000)throw bad('Источник недоступен');

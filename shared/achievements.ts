@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'voice', title: 'Голос', goal: 'Оставить {n} {комментарий|комментария|комментариев}', steps: [1, 20, 100, 500], group: 'people' },
   { id: 'mentor', title: 'Собеседник', goal: 'Ответить другим {n} {раз|раза|раз} в обсуждениях', steps: [5, 25, 100, 300], group: 'people' },
   { id: 'liked', title: 'Любимец публики', goal: 'Собрать {n} {лайк|лайка|лайков} на комментариях', steps: [5, 50, 250, 1000], group: 'people' },
-  { id: 'followers', title: 'Свои люди', goal: 'Набрать {n} {подписчика|подписчиков|подписчиков}', steps: [3, 15, 50, 200], group: 'people' },
+  { id: 'followers', title: 'Свои люди', goal: 'Найти {n} {друга|друзей|друзей}', steps: [3, 10, 30, 100], group: 'people' },
   { id: 'curator', title: 'Куратор', goal: 'Собрать {n} {коллекцию|коллекции|коллекций}', steps: [1, 3, 10, 25], group: 'people' },
 ];
 

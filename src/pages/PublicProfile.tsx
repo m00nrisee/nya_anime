@@ -10,16 +10,19 @@ import { PCard } from '../components/layout';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { MONTH_GEN, plural } from '../lib/format';
+import { ago, countdown, fmtDate, hhmm, MONTH_GEN, plural } from '../lib/format';
+import { NewsCard } from './News';
+import type { NewsPage } from '../../shared/news';
+import type { CollectionSummary } from '../../shared/platform';
 import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievements';
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
-import { DEFAULT_LIST_PREFS } from '../../shared/community';
+import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { Select, useConfirm } from '../components/ds';
 import { PersonCard } from './People';
 import './social.css';
 
 const REASONS: Record<ReportReason, string> = { spam: 'Спам', offensive: 'Оскорбительный контент', impersonation: 'Выдаёт себя за другого', other: 'Другое' };
-type Tab = 'overview' | 'lists' | 'badges' | 'comments' | 'tops' | 'followers' | 'following';
+type Tab = 'overview' | 'lists' | 'news' | 'collections' | 'badges' | 'comments' | 'tops' | 'friends';
 
 export default function PublicProfile() {
   const { handle } = useParams();
@@ -83,25 +86,27 @@ function ProfileBody({ handle }: { handle: string }) {
     ...(hasOverview ? [['overview', 'Обзор', null] as [Tab, string, null]] : []),
     ...(lists ? [['lists', 'Списки', listTotal] as [Tab, string, number]] : []),
     ...(ach ? [['badges', 'Достижения', ach.unlocked] as [Tab, string, number]] : []),
+    ['news', 'Новости', x?.posts ?? null],
+    ['collections', 'Коллекции', x?.collections ?? null],
     ['comments', 'Комментарии', x?.comments ?? null],
     ...(p.tops.length ? [['tops', 'Топы', p.tops.length] as [Tab, string, number]] : []),
-    ['followers', 'Подписчики', x?.followers ?? null],
-    ['following', 'Подписки', x?.following ?? null],
+    ['friends', 'Друзья', x?.friends ?? null],
   ];
   const cover = ov?.favorites[0]?.poster || lists?.watching?.[0]?.poster || x?.avatar || null;
+  const banner = x?.banner ?? null;
+  const online = x?.online ?? null;
   const go = (t: Tab) => () => { setTab(t); document.getElementById('pf-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const nums: [string, number, Tab | null][] = [
     ...(p.stats ? [['досмотрено', p.stats.completed, lists ? 'lists' : null] as [string, number, Tab | null], ['серий', p.stats.episodes, null] as [string, number, null]] : []),
     ...(ov ? [['часов', ov.hours, null] as [string, number, null]] : []),
-    ['подписчиков', x?.followers ?? 0, 'followers'],
-    ['подписок', x?.following ?? 0, 'following'],
+    [plural(x?.friends ?? 0, 'друг', 'друга', 'друзей'), x?.friends ?? 0, 'friends'],
   ];
   return (
     <main className="wrap col" style={{ gap: 22, paddingTop: 24, paddingBottom: 64 }}>
       <section className="pf-hero">
-        <div className="pf-cover" aria-hidden="true">{cover ? <img src={cover} alt="" /> : null}</div>
+        <div className={'pf-cover' + (banner ? ' own' : '')} aria-hidden="true">{banner ? <img src={banner} alt="" /> : cover ? <img src={cover} alt="" /> : null}</div>
         <div className="pf-hero-in">
-          <div className="pf-ava"><Avatar a={{ displayName: p.displayName, avatar: x?.avatar ?? null }} size={120} /></div>
+          <div className="pf-ava"><Avatar a={{ displayName: p.displayName, avatar: x?.avatar ?? null }} size={120} />{online?.online ? <span className="pf-online" title="Сейчас на сайте" /> : null}</div>
           <div className="grow col" style={{ gap: 8, minWidth: 0 }}>
             <div className="col" style={{ gap: 2 }}>
               <h1 className="pf-name">{p.displayName}</h1>
@@ -109,10 +114,28 @@ function ProfileBody({ handle }: { handle: string }) {
                 <span className="muted">@{p.handle}</span>
                 {x?.joinedAt ? <span className="faint">{joined(x.joinedAt)}</span> : null}
                 {ach ? <span className="lvl-pill" title={`${ach.level.xp} опыта`}><I.trophy size={12} />ур. {ach.level.level} · {ach.level.title}</span> : null}
-                {p.viewer.mutual ? <span className="chip">Взаимная подписка</span> : null}
+                {p.viewer.mutual ? <span className="chip green"><I.users size={12} />В друзьях</span> : null}
               </div>
+              {online ? (
+                <div className="pf-presence">
+                  <span className={'dot' + (online.online ? ' on' : '')} />{online.online ? 'Сейчас на сайте' : online.lastSeen ? `Был(а) ${ago(online.lastSeen)}` : 'Давно не заходил(а)'}
+                  {online.streak > 1 ? <span className="pf-streak" title={`Рекорд: ${online.best}`}><I.sparkle size={12} />{online.streak} {plural(online.streak, 'день', 'дня', 'дней')} подряд на сайте</span> : null}
+                </div>
+              ) : null}
             </div>
             {x?.bio ? <p className="profile-bio">{x.bio}</p> : null}
+            {x && Object.keys(x.links ?? {}).length ? (
+              <div className="pf-links">
+                {LINK_SERVICES.filter((sv) => x.links[sv.id]).map((sv) => {
+                  const v = x.links[sv.id]!;
+                  return sv.url ? (
+                    <a key={sv.id} className={'pf-link s-' + sv.id} href={sv.url(v)} target="_blank" rel="noopener noreferrer nofollow ugc" title={sv.label}><span className="link-ico">{sv.label[0]}</span>{v}</a>
+                  ) : (
+                    <button key={sv.id} className={'pf-link s-' + sv.id} title={`${sv.label}: скопировать`} onClick={() => navigator.clipboard.writeText(v).then(() => toast({ text: `${sv.label}: ${v} — скопировано`, kind: 'success' }))}><span className="link-ico">{sv.label[0]}</span>{v}</button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="pf-nums">
               {nums.map(([label, n, t]) => t ? (
                 <button key={label} onClick={go(t)}><b>{n.toLocaleString('ru-RU')}</b>{label}</button>
@@ -123,11 +146,9 @@ function ProfileBody({ handle }: { handle: string }) {
             {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (
               <>
                 {x?.canMessage ? <Link className="btn ghost sm" to={'/messages/' + p.handle}><I.chat size={15} />Написать</Link> : null}
-                {p.viewer.canInteract || p.viewer.following ? (
-                  <button className={'btn sm' + (p.viewer.following ? ' ghost' : ' primary')} disabled={busy} onClick={() => act('follow', p.viewer.following)}>{p.viewer.following ? 'Вы подписаны' : 'Подписаться'}</button>
-                ) : null}
+                <FriendButton p={p} busy={busy} act={act} />
               </>
-            ) : <Link className="btn primary sm" to={'/login?next=' + encodeURIComponent('/u/' + p.handle)}>Подписаться</Link>}
+            ) : <Link className="btn primary sm" to={'/login?next=' + encodeURIComponent('/u/' + p.handle)}><I.plus size={14} />В друзья</Link>}
             <div className="cmt-more" ref={menuRef}>
               <button className="icon-btn" aria-label="Ещё" aria-expanded={!!menu} onClick={() => setMenu(menu ? null : 'main')}><I.more size={16} /></button>
               {menu === 'main' ? (
@@ -135,7 +156,7 @@ function ProfileBody({ handle }: { handle: string }) {
                   <button role="menuitem" onClick={share}>Скопировать ссылку</button>
                   {p.viewer.canCompare ? <button role="menuitem" onClick={compare}>Сравнить вкусы</button> : null}
                   {user && !p.viewer.own ? <button role="menuitem" onClick={() => setMenu('report')}>Пожаловаться</button> : null}
-                  {p.viewer.canBlock ? <button role="menuitem" onClick={async () => { setMenu(null); if (p.viewer.blocked || (await confirm({ title: `Заблокировать ${p.displayName}?`, text: 'Вы не сможете писать друг другу, подписка отменится, его комментарии скроются у тебя.', ok: 'Заблокировать', danger: true }))) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
+                  {p.viewer.canBlock ? <button role="menuitem" onClick={async () => { setMenu(null); if (p.viewer.blocked || (await confirm({ title: `Заблокировать ${p.displayName}?`, text: 'Вы не сможете писать друг другу, дружба и заявки отменятся, его комментарии скроются у тебя.', ok: 'Заблокировать', danger: true }))) void act('block', p.viewer.blocked); }}>{p.viewer.blocked ? 'Разблокировать' : 'Заблокировать'}</button> : null}
                 </div>
               ) : menu === 'report' ? (
                 <div className="pop-menu" role="menu" style={{ left: 'auto', right: 0, top: 42 }}>
@@ -189,7 +210,9 @@ function ProfileBody({ handle }: { handle: string }) {
           </div>
         </div>
       ))}</div> : null}
-      {current === 'followers' || current === 'following' ? <People url={base + '/' + current} empty={current === 'followers' ? 'Подписчиков пока нет' : 'Ни на кого не подписан'} /> : null}
+      {current === 'friends' ? <People url={base + '/friends'} empty="Друзей пока нет" /> : null}
+      {current === 'news' ? <ProfileNews base={base} own={p.viewer.own} /> : null}
+      {current === 'collections' ? <ProfileCollections base={base} own={p.viewer.own} /> : null}
     </main>
   );
 }
@@ -225,6 +248,7 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
             </div>
           </section>
         ) : null}
+        {ov ? <StatsBlocks ov={ov} counts={counts} /> : null}
         {ov ? <Activity days={ov.activity} activeDays={ov.activeDays} streak={ach?.items.find((i) => i.id === 'streak')?.value ?? null} binge={ach?.items.find((i) => i.id === 'binge')?.value ?? null} /> : null}
       </div>
       <aside className="col" style={{ gap: 16, minWidth: 0 }}>
@@ -294,27 +318,33 @@ function Activity({ days, activeDays, streak, binge }: { days: Record<string, nu
   );
 }
 
-type VisitorSort = 'owner' | 'title' | 'progress' | 'year';
+type VisitorSort = 'owner' | 'title' | 'progress' | 'year' | 'next';
 const VISITOR_SORT: { value: VisitorSort; label: string }[] = [
-  { value: 'owner', label: 'Как у автора' }, { value: 'title', label: 'По названию' }, { value: 'progress', label: 'По прогрессу' }, { value: 'year', label: 'По году' },
+  { value: 'owner', label: 'Как у автора' }, { value: 'title', label: 'По названию' }, { value: 'progress', label: 'По прогрессу' }, { value: 'year', label: 'По году' }, { value: 'next', label: 'Скоро новая серия' },
 ];
 
+type ListKey = Status | 'favorites';
+const LIST_LABEL: Record<ListKey, string> = { ...STATUS_LABEL, favorites: 'Избранное' };
+
 function Lists({ lists, prefs }: { lists: NonNullable<NonNullable<Profile['extra']>['lists']>; prefs: ListPrefs }) {
-  const have = STATUS_ORDER.filter((s) => lists.counts[s]);
-  const [s, setS] = useState<Status>(have[0] ?? 'watching');
+  const favCount = lists.favorites?.length ?? 0;
+  const have: ListKey[] = [...(favCount ? (['favorites'] as ListKey[]) : []), ...STATUS_ORDER.filter((s) => lists.counts[s])];
+  const [s, setS] = useState<ListKey>(have.find((k) => k !== 'favorites') ?? have[0] ?? 'watching');
   const [view, setView] = useState(prefs.view);
   const [sort, setSort] = useState<VisitorSort>('owner');
   if (!have.length) return <div className="empty">Списки пока пустые</div>;
-  const raw = lists[s] ?? [];
+  const raw = (s === 'favorites' ? lists.favorites : lists[s]) ?? [];
   const items = sort === 'owner' ? raw : [...raw].sort((a, b) =>
-    sort === 'title' ? a.title.localeCompare(b.title, 'ru') : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : (b.total ? b.episode / b.total : 0) - (a.total ? a.episode / a.total : 0));
-  const n = lists.counts[s] ?? 0;
+    sort === 'title' ? a.title.localeCompare(b.title, 'ru') : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'next' ? (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity) : (b.total ? b.episode / b.total : 0) - (a.total ? a.episode / a.total : 0));
+  const n = s === 'favorites' ? favCount : lists.counts[s] ?? 0;
   const progress = s === 'watching' || s === 'paused';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const timer = (a: (typeof raw)[number]) => a.next ? <span className="next-timer" title={`${a.next.episode}-я серия: ${fmtDate(a.next.at)}, ${hhmm(a.next.at)}`}><I.clock size={11} />{countdown(a.next.at - nowSec)}</span> : null;
   return (
     <div className="col" style={{ gap: 14 }}>
       <div className="list-bar">
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {have.map((k) => <button key={k} className="pill-toggle" aria-pressed={k === s} onClick={() => setS(k)}>{STATUS_LABEL[k]} <span style={{ opacity: 0.6 }}>{lists.counts[k]}</span></button>)}
+          {have.map((k) => <button key={k} className="pill-toggle" aria-pressed={k === s} onClick={() => setS(k)}>{k === 'favorites' ? <I.heartFill size={12} style={{ color: 'var(--accent-soft)', marginRight: 4, verticalAlign: '-1px' }} /> : null}{LIST_LABEL[k]} <span style={{ opacity: 0.6 }}>{k === 'favorites' ? favCount : lists.counts[k]}</span></button>)}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <Select<VisitorSort> label="Порядок" size="sm" value={sort} options={VISITOR_SORT} onChange={setSort} />
@@ -327,7 +357,7 @@ function Lists({ lists, prefs }: { lists: NonNullable<NonNullable<Profile['extra
       {view === 'grid' ? (
         <div className="grid5">
           {items.map((a) => (
-            <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title}
+            <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title} badgeL={timer(a) ?? undefined}
               meta={progress ? `${a.episode}${a.total ? ' из ' + a.total : ''} ${plural(a.episode, 'серия', 'серии', 'серий')}` : a.year ? String(a.year) : undefined}
               progress={progress && a.total ? a.episode / a.total : undefined} />
           ))}
@@ -342,6 +372,7 @@ function Lists({ lists, prefs }: { lists: NonNullable<NonNullable<Profile['extra
                 <b style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</b>
                 {progress && a.total ? <span className="bar" style={{ maxWidth: 220 }}><i style={{ width: Math.round((a.episode / a.total) * 100) + '%' }} /></span> : null}
               </span>
+              {timer(a)}
               <span className="faint" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{progress ? `${a.episode}${a.total ? ' / ' + a.total : ''}` : a.year ?? ''}</span>
             </Link>
           ))}
@@ -381,4 +412,86 @@ function People({ url, empty }: { url: string; empty: string }) {
   if (!r.data) return <Skeleton h={120} r={14} />;
   if (!r.data.items.length) return <div className="empty">{empty}</div>;
   return <div className="social-people">{r.data.items.map((a) => <PersonCard key={a.handle} p={a} />)}</div>;
+}
+
+/** Кнопка дружбы: добавить, отменить заявку, принять или отклонить входящую, удалить из друзей. */
+function FriendButton({ p, busy, act }: { p: Profile; busy: boolean; act: (action: string, remove?: boolean) => Promise<void> }) {
+  const confirm = useConfirm();
+  const v = p.viewer;
+  if (!v.canInteract && !v.following && !v.incoming) return null;
+  if (v.mutual) return (
+    <button className="btn ghost sm" disabled={busy} title="Удалить из друзей" onClick={async () => { if (await confirm({ title: `Удалить ${p.displayName} из друзей?`, text: 'Связь пропадёт у вас обоих. Добавить снова можно в любой момент.', ok: 'Удалить', danger: true })) void act('follow', true); }}>
+      <I.check size={14} />Друзья
+    </button>
+  );
+  if (v.incoming) return (
+    <>
+      <button className="btn primary sm" disabled={busy} onClick={() => act('follow')}><I.check size={14} />Принять заявку</button>
+      <button className="btn ghost sm" disabled={busy} onClick={() => act('decline')}>Отклонить</button>
+    </>
+  );
+  if (v.following) return <button className="btn ghost sm" disabled={busy} title="Отменить заявку" onClick={() => act('follow', true)}><I.clock size={14} />Заявка отправлена</button>;
+  return <button className="btn primary sm" disabled={busy} onClick={() => act('follow')}><I.plus size={14} />В друзья</button>;
+}
+
+function ProfileNews({ base, own }: { base: string; own: boolean }) {
+  const r = useLoad(() => api.get<NewsPage>(base + '/news'), [base]);
+  if (r.error) return <ErrorBox text={r.error} retry={r.reload} />;
+  if (!r.data) return <Skeleton h={160} r={14} />;
+  if (!r.data.items.length) return <div className="empty">{own ? <>Ты ещё ничего не публиковал(а). <Link className="link" to="/news?new=1">Написать новость</Link></> : 'Новостей пока нет'}</div>;
+  return <div className="news-list">{r.data.items.map((n) => <NewsCard key={n.id} n={n} onChange={(x) => r.setData((d) => d && { ...d, items: x ? d.items.map((y) => (y.id === x.id ? x : y)) : d.items.filter((y) => y.id !== n.id) })} />)}</div>;
+}
+
+function ProfileCollections({ base, own }: { base: string; own: boolean }) {
+  const r = useLoad(() => api.get<{ items: CollectionSummary[] }>(base + '/collections'), [base]);
+  if (r.error) return <ErrorBox text={r.error} retry={r.reload} />;
+  if (!r.data) return <Skeleton h={160} r={14} />;
+  if (!r.data.items.length) return <div className="empty">{own ? <>Открытых коллекций нет. Открой коллекцию для профиля на её странице в <Link className="link" to="/collections">Подборках</Link>.</> : 'Открытых коллекций нет'}</div>;
+  return (
+    <div className="coll-grid">
+      {r.data.items.map((c) => (
+        <Link key={c.id} to={own ? '/collections/' + c.id : '/c/' + c.id} className="coll-card">
+          <div className="coll-stack">{[0, 1, 2].map((i) => c.posters[i] ? <img key={i} src={c.posters[i]} alt="" /> : <span key={i} />)}</div>
+          <b>{c.name}</b>
+          <span className="faint" style={{ fontSize: 13 }}>{c.count} {plural(c.count, 'тайтл', 'тайтла', 'тайтлов')}{own && !c.isPublic ? ' · видна только тебе' : ''}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** Статистика: время по форматам и спискам, распределение оценок. */
+function StatsBlocks({ ov, counts }: { ov: ProfileOverview; counts: Partial<Record<Status, number>> }) {
+  const fmtMax = Math.max(1, ...ov.timeByFormat.map((f) => f.hours));
+  const sMax = Math.max(1, ...ov.scoreDist);
+  const rated = ov.scoreDist.reduce((a, b) => a + b, 0);
+  const avg = rated ? ov.scoreDist.reduce((n, c, i) => n + c * (i + 1), 0) / rated : 0;
+  return (
+    <section className="col" style={{ gap: 12 }}>
+      <h2 className="h2">Статистика</h2>
+      <div className="stat-cards">
+        <div className="card pad col" style={{ gap: 10 }}>
+          <h3 className="h3">Время по форматам</h3>
+          {ov.timeByFormat.length ? ov.timeByFormat.map((f) => (
+            <div key={f.name} className="stat-bar-row"><span>{f.name}</span><span className="stat-bar"><i style={{ width: (f.hours / fmtMax) * 100 + '%' }} /></span><b>{f.hours.toLocaleString('ru-RU')} ч</b></div>
+          )) : <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span>}
+        </div>
+        <div className="card pad col" style={{ gap: 10 }}>
+          <h3 className="h3">Время по спискам</h3>
+          {STATUS_ORDER.filter((s) => ov.timeByStatus[s]).map((s) => (
+            <div key={s} className="stat-bar-row"><span><i className="dot" style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}</span><span className="faint" style={{ fontSize: 12 }}>{counts[s] ?? ''}</span><b>{(ov.timeByStatus[s] ?? 0).toLocaleString('ru-RU')} ч</b></div>
+          ))}
+          {!Object.keys(ov.timeByStatus).length ? <span className="faint" style={{ fontSize: 14 }}>Пока нет данных</span> : null}
+        </div>
+        <div className="card pad col" style={{ gap: 10 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}><h3 className="h3">Оценки</h3>{rated ? <span className="faint" style={{ fontSize: 13 }}>средняя {avg.toFixed(1)} · {rated}</span> : null}</div>
+          {rated ? (
+            <div className="score-dist" role="img" aria-label={`Распределение ${rated} оценок`}>
+              {ov.scoreDist.map((c, i) => <div key={i} title={`${i + 1}: ${c}`}><i style={{ height: c ? Math.max(4, (c / sMax) * 90) : 2, opacity: c ? 1 : 0.25 }} /><span>{i + 1}</span></div>)}
+            </div>
+          ) : <span className="faint" style={{ fontSize: 14 }}>Оценок пока нет</span>}
+        </div>
+      </div>
+    </section>
+  );
 }

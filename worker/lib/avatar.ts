@@ -50,15 +50,20 @@ export function imageInfo(b: Uint8Array): ImageInfo | null {
   return null;
 }
 
+export const BANNER_MAX_BYTES = 600 * 1024;
+export const BANNER_MAX_W = 2400, BANNER_MAX_H = 1000;
+
 /** Проверка загрузки: тип, размер файла и стороны. Текст ошибки — для пользователя. */
-export function checkAvatar(b: Uint8Array): { ok: true; info: ImageInfo } | { ok: false; error: string } {
+export function checkImage(b: Uint8Array, maxBytes: number, maxW: number, maxH: number): { ok: true; info: ImageInfo } | { ok: false; error: string } {
   if (!b.length) return { ok: false, error: 'Пустой файл' };
-  if (b.length > AVATAR_MAX_BYTES) return { ok: false, error: 'Картинка слишком большая: до 300 КБ после сжатия' };
+  if (b.length > maxBytes) return { ok: false, error: `Картинка слишком большая: до ${Math.round(maxBytes / 1024)} КБ после сжатия` };
   const info = imageInfo(b);
   if (!info) return { ok: false, error: 'Нужна картинка WebP, JPEG или PNG' };
-  if (!info.width || !info.height || info.width > AVATAR_MAX_SIDE || info.height > AVATAR_MAX_SIDE) return { ok: false, error: 'Слишком большое разрешение: до 1024×1024' };
+  if (!info.width || !info.height || info.width > maxW || info.height > maxH) return { ok: false, error: `Слишком большое разрешение: до ${maxW}×${maxH}` };
   return { ok: true, info };
 }
+export const checkAvatar = (b: Uint8Array) => checkImage(b, AVATAR_MAX_BYTES, AVATAR_MAX_SIDE, AVATAR_MAX_SIDE);
+export const checkBanner = (b: Uint8Array) => checkImage(b, BANNER_MAX_BYTES, BANNER_MAX_W, BANNER_MAX_H);
 
 export function toBase64(b: Uint8Array) {
   let s = '';
@@ -74,4 +79,5 @@ export function fromBase64(s: string) {
 }
 
 /** Адрес своей аватарки: только наш путь и ключ из 32 шестнадцатеричных символов. */
+export const BANNER_PATH = '/api/banners/';
 export const isOwnAvatar = (v: unknown): v is string => typeof v === 'string' && /^\/api\/avatars\/[0-9a-f]{32}$/.test(v);

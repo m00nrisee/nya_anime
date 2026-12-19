@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DmPolicy, ListPrefs, ListsAudience, ListSort } from '../../shared/community';
-import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
+import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, EMPTY_LINKS, LINK_SERVICES, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
 import type { SocialMe, SocialSettings } from '../../shared/social';
 import type { Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
-import { AvatarField } from '../components/AvatarEditor';
+import { AvatarField, BannerField } from '../components/AvatarEditor';
 import { Checkbox, RadioCards, Select, Toggle, useConfirm } from '../components/ds';
 import { PageHead, SectionNav } from '../components/layout';
 import { TimezoneSelect } from '../components/TimezoneSelect';
@@ -13,8 +13,8 @@ import { ErrorBox, I, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import './social.css';
 
-const EMPTY: SocialSettings = { handle: '', displayName: '', enabled: true, showStats: true, compareTaste: false, moderated: false, bio: '', avatar: null, showLists: true, dmPolicy: 'all', listsAudience: 'all', listPrefs: DEFAULT_LIST_PREFS };
-const AUDIENCE_SUB: Record<ListsAudience, string> = { all: 'Видно любому посетителю', auth: 'Только тем, кто вошёл в аккаунт', mutual: 'Вы подписаны друг на друга', none: 'Списки видишь только ты' };
+const EMPTY: SocialSettings = { handle: '', displayName: '', enabled: true, showStats: true, compareTaste: false, moderated: false, bio: '', avatar: null, showLists: true, dmPolicy: 'all', listsAudience: 'all', listPrefs: DEFAULT_LIST_PREFS, banner: null, links: EMPTY_LINKS, showOnline: true };
+const AUDIENCE_SUB: Record<ListsAudience, string> = { all: 'Видно любому посетителю', auth: 'Только тем, кто вошёл в аккаунт', mutual: 'Только тем, кто у тебя в друзьях', none: 'Списки видишь только ты' };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Настройки публичного профиля: всё, что видят другие, — в одном месте. */
@@ -27,14 +27,14 @@ export default function ProfileSettings() {
   const saved = useMemo(() => (r.data?.profile ? { ...EMPTY, ...r.data.profile } : EMPTY), [r.data]);
   useEffect(() => setF(saved), [saved]);
   const isNew = !!r.data && !r.data.profile;
-  const dirty = !!r.data && !isNew && !same({ ...f, avatar: null }, { ...saved, avatar: null });
+  const dirty = !!r.data && !isNew && !same({ ...f, avatar: null, banner: null }, { ...saved, avatar: null, banner: null });
   const set = <K extends keyof SocialSettings>(k: K, v: SocialSettings[K]) => setF((x) => ({ ...x, [k]: v }));
   const prefs = f.listPrefs ?? DEFAULT_LIST_PREFS;
   const setPrefs = (p: Partial<ListPrefs>) => set('listPrefs', { ...prefs, ...p });
   const save = async () => {
     setBusy(true);
     try {
-      const d = await api.put<SocialMe>('/api/social/me', { handle: f.handle, displayName: f.displayName, enabled: f.enabled, showStats: f.showStats, compareTaste: f.compareTaste, bio: f.bio ?? '', dmPolicy: f.dmPolicy ?? 'all', listsAudience: f.listsAudience ?? 'all', listPrefs: prefs });
+      const d = await api.put<SocialMe>('/api/social/me', { handle: f.handle, displayName: f.displayName, enabled: f.enabled, showStats: f.showStats, compareTaste: f.compareTaste, bio: f.bio ?? '', dmPolicy: f.dmPolicy ?? 'all', listsAudience: f.listsAudience ?? 'all', listPrefs: prefs, links: f.links ?? EMPTY_LINKS, showOnline: f.showOnline ?? true });
       r.setData(() => d);
       window.dispatchEvent(new Event('nya:counts'));
       toast({ text: isNew ? 'Профиль создан' : 'Изменения сохранены', kind: 'success' });
@@ -54,6 +54,7 @@ export default function ProfileSettings() {
   const off = locked || !f.enabled;
   const nav = [
     { id: 'p-main', label: 'Профиль' },
+    { id: 'p-links', label: 'Ссылки' },
     { id: 'p-time', label: 'Часовой пояс' },
     { id: 'p-lists', label: 'Списки' },
     { id: 'p-privacy', label: 'Приватность' },
@@ -71,6 +72,10 @@ export default function ProfileSettings() {
           <form id="p-main" className="anchor set-card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <SetHead icon={<I.user size={18} />} title="Профиль" sub="Как тебя видят в комментариях, сообщениях и на странице профиля" />
             <AvatarField avatar={f.avatar ?? null} name={f.displayName || f.handle} disabled={locked} onChange={onAvatar} />
+            <div className="set-block">
+              <span className="set-label">Баннер профиля</span>
+              <BannerField banner={f.banner ?? null} disabled={locked} onChange={(url) => { set('banner', url); r.setData((d) => (d && d.profile ? { ...d, profile: { ...d.profile, banner: url } } : d)); toast({ text: url ? 'Баннер обновлён' : 'Баннер убран', kind: 'success' }); }} />
+            </div>
             <div className="set-grid">
               <label className="lbl">Псевдоним
                 <span className="field-prefix"><span aria-hidden="true">@</span><input className="field" value={f.handle} disabled={locked} placeholder="moonrise" required minLength={3} maxLength={24} pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,23}" onChange={(e) => set('handle', e.target.value)} /></span>
@@ -85,6 +90,33 @@ export default function ProfileSettings() {
             </label>
             {isNew ? <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={locked} aria-busy={busy}>Создать профиль</button> : null}
           </form>
+
+
+          <section id="p-links" className="anchor set-card">
+            <SetHead icon={<I.external size={17} />} title="Ссылки" sub="Покажутся иконками в профиле. Скрытые ссылки сохраняются, но никто их не видит." />
+            <div className="links-grid">
+              {LINK_SERVICES.map((sv) => {
+                const links = f.links ?? EMPTY_LINKS;
+                const hidden = links.hidden.includes(sv.id);
+                const val = links.values[sv.id] ?? '';
+                const bad = !!val && !sv.re.test(val.replace(/^@/, ''));
+                return (
+                  <div key={sv.id} className="link-row">
+                    <span className={'link-ico s-' + sv.id} aria-hidden="true">{sv.label[0]}</span>
+                    <label className="lbl grow">{sv.label}
+                      <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={50}
+                        onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />
+                      {bad ? <span className="field-hint err">Проверь написание</span> : null}
+                    </label>
+                    <button type="button" className={'icon-btn' + (hidden ? '' : ' ghost')} disabled={off || !val} aria-pressed={hidden} title={hidden ? 'Скрыта — показать в профиле' : 'Видна — скрыть из профиля'}
+                      onClick={() => set('links', { ...links, hidden: hidden ? links.hidden.filter((x) => x !== sv.id) : [...links.hidden, sv.id] })}>
+                      {hidden ? <I.eyeOff size={16} /> : <I.eye size={16} />}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
           <section id="p-time" className="anchor set-card">
             <SetHead icon={<I.globe size={18} />} title="Часовой пояс" sub="Сохраняется сразу" />
@@ -131,7 +163,8 @@ export default function ProfileSettings() {
             <SetHead icon={<I.lock size={17} />} title="Приватность и общение" />
             <div className="col">
               <Toggle on={f.enabled} disabled={locked} onChange={(v) => set('enabled', v)} label="Профиль открыт" sub="Нужен, чтобы писать комментарии и сообщения. Закрытый профиль никто не видит." />
-              <Toggle on={f.showStats} disabled={off} onChange={(v) => set('showStats', v)} label="Показывать статистику" sub="Счётчики, жанры, активность по дням и достижения" />
+              <Toggle on={f.showStats} disabled={off} onChange={(v) => set('showStats', v)} label="Показывать статистику" sub="Счётчики, жанры, время по форматам, распределение оценок (без тайтлов), активность и достижения" />
+              <Toggle on={f.showOnline ?? true} disabled={off} onChange={(v) => set('showOnline', v)} label="Показывать, когда я на сайте" sub="«В сети» или «был(а) 2 часа назад» и серия дней подряд" />
               <Toggle on={f.compareTaste} disabled={off} onChange={(v) => set('compareTaste', v)} label="Сравнение вкусов" sub="Другие увидят, насколько ваши оценки похожи — приблизительно, без самих оценок" />
             </div>
             <div className="set-block">

@@ -2,7 +2,10 @@
 // Писать может только аккаунт с открытым профилем (псевдоним), не скрытым модератором.
 import type { Env } from '../env';
 import type { Ctx } from '../routes';
-import type { Author, Comment, CommentPage, CommentThread, CommenterState, CommunityReport, Counts, DmConversation, DmMessage, DmPolicy, DmThread, Notice } from '../../shared/community';
+import type { Author, Comment, CommentPage, CommentThread, CommenterState, CommunityReport, Counts, DmConversation, DmMessage, DmPolicy, DmThread } from '../../shared/community';
+import type { Notice } from '../../shared/notices';
+import { pushNotice } from './notices';
+import { touchOnline } from './presence';
 import { COMMENT_MAX, MESSAGE_MAX } from '../../shared/community';
 import { currentUser, requireUser, type UserRow } from './auth';
 import { limitAction } from './auth-limit';
@@ -51,10 +54,8 @@ async function accountAge(env: Env, id: number) {
   const r = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(id).first<{ created_at: number }>();
   return now() - (r?.created_at ?? now());
 }
-async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow', actorId: number, commentId: number | null) {
-  if (userId === actorId) return;
-  await env.DB.prepare('INSERT OR IGNORE INTO notifications (user_id, kind, actor_id, comment_id, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM social_blocks WHERE blocker_id = ?1 AND target_id = ?3)')
-    .bind(userId, kind, actorId, commentId, now()).run();
+async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow' | 'friend', actorId: number, commentId: number | null) {
+  await pushNotice(env, { userId, kind, actorId, commentId });
 }
 
 // ---------- Комментарии ----------
@@ -146,16 +147,21 @@ async function sendCheck(env: Env, me: UserRow, myProfile: ProfileRow | null, pe
 }
 
 async function counts(env: Env, u: UserRow): Promise<Counts> {
+  await touchOnline(env, u.id);
   const [m, n, p] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id
       WHERE (t.user_lo = ?1 OR t.user_hi = ?1) AND m.sender_id <> ?1 AND m.deleted = 0
       AND m.id > CASE WHEN t.user_lo = ?1 THEN MAX(t.lo_read, t.lo_cleared) ELSE MAX(t.hi_read, t.hi_cleared) END
       AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = m.sender_id)`).bind(u.id).first<{ n: number }>(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND seen = 0').bind(u.id).first<{ n: number }>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM notices WHERE user_id = ? AND seen = 0').bind(u.id).first<{ n: number }>(),
     ownProfile(env, u.id),
   ]);
-  const a = await env.DB.prepare('SELECT key FROM avatars WHERE user_id = ?').bind(u.id).first<{ key: string }>();
-  return { messages: m?.n ?? 0, notifications: n?.n ?? 0, handle: p?.enabled && !p.moderated ? p.handle : null, avatar: a ? '/api/avatars/' + a.key : null };
+  const [a, req] = await Promise.all([
+    env.DB.prepare('SELECT key FROM avatars WHERE user_id = ?').bind(u.id).first<{ key: string }>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM social_follows f WHERE f.target_id = ?1 AND NOT EXISTS (SELECT 1 FROM social_follows b WHERE b.follower_id = ?1 AND b.target_id = f.follower_id) AND NOT EXISTS (SELECT 1 FROM social_blocks k WHERE k.blocker_id = ?1 AND k.target_id = f.follower_id)').bind(u.id).first<{ n: number }>(),
+  ]);
+  const last = await env.DB.prepare('SELECT MAX(id) AS id FROM notices WHERE user_id = ? AND seen = 0').bind(u.id).first<{ id: number | null }>();
+  return { messages: m?.n ?? 0, notifications: n?.n ?? 0, requests: req?.n ?? 0, lastNotice: last?.id ?? 0, handle: p?.enabled && !p.moderated ? p.handle : null, avatar: a ? '/api/avatars/' + a.key : null };
 }
 
 export function registerCommunityRoutes(router: Router<Ctx>) {
@@ -302,16 +308,15 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     return json({ items: page.map((r) => toComment(r, v, false, true)), nextCursor: rows.results.length > 20 ? page[page.length - 1].id : null });
   });
 
-  const people = (list: 'followers' | 'following') => async (_req: Request, { env }: Ctx, { handle }: Record<string, string>) => {
+  /** Друзья — взаимные подписки (заявка в одну сторону — ещё не дружба). */
+  router.get('/api/social/profiles/:handle/friends', async (_req, { env }, { handle }) => {
     const p = await visibleProfile(env, handle);
-    const sql = list === 'followers'
-      ? 'SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f JOIN social_profiles s ON s.user_id = f.follower_id WHERE f.target_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY f.created_at DESC LIMIT 200'
-      : 'SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f JOIN social_profiles s ON s.user_id = f.target_id WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY f.created_at DESC LIMIT 200';
-    const rows = await env.DB.prepare(sql).bind(p.user_id).all<any>();
+    const rows = await env.DB.prepare(`SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f
+      JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id
+      JOIN social_profiles s ON s.user_id = f.target_id
+      WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY MAX(f.created_at, b.created_at) DESC LIMIT 300`).bind(p.user_id).all<any>();
     return json({ items: rows.results.map(toAuthor).filter(Boolean) });
-  };
-  router.get('/api/social/profiles/:handle/followers', people('followers'));
-  router.get('/api/social/profiles/:handle/following', people('following'));
+  });
 
   // ---------- Личные сообщения ----------
 
@@ -419,24 +424,64 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
   router.get('/api/notifications', async (req, { env, url }) => {
     const u = await requireUser(req, env);
     const before = intParam(url.searchParams.get('before'), 0, 0, 1e12);
-    const rows = await env.DB.prepare(`SELECT n.id, n.kind, n.created_at, n.seen, p.handle, p.display_name, p.avatar, p.enabled, p.moderated, c.id AS c_id, c.body AS c_body, c.state AS c_state, c.anime_url, c.anime_title
-      FROM notifications n JOIN social_profiles p ON p.user_id = n.actor_id LEFT JOIN comments c ON c.id = n.comment_id
-      WHERE n.user_id = ?1 AND (?2 = 0 OR n.id < ?2) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = n.actor_id)
+    const rows = await env.DB.prepare(`SELECT n.id, n.kind, n.created_at, n.seen, n.data, n.actor_id, n.anime_id,
+        p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
+        c.id AS c_id, c.body AS c_body, c.state AS c_state, c.anime_url, c.anime_title,
+        po.id AS po_id, po.title AS po_title, po.state AS po_state,
+        EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = ?1 AND f.target_id = n.actor_id) AS i_follow,
+        EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = n.actor_id AND f.target_id = ?1) AS they_follow
+      FROM notices n LEFT JOIN social_profiles p ON p.user_id = n.actor_id
+      LEFT JOIN comments c ON c.id = n.comment_id LEFT JOIN posts po ON po.id = n.post_id
+      WHERE n.user_id = ?1 AND (?2 = 0 OR n.id < ?2) AND (n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = n.actor_id))
       ORDER BY n.id DESC LIMIT 41`).bind(u.id, before).all<any>();
     const page = rows.results.slice(0, 40);
-    const items: Notice[] = page.flatMap((r) => {
-      const actor = toAuthor(r);
-      if (!actor) return [];
-      if (r.kind !== 'follow' && (!r.c_id || r.c_state !== 'visible')) return [];
-      return [{ id: r.id, kind: r.kind, actor, at: r.created_at, seen: !!r.seen, comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null }];
+    const items: Notice[] = page.flatMap((r): Notice[] => {
+      const actor = r.actor_id ? toAuthor(r) : null;
+      if (r.actor_id && !actor) return [];
+      if ((r.kind === 'reply' || r.kind === 'like') && (!r.c_id || r.c_state !== 'visible')) return [];
+      if ((r.kind === 'post_like' || r.kind === 'news') && (!r.po_id || r.po_state !== 'visible')) return [];
+      let data: any = {};
+      try { data = JSON.parse(r.data || '{}') ?? {}; } catch { /* битые данные */ }
+      return [{
+        id: r.id, kind: r.kind, actor, at: r.created_at, seen: !!r.seen,
+        comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null,
+        post: r.po_id ? { id: r.po_id, title: r.po_title } : null,
+        anime: data.anime && typeof data.anime.url === 'string' ? { url: data.anime.url, title: String(data.anime.title ?? ''), poster: typeof data.anime.poster === 'string' ? data.anime.poster : null } : null,
+        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
+        state: r.kind === 'follow' ? (r.i_follow && r.they_follow ? 'friends' : r.they_follow ? 'pending' : null) : null,
+      }];
     });
     return json({ items, nextCursor: rows.results.length > 40 ? page[page.length - 1].id : null });
   });
 
   router.post('/api/notifications/seen', async (req, { env }) => {
     const u = await requireUser(req, env);
-    await env.DB.prepare('UPDATE notifications SET seen = 1 WHERE user_id = ? AND seen = 0').bind(u.id).run();
+    await env.DB.prepare('UPDATE notices SET seen = 1 WHERE user_id = ? AND seen = 0').bind(u.id).run();
     return json({ ok: true });
+  });
+
+  router.del('/api/notifications/:id', async (req, { env }, { id }) => {
+    const u = await requireUser(req, env);
+    const n = validId(id);
+    if (!n) throw bad('Некорректное уведомление');
+    await env.DB.prepare('DELETE FROM notices WHERE id = ? AND user_id = ?').bind(n, u.id).run();
+    return json({ ok: true });
+  });
+
+  router.del('/api/notifications', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    await env.DB.prepare('DELETE FROM notices WHERE user_id = ?').bind(u.id).run();
+    return json({ ok: true });
+  });
+
+  /** Свежие непрочитанные для всплывающих окон (после времени since). */
+  router.get('/api/notifications/fresh', async (req, { env, url }) => {
+    const u = await requireUser(req, env);
+    const since = intParam(url.searchParams.get('since'), 0, 0, 1e12);
+    const rows = await env.DB.prepare(`SELECT n.id, n.kind, n.data, p.display_name, c.anime_url, po.id AS po_id, po.title AS po_title, p.handle
+      FROM notices n LEFT JOIN social_profiles p ON p.user_id = n.actor_id LEFT JOIN comments c ON c.id = n.comment_id LEFT JOIN posts po ON po.id = n.post_id
+      WHERE n.user_id = ?1 AND n.seen = 0 AND n.id > ?2 ORDER BY n.id DESC LIMIT 5`).bind(u.id, since).all<any>();
+    return json({ items: rows.results.map((r) => { let d: any = {}; try { d = JSON.parse(r.data || '{}'); } catch { /* пусто */ } return { id: r.id, kind: r.kind, actor: r.display_name ?? null, handle: r.handle ?? null, animeUrl: r.anime_url ?? d.anime?.url ?? null, animeTitle: d.anime?.title ?? null, episode: d.episode ?? null, achievement: d.achievement?.title ?? null, post: r.po_id ? { id: r.po_id, title: r.po_title } : null }; }) });
   });
 
   // ---------- Модерация ----------
@@ -444,7 +489,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
   router.get('/api/admin/community-reports', async (req, { env }) => {
     const u = await requireUser(req, env);
     if (!isAdmin(u)) throw new HttpError(403, 'Только для админа');
-    const [c, m] = await Promise.all([
+    const [c, m, ps] = await Promise.all([
       env.DB.prepare(`SELECT c.id, MIN(r.reason) AS reason, CASE WHEN SUM(r.state = 'open') > 0 THEN 'open' ELSE MAX(r.state) END AS state, c.body, c.state AS c_state, c.anime_url, c.anime_title, COUNT(*) AS n, MAX(r.created_at) AS at,
         p.handle, p.display_name, p.avatar, p.enabled, p.moderated
         FROM comment_reports r JOIN comments c ON c.id = r.comment_id LEFT JOIN social_profiles p ON p.user_id = c.user_id
@@ -452,9 +497,13 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
       env.DB.prepare(`SELECT r.id, r.state, r.body, r.created_at AS at, m.deleted, p.handle, p.display_name, p.avatar, p.enabled, p.moderated
         FROM dm_reports r JOIN dm_messages m ON m.id = r.message_id LEFT JOIN social_profiles p ON p.user_id = r.sender_id
         ORDER BY r.state = 'open' DESC, r.created_at DESC LIMIT 100`).all<any>(),
+      env.DB.prepare(`SELECT n.id, MIN(r.reason) AS reason, CASE WHEN SUM(r.state = 'open') > 0 THEN 'open' ELSE 'resolved' END AS state, n.title, n.body, n.state AS n_state, COUNT(*) AS cnt, MAX(r.created_at) AS at,
+        p.handle, p.display_name, p.avatar FROM post_reports r JOIN posts n ON n.id = r.post_id LEFT JOIN social_profiles p ON p.user_id = n.user_id
+        GROUP BY n.id ORDER BY SUM(r.state = 'open') > 0 DESC, at DESC LIMIT 100`).all<any>(),
     ]);
     const items: CommunityReport[] = [
       ...c.results.map((r) => ({ id: r.id, type: 'comment' as const, reason: r.reason, state: r.state, body: r.body, author: toAuthor({ ...r, enabled: 1, moderated: 0 }), anime: { url: r.anime_url, title: r.anime_title }, reports: r.n, createdAt: r.at, targetState: r.c_state })),
+      ...ps.results.map((r) => ({ id: r.id, type: 'post' as const, reason: r.reason, state: r.state, body: r.title + ' — ' + excerpt(r.body, 300), author: toAuthor({ ...r, enabled: 1, moderated: 0 }), anime: null, reports: r.cnt, createdAt: r.at, targetState: r.n_state })),
       ...m.results.map((r) => ({ id: r.id, type: 'message' as const, reason: 'message', state: r.state, body: r.body, author: toAuthor({ ...r, enabled: 1, moderated: 0 }), anime: null, reports: 1, createdAt: r.at, targetState: r.deleted ? 'deleted' : 'visible' })),
     ].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || b.createdAt - a.createdAt);
     return json({ items });
@@ -485,6 +534,11 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
         if (!r) throw notFound('Жалоба не найдена');
         await env.DB.batch([env.DB.prepare("UPDATE dm_messages SET deleted = 1, body = '' WHERE id = ?").bind(r.message_id), env.DB.prepare("UPDATE dm_reports SET state = 'actioned' WHERE message_id = ?").bind(r.message_id)]);
       } else await env.DB.prepare("UPDATE dm_reports SET state = 'dismissed' WHERE id = ? AND state = 'open'").bind(rid).run();
+    } else if (type === 'post') {
+      await env.DB.batch([
+        env.DB.prepare(b.action === 'hide' ? "UPDATE posts SET state = 'hidden' WHERE id = ? AND state <> 'deleted'" : "UPDATE posts SET state = 'visible' WHERE id = ? AND state = 'hidden'").bind(rid),
+        env.DB.prepare("UPDATE post_reports SET state = 'resolved' WHERE post_id = ? AND state = 'open'").bind(rid),
+      ]);
     } else throw notFound();
     return json({ ok: true });
   });

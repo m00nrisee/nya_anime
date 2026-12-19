@@ -7,7 +7,9 @@ import { api } from '../lib/api';
 import { moveId } from '../lib/platform';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
-import { useConfirm } from '../components/ds';
+import { Toggle, useConfirm } from '../components/ds';
+import { Avatar } from '../components/Avatar';
+import { PCard } from '../components/layout';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Что-то пошло не так');
 
@@ -98,7 +100,9 @@ export function CollectionPage() {
           {col.note ? <p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{col.note}</p> : null}
           <span className="muted" style={{ fontSize: 13 }}>{col.count} из {COLLECTION_ITEM_LIMIT}</span>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Toggle compact on={!!col.isPublic} disabled={busy} label="В профиле" onChange={(v) => apply(() => api.put('/api/collections/' + col.id, { isPublic: v }), v ? 'Коллекция видна в профиле' : 'Коллекция снова личная')} />
+          {col.isPublic ? <button className="btn ghost sm" onClick={() => navigator.clipboard.writeText(location.origin + '/c/' + col.id).then(() => toast({ text: 'Ссылка на коллекцию скопирована', kind: 'success' }))}><I.copy size={14} />Ссылка</button> : null}
           <button className="btn ghost sm" onClick={() => setEditing(true)}><I.edit size={15} />Изменить</button>
           <button className="btn ghost sm" disabled={busy} onClick={async () => {
             if (!(await confirm({ title: `Удалить коллекцию «${col.name}»?`, text: 'Тайтлы останутся в трекере и каталоге.', ok: 'Удалить', danger: true }))) return;
@@ -125,6 +129,29 @@ export function CollectionPage() {
         const r = await api.put<{ collection: Collection }>('/api/collections/' + col.id, v);
         c.setData(() => r); setEditing(false); toast('Сохранено');
       }} /> : null}
+    </main>
+  );
+}
+
+/** Открытая коллекция другого пользователя: только просмотр. */
+export function PublicCollection() {
+  const { id } = useParams();
+  const c = useLoad(() => api.get<{ collection: Collection }>('/api/collections/' + encodeURIComponent(id!) + '/view'), [id]);
+  const col = c.data?.collection;
+  if (c.error) return <main className="wrap col pl-page"><ErrorBox text={c.error} /></main>;
+  if (!col) return <main className="wrap col pl-page"><Skeleton h={300} r={22} /></main>;
+  return (
+    <main className="wrap col pl-page" style={{ maxWidth: 900 }}>
+      {col.owner ? <Link className="row" to={'/u/' + col.owner.handle} style={{ gap: 10, alignSelf: 'flex-start' }}><Avatar a={col.owner} size={32} /><span className="muted" style={{ fontSize: 14 }}>Коллекция <b style={{ color: 'var(--text)' }}>{col.owner.displayName}</b></span></Link> : null}
+      <div className="col" style={{ gap: 6 }}>
+        <h1 className="h1" style={{ fontSize: 28, overflowWrap: 'anywhere' }}>{col.name}</h1>
+        {col.note ? <p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{col.note}</p> : null}
+        <span className="faint" style={{ fontSize: 13 }}>{col.count} {col.count % 10 === 1 && col.count % 100 !== 11 ? 'тайтл' : 'тайтлов'}</span>
+      </div>
+      {!col.items.length ? <div className="empty dashed">Пусто</div> : null}
+      <div className="grid5">
+        {col.items.map((it, i) => <PCard key={it.animeId} to={'/anime/' + it.url} poster={it.poster} title={it.title} badgeL={<span className="chip">{i + 1}</span>} />)}
+      </div>
     </main>
   );
 }

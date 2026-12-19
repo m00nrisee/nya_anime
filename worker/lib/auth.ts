@@ -50,6 +50,7 @@ export interface UserRow {
   ai_day: string | null;
   ai_used: number;
   tz: string | null;
+  ui_prefs?: string | null;
 }
 
 export const toUser = (r: UserRow): User => ({
@@ -61,12 +62,13 @@ export const toUser = (r: UserRow): User => ({
   notifyEpisodes: !!r.notify_episodes,
   notifyReports: !!r.notify_reports,
   tz: r.tz && isTimeZone(r.tz) ? r.tz : DEFAULT_TZ,
+  uiPrefs: (() => { try { return JSON.parse(r.ui_prefs || '{}'); } catch { return {}; } })(),
 });
 
 /** Смещение часового пояса пользователя от UTC в секундах на текущий момент. */
 export const userOffset = (u: { tz?: string | null } | null | undefined) => tzOffset(u?.tz ?? null);
 
-const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used, u.tz';
+const USER_COLS = 'u.id, u.login, u.name, u.role, u.tg_chat_id, u.tg_username, u.notify_episodes, u.notify_reports, u.ai_day, u.ai_used, u.tz, u.ui_prefs';
 
 export function readCookie(req: Request, name = COOKIE) {
   const c = req.headers.get('cookie') || '';

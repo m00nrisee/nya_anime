@@ -202,14 +202,23 @@ describe('profile extras', () => {
     await profile(b, 'bob');
     D1.db.prepare("INSERT INTO entries (user_id, anime_id, status, episode, score, title, url, updated_at) VALUES (1, 5, 'watching', 3, 9, 'Тайтл', 'anime-5', 1)").run();
     let p = await call('/api/social/profiles/alice', { as: b });
-    expect(p.data.extra).toMatchObject({ bio: 'Люблю сёнэн', lists: null, canMessage: true, followers: 0 });
+    expect(p.data.extra).toMatchObject({ bio: 'Люблю сёнэн', lists: null, canMessage: true, friends: 0 });
     await profile(a, 'alice', { showLists: true });
     await call('/api/social/profiles/alice/follow', { method: 'POST', as: b, body: {} });
     p = await call('/api/social/profiles/alice');
-    expect(p.data.extra.lists.watching[0]).toEqual({ id: 5, url: 'anime-5', title: 'Тайтл', poster: null, episode: 3, total: null, year: null });
+    expect(p.data.extra.lists.watching[0]).toMatchObject({ id: 5, url: 'anime-5', title: 'Тайтл', poster: null, episode: 3, total: null, year: null });
     expect(JSON.stringify(p.data.extra.lists)).not.toContain('score');
-    expect(p.data.extra.followers).toBe(1);
+    // Заявка в одну сторону — ещё не дружба
+    expect(p.data.extra.friends).toBe(0);
     expect(p.data.extra.bio).toBe('Люблю сёнэн');
-    expect((await call('/api/social/profiles/alice/followers')).data.items).toEqual([{ handle: 'bob', displayName: 'BOB', avatar: null }]);
+    expect((await call('/api/friends', { as: a })).data.incoming.map((x: any) => x.handle)).toEqual(['bob']);
+    await call('/api/social/profiles/bob/follow', { method: 'POST', as: a, body: {} });
+    expect((await call('/api/social/profiles/alice/friends')).data.items).toEqual([{ handle: 'bob', displayName: 'BOB', avatar: null }]);
+    expect((await call('/api/social/profiles/alice')).data.extra.friends).toBe(1);
+    const n = await call('/api/notifications', { as: b });
+    expect(n.data.items.map((x: any) => x.kind)).toContain('friend');
+    // Удаление из друзей убирает связь в обе стороны
+    await call('/api/social/profiles/alice/follow', { method: 'DELETE', as: b });
+    expect((await call('/api/friends', { as: a })).data).toMatchObject({ friends: [], incoming: [], outgoing: [] });
   });
 });

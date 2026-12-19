@@ -2,7 +2,7 @@
 import type { Status } from './types';
 
 export type DmPolicy = 'all' | 'mutual' | 'none';
-export const DM_POLICY_LABEL: Record<DmPolicy, string> = { all: 'Все с профилем', mutual: 'Только взаимные подписки', none: 'Никто' };
+export const DM_POLICY_LABEL: Record<DmPolicy, string> = { all: 'Все с профилем', mutual: 'Только друзья', none: 'Никто' };
 
 /** Кратко об авторе: то, что видно рядом с комментарием или в списке диалогов. */
 export interface Author { handle: string; displayName: string; avatar: string | null }
@@ -51,21 +51,20 @@ export interface DmConversation {
   nextCursor: number | null;
 }
 
-export type NotificationKind = 'reply' | 'like' | 'follow';
-export interface Notice {
-  id: number;
-  kind: NotificationKind;
-  actor: Author;
-  comment: { id: number; excerpt: string; anime: { url: string; title: string } } | null;
-  at: number;
-  seen: boolean;
-}
-export interface Counts { messages: number; notifications: number; handle: string | null; avatar?: string | null }
+export type { Notice, NoticeKind as NotificationKind } from './notices';
+export interface Counts { messages: number; notifications: number; requests?: number; lastNotice?: number; handle: string | null; avatar?: string | null }
 
-export interface ProfileListItem { id: number; url: string; title: string; poster: string | null; episode: number; total: number | null; year?: number | null }
-export type ProfileLists = Partial<Record<Status, ProfileListItem[]>> & { counts: Partial<Record<Status, number>> };
+export interface ProfileListItem { id: number; url: string; title: string; poster: string | null; episode: number; total: number | null; year?: number | null; next?: { at: number; episode: number } | null }
+export type ProfileLists = Partial<Record<Status, ProfileListItem[]>> & { counts: Partial<Record<Status, number>>; favorites?: ProfileListItem[] };
 
 export interface ProfileExtra {
+  banner: string | null;
+  /** Открытые ссылки на соцсети. */
+  links: Partial<Record<LinkService, string>>;
+  /** Статус на сайте; null — владелец скрыл. */
+  online: OnlineInfo | null;
+  posts: number;
+  collections: number;
   /** Вид списков, который выбрал владелец (посетитель может переключить у себя). */
   listPrefs: ListPrefs;
   /** Списки закрыты для этого посетителя. */
@@ -73,8 +72,8 @@ export interface ProfileExtra {
   bio: string;
   avatar: string | null;
   joinedAt: number | null;
-  followers: number;
-  following: number;
+  /** Число друзей (взаимных подписок). */
+  friends: number;
   comments: number;
   lists: ProfileLists | null;
   canMessage: boolean;
@@ -90,11 +89,15 @@ export interface ProfileOverview {
   activity: Record<string, number>;
   hours: number;
   activeDays: number;
+  timeByFormat: { name: string; hours: number }[];
+  timeByStatus: Partial<Record<Status, number>>;
+  /** Сколько оценок каждого балла 1…10 (без самих тайтлов). */
+  scoreDist: number[];
 }
 
 export interface CommunityReport {
   id: number;
-  type: 'comment' | 'message';
+  type: 'comment' | 'message' | 'post';
   reason: string;
   state: string;
   body: string;
@@ -110,7 +113,7 @@ export type ListsAudience = 'all' | 'auth' | 'mutual' | 'none';
 export const LISTS_AUDIENCE_LABEL: Record<ListsAudience, string> = {
   all: 'Все, включая гостей',
   auth: 'Только зарегистрированные',
-  mutual: 'Только взаимные подписки',
+  mutual: 'Только друзья',
   none: 'Только я',
 };
 export type ListSort = 'updated' | 'title' | 'progress' | 'year';
@@ -151,3 +154,44 @@ export function readListPrefs(raw: unknown): ListPrefs {
   };
 }
 export const isAudience = (v: unknown): v is ListsAudience => v === 'all' || v === 'auth' || v === 'mutual' || v === 'none';
+
+// ---------- Ссылки на соцсети ----------
+export type LinkService = 'telegram' | 'vk' | 'discord' | 'shikimori' | 'mal';
+export const LINK_SERVICES: { id: LinkService; label: string; placeholder: string; re: RegExp; url: ((v: string) => string) | null }[] = [
+  { id: 'telegram', label: 'Telegram', placeholder: 'username', re: /^[A-Za-z0-9_]{5,32}$/, url: (v) => 'https://t.me/' + v },
+  { id: 'vk', label: 'ВКонтакте', placeholder: 'id123 или имя', re: /^[A-Za-z0-9_.]{2,50}$/, url: (v) => 'https://vk.com/' + v },
+  { id: 'discord', label: 'Discord', placeholder: 'username', re: /^[a-z0-9_.]{2,32}$/, url: null },
+  { id: 'shikimori', label: 'Shikimori', placeholder: 'ник', re: /^[\p{L}\p{N}_ .-]{2,40}$/u, url: (v) => 'https://shikimori.one/' + encodeURIComponent(v) },
+  { id: 'mal', label: 'MyAnimeList', placeholder: 'username', re: /^[A-Za-z0-9_-]{2,16}$/, url: (v) => 'https://myanimelist.net/profile/' + v },
+];
+export interface ProfileLinks { values: Partial<Record<LinkService, string>>; hidden: LinkService[] }
+export const EMPTY_LINKS: ProfileLinks = { values: {}, hidden: [] };
+
+/** Строгая проверка ввода; null — ошибка. Пустые значения удаляются. */
+export function validLinks(v: unknown): ProfileLinks | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as { values?: Record<string, unknown>; hidden?: unknown };
+  const out: ProfileLinks = { values: {}, hidden: [] };
+  for (const s of LINK_SERVICES) {
+    const raw = r.values?.[s.id];
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (typeof raw !== 'string') return null;
+    const val = raw.trim().replace(/^@/, '');
+    if (!s.re.test(val)) return null;
+    out.values[s.id] = val;
+  }
+  if (r.hidden !== undefined) {
+    if (!Array.isArray(r.hidden) || !r.hidden.every((x) => LINK_SERVICES.some((s) => s.id === x))) return null;
+    out.hidden = [...new Set(r.hidden as LinkService[])];
+  }
+  return out;
+}
+export function readLinks(raw: unknown): ProfileLinks {
+  let v: unknown = raw;
+  if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch { v = null; } }
+  return validLinks(v) ?? EMPTY_LINKS;
+}
+/** Публичная часть: без скрытых ссылок. */
+export const publicLinks = (l: ProfileLinks) => Object.fromEntries(Object.entries(l.values).filter(([k]) => !l.hidden.includes(k as LinkService))) as Partial<Record<LinkService, string>>;
+
+export interface OnlineInfo { online: boolean; lastSeen: number | null; streak: number; best: number }

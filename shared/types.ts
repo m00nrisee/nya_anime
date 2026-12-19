@@ -73,6 +73,8 @@ export interface Entry {
   genres: string[];
   kind: string | null;
   year: number | null;
+  /** Отметка «Избранное», не зависит от статуса. */
+  favorite?: boolean;
   updatedAt: number;
 }
 
@@ -86,6 +88,8 @@ export interface User {
   notifyReports: boolean;
   /** Часовой пояс IANA, например Asia/Tashkent. */
   tz: string;
+  /** Настройки интерфейса (сырые; читать через readUiPrefs). */
+  uiPrefs?: Record<string, unknown>;
 }
 
 export interface TopItem {

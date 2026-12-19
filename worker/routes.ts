@@ -2,15 +2,17 @@ import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
 import { registerCommunityRoutes } from './lib/communityRoutes';
 import { registerAvatarRoutes } from './lib/avatarRoutes';
+import { registerPostRoutes } from './lib/postRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
 import { STATUS_ORDER } from '../shared/types';
 import { Router, json, body, bad, notFound, HttpError, now, intParam } from './lib/http';
 import { DEFAULT_TZ, isTimeZone } from '../shared/timezone';
+import { readUiPrefs } from '../shared/uiPrefs';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, userOffset, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
 import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
-import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow } from './lib/entries';
+import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow, logRemoval } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
 import { nameKey } from './lib/collections';
@@ -39,6 +41,7 @@ registerSocialRoutes(router);
 registerPlatformRoutes(router);
 registerCommunityRoutes(router);
 registerAvatarRoutes(router);
+registerPostRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;
@@ -99,7 +102,11 @@ router.get('/api/me', async (req, { env }) => {
 
 router.put('/api/me', async (req, { env }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string; tz?: string }>(req);
+  const b = await body<{ name?: string; notifyEpisodes?: boolean; notifyReports?: boolean; password?: string; oldPassword?: string; tz?: string; uiPrefs?: unknown }>(req);
+  if (b.uiPrefs !== undefined) {
+    if (!b.uiPrefs || typeof b.uiPrefs !== 'object') throw bad('uiPrefs');
+    await env.DB.prepare('UPDATE users SET ui_prefs = ? WHERE id = ?').bind(JSON.stringify(readUiPrefs(b.uiPrefs)), u.id).run();
+  }
   if (b.tz !== undefined) {
     if (!isTimeZone(b.tz)) throw bad('Неизвестный часовой пояс');
     await env.DB.prepare('UPDATE users SET tz = ? WHERE id = ?').bind(b.tz, u.id).run();
@@ -392,7 +399,8 @@ router.get('/api/entries', async (req, { env, url }) => {
 
 router.put('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
-  const b = await body<{ status?: Status; episode?: number; score?: number | null; dropReason?: string | null; notify?: boolean }>(req);
+  const b = await body<{ status?: Status; episode?: number; score?: number | null; dropReason?: string | null; notify?: boolean; favorite?: boolean }>(req);
+  if (b.favorite !== undefined && typeof b.favorite !== 'boolean') throw bad('favorite');
   if (b.status && !STATUSES.has(b.status)) throw bad('status');
   if (b.score !== undefined && b.score !== null && !(b.score >= 1 && b.score <= 10)) throw bad('Оценка от 1 до 10');
   const a = await getAnime(id).catch(() => null);
@@ -403,6 +411,7 @@ router.put('/api/entries/:id', async (req, { env }, { id }) => {
     score: b.score === undefined ? undefined : b.score === null ? null : Math.round(b.score),
     dropReason: b.dropReason === undefined ? undefined : b.dropReason ? String(b.dropReason).slice(0, 300) : null,
     notify: b.notify,
+    favorite: b.favorite,
   });
   return json({ entry: e });
 });
@@ -425,6 +434,8 @@ router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
 
 router.del('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
+  const prev = await getEntry(env, u.id, Number(id));
+  if (prev) await logRemoval(env, u.id, prev, now());
   await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
   return json({ ok: true });
 });

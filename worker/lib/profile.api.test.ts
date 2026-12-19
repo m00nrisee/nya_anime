@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1 } from '../test/d1';
-import { checkAvatar, imageInfo } from './avatar';
+import { checkAvatar, checkBanner, imageInfo } from './avatar';
 import { isTimeZone, offsetLabel, tzOffset } from '../../shared/timezone';
 import { readListPrefs, validListPrefs } from '../../shared/community';
 import { listsVisible } from './community';
@@ -68,6 +68,8 @@ describe('avatar files', () => {
   it('rejects empty, huge, oversized and foreign files', () => {
     expect(checkAvatar(new Uint8Array())).toMatchObject({ ok: false });
     expect(checkAvatar(png(4000, 4000))).toEqual({ ok: false, error: 'Слишком большое разрешение: до 1024×1024' });
+    expect(checkBanner(png(2000, 700))).toMatchObject({ ok: true });
+    expect(checkBanner(png(2000, 1400))).toMatchObject({ ok: false });
     const big = png(100, 100), padded = new Uint8Array(301 * 1024); padded.set(big);
     expect(checkAvatar(padded)).toMatchObject({ ok: false });
     expect(checkAvatar(png(256, 256))).toMatchObject({ ok: true });

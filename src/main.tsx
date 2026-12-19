@@ -8,6 +8,7 @@ import { ConfirmProvider, TooltipLayer } from './components/ds';
 import './styles.css';
 import './ds.css';
 import './responsive.css';
+import './v5.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -2,7 +2,7 @@
 // Контракт: docs/API_CONTRACTS.md (dev-sync), типы: shared/platform.ts.
 import type { Ctx } from '../routes';
 import type { HistoryPage, NotificationSettings, NotifyMode, StatsBucket } from '../../shared/platform';
-import { requireUser, userOffset } from './auth';
+import { currentUser, requireUser, userOffset } from './auth';
 import { body, bad, notFound, json, now, type Router } from './http';
 import { getEntry, upsertEntry, entryAsAnime } from './entries';
 import { getAnime } from './yani';
@@ -154,9 +154,33 @@ export function registerPlatformRoutes(router: Router<Ctx>) {
   router.put('/api/collections/:id', async (req, { env }, { id }) => {
     const u = await requireUser(req, env);
     const row = await ownCollection(env, u.id, id);
-    const b = await body<{ name?: unknown; note?: unknown }>(req);
-    await renameCollection(env, row, u.id, b.name === undefined ? undefined : cleanName(b.name), b.note === undefined ? undefined : cleanNote(b.note));
+    const b = await body<{ name?: unknown; note?: unknown; isPublic?: unknown }>(req);
+    if (b.isPublic !== undefined) {
+      if (typeof b.isPublic !== 'boolean') throw bad('isPublic');
+      await env.DB.prepare('UPDATE collections SET is_public = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(b.isPublic ? 1 : 0, now(), row.id, u.id).run();
+    }
+    if (b.name !== undefined || b.note !== undefined) await renameCollection(env, row, u.id, b.name === undefined ? undefined : cleanName(b.name), b.note === undefined ? undefined : cleanNote(b.note));
     return json({ collection: await loadCollection(env, await ownCollection(env, u.id, id)) });
+  });
+
+  /** Открытые коллекции профиля (владелец видит и закрытые). */
+  router.get('/api/social/profiles/:handle/collections', async (req, { env }, { handle }) => {
+    const p = await env.DB.prepare('SELECT user_id FROM social_profiles WHERE handle = ? AND enabled = 1 AND moderated = 0').bind(String(handle).toLowerCase()).first<{ user_id: number }>();
+    if (!p) throw notFound('Профиль не найден');
+    const u = await currentUser(req, env);
+    return json({ items: await listCollections(env, p.user_id, u?.id !== p.user_id) });
+  });
+
+  /** Просмотр чужой открытой коллекции. */
+  router.get('/api/collections/:id/view', async (req, { env }, { id }) => {
+    const n = posId(id);
+    if (!n) throw notFound('Коллекция не найдена');
+    const u = await currentUser(req, env);
+    const row = await env.DB.prepare(`SELECT c.id, c.name, c.note, c.created_at, c.updated_at, c.is_public, c.user_id, p.handle, p.display_name, p.avatar
+      FROM collections c JOIN social_profiles p ON p.user_id = c.user_id WHERE c.id = ? AND p.enabled = 1 AND p.moderated = 0`).bind(n).first<any>();
+    if (!row || (!row.is_public && row.user_id !== u?.id)) throw notFound('Коллекция не найдена или закрыта');
+    const c = await loadCollection(env, row);
+    return json({ collection: { ...c, owner: { handle: row.handle, displayName: row.display_name, avatar: row.avatar ?? null } } });
   });
 
   router.del('/api/collections/:id', async (req, { env }, { id }) => {

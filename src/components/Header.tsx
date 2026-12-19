@@ -19,7 +19,7 @@ export const SECTIONS: Section[] = [
     { to: '/history', label: 'История', priv: true, also: ['/wrapped'] },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
-    { to: '/community', label: 'Обсуждения' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
+    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Новости' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },
   ], also: ['/notifications'] },
 ];
 const tabActive = (t: Tab, path: string) =>
@@ -76,7 +76,11 @@ export function Header() {
       {current && current.tabs.length > 1 ? (
         <nav className="wrap subnav" aria-label={current.label}>
           {current.tabs.map((t) => (
-            <Link key={t.to} to={t.to} className={tabActive(t, pathname) ? 'active' : undefined} aria-current={tabActive(t, pathname) ? 'page' : undefined}>{t.label}</Link>
+            <Link key={t.to} to={t.to} className={tabActive(t, pathname) ? 'active' : undefined} aria-current={tabActive(t, pathname) ? 'page' : undefined}>
+              {t.label}
+              {t.to === '/people' && counts.requests ? <b className="tab-badge">{counts.requests}</b> : null}
+              {t.to === '/messages' && counts.messages ? <b className="tab-badge">{counts.messages}</b> : null}
+            </Link>
           ))}
         </nav>
       ) : null}
@@ -86,7 +90,7 @@ export function Header() {
         {sections.map((s) => (
           <Link key={s.key} to={s.tabs[0].to} className={current?.key === s.key ? 'active' : undefined} aria-current={current?.key === s.key ? 'true' : undefined}>
             {SECTION_ICON[s.key]?.({ size: 21 })}<span>{s.key === 'mine' ? 'Мой список' : s.label}</span>
-            {s.key === 'people' && counts.messages ? <b className="dot-count">{counts.messages > 99 ? '99+' : counts.messages}</b> : null}
+            {s.key === 'people' && (counts.messages || counts.requests) ? <b className="dot-count">{Math.min(99, counts.messages + (counts.requests ?? 0))}</b> : null}
           </Link>
         ))}
       </nav>
@@ -127,7 +131,7 @@ function Drawer({ sections, current, path, counts, onClose }: { sections: Sectio
           {sections.map((s) => (
             <div key={s.key} className="col" style={{ gap: 2 }}>
               <span className={'drawer-sec' + (current === s.key ? ' on' : '')}>{SECTION_ICON[s.key]?.({ size: 17 })}{s.label}</span>
-              {s.tabs.map((t) => <Link key={t.to} to={t.to} className={'drawer-tab' + (tabActive(t, path) ? ' active' : '')} aria-current={tabActive(t, path) ? 'page' : undefined}>{t.label}</Link>)}
+              {s.tabs.map((t) => <Link key={t.to} to={t.to} className={'drawer-tab' + (tabActive(t, path) ? ' active' : '')} aria-current={tabActive(t, path) ? 'page' : undefined}>{t.label}{t.to === '/people' && counts.requests ? <b className="drawer-badge">{counts.requests}</b> : null}{t.to === '/messages' && counts.messages ? <b className="drawer-badge">{counts.messages}</b> : null}</Link>)}
             </div>
           ))}
         </nav>
@@ -149,7 +153,7 @@ function HeaderAvatar({ avatar, name, size = 36 }: { avatar: string | null; name
   return <span className="hdr-ava letter" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">{Array.from(name || 'N')[0]?.toUpperCase()}</span>;
 }
 
-type Counts = { messages: number; notifications: number; handle: string | null; avatar?: string | null };
+type Counts = { messages: number; notifications: number; requests?: number; lastNotice?: number; handle: string | null; avatar?: string | null };
 /** Счётчики непрочитанного: при смене страницы и раз в минуту, пока вкладка открыта. */
 function useCounts(on: boolean, path: string): Counts {
   const [c, setC] = useState<Counts>({ messages: 0, notifications: 0, handle: null });

@@ -15,6 +15,9 @@ const Top100 = lazy(() => import('./pages/Top100'));
 const Community = lazy(() => import('./pages/Community'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const People = lazy(() => import('./pages/People'));
+const News = lazy(() => import('./pages/News'));
+const NewsPostPage = lazy(() => import('./pages/News').then((m) => ({ default: m.NewsPostPage })));
+const PublicCollection = lazy(() => import('./pages/Collections').then((m) => ({ default: m.PublicCollection })));
 const ProfileSettings = lazy(() => import('./pages/ProfileSettings'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Notifications = lazy(() => import('./pages/Notifications'));
@@ -63,6 +66,9 @@ export default function App() {
           <Route path="/community" element={<Community />} />
           <Route path="/u/:handle" element={<PublicProfile />} />
           <Route path="/people" element={<People />} />
+          <Route path="/news" element={<News />} />
+          <Route path="/news/:id" element={<NewsPostPage />} />
+          <Route path="/c/:id" element={<PublicCollection />} />
           <Route path="/profile" element={<Private><ProfileSettings /></Private>} />
           <Route path="/messages" element={<Private><Messages /></Private>} />
           <Route path="/messages/:handle" element={<Private><Messages /></Private>} />

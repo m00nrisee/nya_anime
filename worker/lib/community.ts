@@ -1,6 +1,6 @@
 // Чистые функции сообщества: проверка текста, правила личных сообщений, вид автора.
-import type { Author, DmPolicy, ListPrefs, ListsAudience } from '../../shared/community';
-import { isAudience, validListPrefs } from '../../shared/community';
+import type { Author, DmPolicy, ListPrefs, ListsAudience, ProfileLinks } from '../../shared/community';
+import { isAudience, validLinks, validListPrefs } from '../../shared/community';
 
 const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
@@ -51,10 +51,10 @@ export function safeAvatar(v: unknown): string | null {
 
 /** Дополнительные настройки профиля. undefined — поле не передано, null — ошибка.
  * Аватарка через эти настройки больше не задаётся: только загрузка своей картинки (/api/me/avatar). */
-export function parseProfileExtras(v: unknown): { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs } | null {
+export function parseProfileExtras(v: unknown): { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs; links?: ProfileLinks; showOnline?: boolean } | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
-  const out: { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs } = {};
+  const out: { bio?: string; showLists?: boolean; dmPolicy?: DmPolicy; listsAudience?: ListsAudience; listPrefs?: ListPrefs; links?: ProfileLinks; showOnline?: boolean } = {};
   if (r.bio !== undefined) {
     if (r.bio === '') out.bio = '';
     else { const b = cleanBody(r.bio, 300); if (b === null) return null; out.bio = b; }
@@ -64,6 +64,8 @@ export function parseProfileExtras(v: unknown): { bio?: string; showLists?: bool
   if (r.listsAudience !== undefined) { if (!isAudience(r.listsAudience)) return null; out.listsAudience = r.listsAudience; }
   else if (out.showLists !== undefined) out.listsAudience = out.showLists ? 'all' : 'none';
   if (r.listPrefs !== undefined) { const p = validListPrefs(r.listPrefs); if (!p) return null; out.listPrefs = p; }
+  if (r.links !== undefined) { const l = validLinks(r.links); if (!l) return null; out.links = l; }
+  if (r.showOnline !== undefined) { if (typeof r.showOnline !== 'boolean') return null; out.showOnline = r.showOnline; }
   return out;
 }
 

@@ -1,0 +1,67 @@
+// Настройки интерфейса в браузере: читаются сразу (до входа), применяются к документу,
+// у вошедшего синхронизируются с аккаунтом.
+import { useSyncExternalStore } from 'react';
+import { ACCENTS, DEFAULT_UI, readUiPrefs, type UiPrefs } from '../../shared/uiPrefs';
+import { api } from './api';
+
+const KEY = 'nya.ui';
+let prefs: UiPrefs = (() => { try { return readUiPrefs(localStorage.getItem(KEY)); } catch { return DEFAULT_UI; } })();
+const subs = new Set<() => void>();
+let synced = false;
+
+export const currentPrefs = () => prefs;
+
+/** Применить к документу: тема, цвет, размер шрифта, плотность, анимации. */
+export function applyPrefs(p: UiPrefs = prefs) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const dark = p.theme === 'system' ? !window.matchMedia?.('(prefers-color-scheme: light)').matches : p.theme !== 'light';
+  root.dataset.theme = p.theme === 'oled' ? 'oled' : dark ? 'dark' : 'light';
+  root.dataset.backdrop = p.backdrop;
+  root.dataset.font = p.font;
+  root.dataset.compact = p.compact ? '1' : '0';
+  root.dataset.motion = p.reduceMotion ? 'reduce' : 'full';
+  root.dataset.ratings = p.hideRatings ? 'hidden' : 'shown';
+  root.lang = p.lang;
+  const a = ACCENTS[p.accent];
+  root.style.setProperty('--accent', a.main);
+  root.style.setProperty('--accent-soft', a.soft);
+  root.style.setProperty('--accent-pale', a.pale);
+  root.style.setProperty('--accent-bg', a.main + '26');
+  root.style.colorScheme = root.dataset.theme === 'light' ? 'light' : 'dark';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'light' ? '#f6f3fb' : root.dataset.theme === 'oled' ? '#000000' : '#17141f');
+}
+
+function emit() {
+  try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* приватный режим */ }
+  applyPrefs();
+  for (const f of subs) f();
+}
+
+/** Изменить настройки; у вошедшего — сохранить в аккаунт. */
+export function setPrefs(patch: Partial<UiPrefs>, save = true) {
+  prefs = readUiPrefs({ ...prefs, ...patch });
+  emit();
+  if (save && synced) void api.put('/api/me', { uiPrefs: prefs }).catch(() => {});
+}
+
+/** При входе: настройки аккаунта важнее локальных; у нового аккаунта — сохраняем локальные. */
+export function adoptAccountPrefs(raw: unknown | null) {
+  synced = raw !== null;
+  if (raw === null) return;
+  const fromAccount = readUiPrefs(raw);
+  const empty = !raw || (typeof raw === 'object' && !Object.keys(raw as object).length);
+  if (empty) { void api.put('/api/me', { uiPrefs: prefs }).catch(() => {}); return; }
+  prefs = fromAccount;
+  emit();
+}
+
+export function usePrefs(): UiPrefs {
+  return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => prefs, () => prefs);
+}
+
+// Системная тема может смениться, пока сайт открыт
+if (typeof window !== 'undefined') {
+  window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => prefs.theme === 'system' && applyPrefs());
+  applyPrefs();
+}

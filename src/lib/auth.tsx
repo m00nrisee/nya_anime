@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { User } from '../../shared/types';
 import { api } from './api';
 import { setZone } from './zone';
+import { adoptAccountPrefs } from './prefs';
 
 type AuthT = { user: User | null; ready: boolean; setUser: (u: User | null) => void; refresh: () => Promise<void>; logout: () => Promise<void> };
 const Ctx = createContext<AuthT>({ user: null, ready: false, setUser: () => {}, refresh: async () => {}, logout: async () => {} });
@@ -11,7 +12,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserRaw] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   // Часовой пояс меняем до отрисовки, чтобы все времена на странице пересчитались сразу
-  const setUser = useCallback((u: User | null) => { setZone(u?.tz); setUserRaw(u); }, []);
+  const setUser = useCallback((u: User | null) => { setZone(u?.tz); adoptAccountPrefs(u ? u.uiPrefs ?? {} : null); setUserRaw(u); }, []);
   const refresh = useCallback(async () => {
     try {
       const r = await api.get<{ user: User | null }>('/api/me');

@@ -62,7 +62,7 @@ export async function achievementsFor(env: Env, userId: number): Promise<Achieve
         (SELECT COUNT(*) FROM comments WHERE user_id = ?1 AND state = 'visible') AS voice,
         (SELECT COUNT(*) FROM comments WHERE user_id = ?1 AND state = 'visible' AND parent_id IS NOT NULL AND reply_to IS NOT NULL AND reply_to <> ?1) AS mentor,
         (SELECT COALESCE(SUM(likes), 0) FROM comments WHERE user_id = ?1 AND state = 'visible') AS liked,
-        (SELECT COUNT(*) FROM social_follows WHERE target_id = ?1) AS followers,
+        (SELECT COUNT(*) FROM social_follows f JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id WHERE f.follower_id = ?1) AS followers,
         (SELECT COUNT(*) FROM collections WHERE user_id = ?1) AS curator`).bind(userId).first<{ voice: number; mentor: number; liked: number; followers: number; curator: number }>(),
   ]);
   const runs = dayRuns(days.results);

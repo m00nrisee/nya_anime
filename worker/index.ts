@@ -25,7 +25,7 @@ export default {
     }
     const res = await handle(req, env, url, exec);
     // Аватарки — публичные неизменяемые картинки: оставляем их кэш, остальное API не кэшируется
-    return protectApi(res, req.method === 'GET' && url.pathname.startsWith('/api/avatars/') && res.ok);
+    return protectApi(res, req.method === 'GET' && (url.pathname.startsWith('/api/avatars/') || url.pathname.startsWith('/api/banners/')) && res.ok);
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {

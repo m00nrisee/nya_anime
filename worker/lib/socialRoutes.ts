@@ -8,14 +8,14 @@ import { body,bad,notFound,HttpError,json,now,type Router } from './http';
 import { parseProfileExtras } from './community';
 import { profileExtra } from './profileExtra';
 import type { DmPolicy, ListsAudience } from '../../shared/community';
-import { readListPrefs } from '../../shared/community';
+import { readLinks, readListPrefs } from '../../shared/community';
 import { achievementsFor } from './achievements';
 import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste,searchName,normalizeQuery,DISCOVER_PAGE } from './social';
 
-interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy;lists_audience:ListsAudience;list_prefs:string}
+interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy;lists_audience:ListsAudience;list_prefs:string;banner:string|null;links:string;show_online:number}
 const identity=(r:Pick<Row,'handle'|'display_name'>)=>({handle:r.handle,displayName:r.display_name});
-const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated,bio:r.bio??'',avatar:r.avatar??null,showLists:!!r.show_lists,dmPolicy:r.dm_policy??'mutual',listsAudience:r.lists_audience??(r.show_lists?'all':'none'),listPrefs:readListPrefs(r.list_prefs)});
-const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy,lists_audience,list_prefs';
+const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated,bio:r.bio??'',avatar:r.avatar??null,showLists:!!r.show_lists,dmPolicy:r.dm_policy??'mutual',listsAudience:r.lists_audience??(r.show_lists?'all':'none'),listPrefs:readListPrefs(r.list_prefs),banner:r.banner??null,links:readLinks(r.links),showOnline:r.show_online!==0});
+const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy,lists_audience,list_prefs,banner,links,show_online';
 /** Псевдонимы, под которыми легко выдать себя за администрацию. */
 const RESERVED=/^(admin|administrator|moderator|mod|support|nya|nyani|nya-anime|nya_anime|official|system|root|help|staff|messages|notifications)$/;
 const COMPARE_PER_PAIR_DAY=3,COMPARE_PER_USER_DAY=30;
@@ -28,7 +28,7 @@ async function stats(env:Env,id:number){
 }
 async function interactions(env:Env,viewer:number,target:number){
  const row=await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?1 AND target_id=?2) AS mine, EXISTS(SELECT 1 FROM social_blocks WHERE blocker_id=?2 AND target_id=?1) AS theirs, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?1 AND target_id=?2) AS following, EXISTS(SELECT 1 FROM social_follows WHERE follower_id=?2 AND target_id=?1) AS mutual').bind(viewer,target).first<{mine:number;theirs:number;following:number;mutual:number}>();
- return {mine:!!row?.mine,blocked:!!row?.mine||!!row?.theirs,following:!!row?.following,mutual:!!row?.following&&!!row?.mutual};
+ return {mine:!!row?.mine,blocked:!!row?.mine||!!row?.theirs,following:!!row?.following,mutual:!!row?.following&&!!row?.mutual,incoming:!!row?.mutual};
 }
 async function me(env:Env,id:number):Promise<SocialMe>{
  const [p,s,top,follow,blocked]=await Promise.all([own(env,id),stats(env,id),env.DB.prepare('SELECT top_id FROM social_public_tops WHERE user_id=? ORDER BY published_at DESC').bind(id).all<{top_id:number}>(),
@@ -50,7 +50,7 @@ export function registerSocialRoutes(router:Router<Ctx>){
   if(conflict)throw new HttpError(409,'Этот псевдоним уже занят');
   // Новые поля необязательны: не переданное поле сохраняет прежнее значение (у нового профиля — значение по умолчанию)
   // Аватарка берётся из загруженной картинки (avatars), а не из запроса
-  const stmt=env.DB.prepare("INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at,search_name,bio,avatar,dm_policy,lists_audience,show_lists,list_prefs) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,COALESCE(?9,''),(SELECT '/api/avatars/'||key FROM avatars WHERE user_id=?1),COALESCE(?10,'all'),COALESCE(?11,'none'),CASE WHEN COALESCE(?11,'none')='none' THEN 0 ELSE 1 END,COALESCE(?12,'{}')) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at,search_name=excluded.search_name,bio=COALESCE(?9,social_profiles.bio),dm_policy=COALESCE(?10,social_profiles.dm_policy),lists_audience=COALESCE(?11,social_profiles.lists_audience),show_lists=CASE WHEN COALESCE(?11,social_profiles.lists_audience)='none' THEN 0 ELSE 1 END,list_prefs=COALESCE(?12,social_profiles.list_prefs) WHERE social_profiles.moderated=0").bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now(),searchName(p.handle,p.displayName),x.bio??null,x.dmPolicy??null,x.listsAudience??null,x.listPrefs?JSON.stringify(x.listPrefs):null);
+  const stmt=env.DB.prepare("INSERT INTO social_profiles(user_id,handle,display_name,enabled,show_stats,compare_taste,updated_at,search_name,bio,avatar,dm_policy,lists_audience,show_lists,list_prefs,banner,links,show_online) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,COALESCE(?9,''),(SELECT '/api/avatars/'||key FROM avatars WHERE user_id=?1),COALESCE(?10,'all'),COALESCE(?11,'none'),CASE WHEN COALESCE(?11,'none')='none' THEN 0 ELSE 1 END,COALESCE(?12,'{}'),(SELECT '/api/banners/'||key FROM banners WHERE user_id=?1),COALESCE(?13,'{}'),COALESCE(?14,1)) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,enabled=excluded.enabled,show_stats=excluded.show_stats,compare_taste=excluded.compare_taste,updated_at=excluded.updated_at,search_name=excluded.search_name,bio=COALESCE(?9,social_profiles.bio),dm_policy=COALESCE(?10,social_profiles.dm_policy),lists_audience=COALESCE(?11,social_profiles.lists_audience),show_lists=CASE WHEN COALESCE(?11,social_profiles.lists_audience)='none' THEN 0 ELSE 1 END,list_prefs=COALESCE(?12,social_profiles.list_prefs),links=COALESCE(?13,social_profiles.links),show_online=COALESCE(?14,social_profiles.show_online) WHERE social_profiles.moderated=0").bind(u.id,p.handle,p.displayName,+p.enabled,+p.showStats,+p.compareTaste,now(),searchName(p.handle,p.displayName),x.bio??null,x.dmPolicy??null,x.listsAudience??null,x.listPrefs?JSON.stringify(x.listPrefs):null,x.links?JSON.stringify(x.links):null,x.showOnline===undefined?null:+x.showOnline);
   try{const result=await env.DB.batch(p.enabled?[stmt]:[stmt,env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(u.id)]);if(!result[0].meta.changes)throw new HttpError(403,'Профиль скрыт модератором');}
   catch(e){if(String(e).includes('UNIQUE'))throw new HttpError(409,'Этот псевдоним уже занят');throw e;}
   return json(await me(env,u.id));
@@ -71,7 +71,7 @@ export function registerSocialRoutes(router:Router<Ctx>){
   const latest=await visible(env,handle);if(latest.user_id!==p.user_id)throw notFound('Профиль не найден');
   const ownProfile=u?.id===p.user_id,canInteract=!!u&&!ownProfile&&!!self?.enabled&&!self.moderated&&!rel?.blocked;
   const extra=await profileExtra(env,p,u?.id??null,ownProfile||!!(canInteract));
-  const result:PublicProfile={...identity(p),extra,stats:latest.show_stats?s:null,tops:t.results.map(x=>({name:x.name,items:publicTopItems(safeJsonArray(x.items))})),viewer:{own:ownProfile,following:!!rel?.following,mutual:!!rel?.mutual,blocked:!!rel?.mine,canInteract,canCompare:canInteract&&!!latest.compare_taste&&!!self?.compare_taste,canBlock:!!u&&!ownProfile}};
+  const result:PublicProfile={...identity(p),extra,stats:latest.show_stats?s:null,tops:t.results.map(x=>({name:x.name,items:publicTopItems(safeJsonArray(x.items))})),viewer:{own:ownProfile,following:!!rel?.following,mutual:!!rel?.mutual,incoming:!!rel?.incoming&&!rel?.following,blocked:!!rel?.mine,canInteract,canCompare:canInteract&&!!latest.compare_taste&&!!self?.compare_taste,canBlock:!!u&&!ownProfile}};
   return json(result);
  });
  router.post('/api/social/tops/:id',async(req,{env},{id})=>{
@@ -86,15 +86,38 @@ export function registerSocialRoutes(router:Router<Ctx>){
   return json({ok:true});
  });
  router.del('/api/social/tops/:id',async(req,{env},{id})=>{const u=await requireUser(req,env),topId=validId(id);if(!topId)throw bad('Некорректный топ');await env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=? AND top_id=?').bind(u.id,topId).run();return json({ok:true});});
+ // Друзья: подписка — это заявка; если тебя уже добавили, заявка сразу становится дружбой.
  router.post('/api/social/profiles/:handle/follow',async(req,{env},{handle})=>{
   const u=await requireUser(req,env),p=await visible(env,handle);if(u.id===p.user_id)throw bad('Это твой профиль');
-  const r=await env.DB.prepare('INSERT OR IGNORE INTO social_follows(follower_id,target_id,created_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?1 AND enabled=1 AND moderated=0) AND EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?2 AND enabled=1 AND moderated=0) AND NOT EXISTS(SELECT 1 FROM social_blocks WHERE (blocker_id=?1 AND target_id=?2) OR (blocker_id=?2 AND target_id=?1)) AND (SELECT COUNT(*) FROM social_follows WHERE follower_id=?1)<200').bind(u.id,p.user_id,now()).run();
-  if(!r.meta.changes){const rel=await interactions(env,u.id,p.user_id);if(!rel.following||rel.blocked)throw bad('Подписка недоступна или достигнут лимит');}
-  else await notify(env,p.user_id,'follow',u.id,null);
+  await limitAction(env,'friend:'+u.id,60,86400,'Слишком много заявок в друзья за день');
+  const r=await env.DB.prepare('INSERT OR IGNORE INTO social_follows(follower_id,target_id,created_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?1 AND enabled=1 AND moderated=0) AND EXISTS(SELECT 1 FROM social_profiles WHERE user_id=?2 AND enabled=1 AND moderated=0) AND NOT EXISTS(SELECT 1 FROM social_blocks WHERE (blocker_id=?1 AND target_id=?2) OR (blocker_id=?2 AND target_id=?1)) AND (SELECT COUNT(*) FROM social_follows WHERE follower_id=?1)<500').bind(u.id,p.user_id,now()).run();
+  const rel=await interactions(env,u.id,p.user_id);
+  if(!r.meta.changes){if(!rel.following||rel.blocked)throw bad('Заявка недоступна или достигнут лимит друзей');}
+  else await notify(env,p.user_id,rel.mutual?'friend':'follow',u.id,null);
+  return json({ok:true,friends:rel.mutual});
+ });
+ /** Отменить свою заявку или удалить из друзей (связь убирается в обе стороны). */
+ router.del('/api/social/profiles/:handle/follow',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),h=publicHandle(handle);if(!h)throw bad('Некорректный профиль');
+  await env.DB.prepare('DELETE FROM social_follows WHERE (follower_id=?1 AND target_id IN (SELECT user_id FROM social_profiles WHERE handle=?2)) OR (target_id=?1 AND follower_id IN (SELECT user_id FROM social_profiles WHERE handle=?2))').bind(u.id,h).run();
   return json({ok:true});
  });
- router.del('/api/social/profiles/:handle/follow',async(req,{env},{handle})=>{
-  const u=await requireUser(req,env),h=publicHandle(handle);if(!h)throw bad('Некорректный профиль');await env.DB.prepare('DELETE FROM social_follows WHERE follower_id=? AND target_id IN (SELECT user_id FROM social_profiles WHERE handle=?)').bind(u.id,h).run();return json({ok:true});
+ /** Отклонить входящую заявку. */
+ router.post('/api/social/profiles/:handle/decline',async(req,{env},{handle})=>{
+  const u=await requireUser(req,env),h=publicHandle(handle);if(!h)throw bad('Некорректный профиль');
+  await env.DB.prepare('DELETE FROM social_follows WHERE target_id=?1 AND follower_id IN (SELECT user_id FROM social_profiles WHERE handle=?2) AND NOT EXISTS (SELECT 1 FROM social_follows x WHERE x.follower_id=?1 AND x.target_id=social_follows.follower_id)').bind(u.id,h).run();
+  return json({ok:true});
+ });
+ /** Мои друзья и заявки: входящие (меня добавили, я — нет) и исходящие. */
+ router.get('/api/friends',async(req,{env})=>{
+  const u=await requireUser(req,env);
+  const q=(sql:string)=>env.DB.prepare(sql).bind(u.id).all<any>().then(r=>r.results.map(x=>({...identity(x),avatar:x.avatar??null,since:x.since})));
+  const [friends,incoming,outgoing]=await Promise.all([
+   q('SELECT s.handle,s.display_name,s.avatar,MAX(f.created_at,b.created_at) AS since FROM social_follows f JOIN social_follows b ON b.follower_id=f.target_id AND b.target_id=f.follower_id JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 ORDER BY since DESC LIMIT 500'),
+   q('SELECT s.handle,s.display_name,s.avatar,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.follower_id WHERE f.target_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=?1 AND b.target_id=f.follower_id) AND NOT EXISTS(SELECT 1 FROM social_blocks k WHERE k.blocker_id=?1 AND k.target_id=f.follower_id) ORDER BY since DESC LIMIT 200'),
+   q('SELECT s.handle,s.display_name,s.avatar,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=f.target_id AND b.target_id=?1) ORDER BY since DESC LIMIT 200'),
+  ]);
+  return json({friends,incoming,outgoing});
  });
  router.post('/api/social/profiles/:handle/block',async(req,{env},{handle})=>{
   const u=await requireUser(req,env),p=await visible(env,handle);if(u.id===p.user_id)throw bad('Это твой профиль');

@@ -15,7 +15,7 @@ const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'и�
 export default function Tracker() {
   const toast = useToast();
   const [sp, setSp] = useSearchParams();
-  const tab = (sp.get('tab') as Status) || 'watching';
+  const tab = (sp.get('tab') as Status | 'favorites') || 'watching';
   const [sort, setSort] = useState<'updated' | 'title' | 'score'>('updated');
   const [q, setQ] = useState('');
   const all = useLoad(() => api.get<{ items: Entry[] }>('/api/entries'), []);
@@ -27,7 +27,7 @@ export default function Tracker() {
     return c;
   }, [all.data]);
   const list = useMemo(() => {
-    let l = (all.data?.items || []).filter((e) => e.status === tab);
+    let l = (all.data?.items || []).filter((e) => (tab === 'favorites' ? e.favorite : e.status === tab));
     if (q.trim()) l = l.filter((e) => e.title.toLowerCase().includes(q.trim().toLowerCase()));
     if (sort === 'title') l = [...l].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
     if (sort === 'score') l = [...l].sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -76,6 +76,9 @@ export default function Tracker() {
                 {STATUS_LABEL[s]}<span style={{ opacity: 0.6, fontWeight: 700 }}>{counts[s] || 0}</span>
               </button>
             ))}
+            <button role="tab" aria-selected={tab === 'favorites'} onClick={() => setSp({ tab: 'favorites' }, { replace: true })}>
+              <I.heartFill size={12} style={{ color: tab === 'favorites' ? 'var(--accent)' : 'var(--accent-soft)' }} />Избранное<span style={{ opacity: 0.6, fontWeight: 700 }}>{(all.data?.items || []).filter((e) => e.favorite).length}</span>
+            </button>
           </div>
         </div>
         {all.error ? <ErrorBox text={all.error} retry={all.reload} /> : null}
@@ -99,7 +102,8 @@ export default function Tracker() {
   );
 }
 
-const EMPTY: Record<Status, string> = {
+const EMPTY: Record<Status | 'favorites', string> = {
+  favorites: 'В избранном пусто — отметь любимые тайтлы сердечком на их странице',
   watching: 'Сейчас ничего не смотришь',
   planned: 'Планов нет',
   completed: 'Пока ничего не досмотрено',

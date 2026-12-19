@@ -4,10 +4,15 @@ import { ApiError } from '../lib/api';
 import { FilePick } from './ds';
 import { I, Modal } from './ui';
 
-const STAGE = 280;      // сторона области обрезки на экране
-const OUT = 512;        // сторона готовой картинки
-const MAX_BYTES = 290 * 1024;
 const MAX_INPUT = 15 * 1024 * 1024;
+
+/** Два вида: круглая аватарка и широкий баннер профиля (3:1). */
+type Kind = 'avatar' | 'banner';
+const KIND: Record<Kind, { w: number; h: number; outW: number; outH: number; maxBytes: number; url: string; title: string; hint: string }> = {
+  avatar: { w: 280, h: 280, outW: 512, outH: 512, maxBytes: 290 * 1024, url: '/api/me/avatar', title: 'Новая аватарка', hint: 'Перетащи картинку, чтобы выбрать, что попадёт в круг' },
+  banner: { w: 420, h: 140, outW: 1800, outH: 600, maxBytes: 590 * 1024, url: '/api/me/banner', title: 'Новый баннер', hint: 'Перетащи картинку, чтобы выбрать видимую полосу' },
+};
+let MAX_BYTES = 290 * 1024;
 
 async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   const as = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
@@ -20,7 +25,10 @@ async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   throw new Error('Не удалось сжать картинку');
 }
 
-export function AvatarEditor({ file, onClose, onSaved }: { file: File; onClose: () => void; onSaved: (url: string) => void }) {
+export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file: File; onClose: () => void; onSaved: (url: string) => void; kind?: Kind }) {
+  const K = KIND[kind];
+  const STAGE_W = Math.min(K.w, typeof window !== 'undefined' ? window.innerWidth - 60 : K.w), STAGE_H = Math.round(STAGE_W * K.h / K.w);
+  MAX_BYTES = K.maxBytes;
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(1);
@@ -39,13 +47,13 @@ export function AvatarEditor({ file, onClose, onSaved }: { file: File; onClose: 
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  // Базовый масштаб: картинка целиком закрывает круг
-  const base = img ? STAGE / Math.min(img.naturalWidth, img.naturalHeight) : 1;
+  // Базовый масштаб: картинка целиком закрывает область
+  const base = img ? Math.max(STAGE_W / img.naturalWidth, STAGE_H / img.naturalHeight) : 1;
   const scale = base * zoom;
   const w = img ? img.naturalWidth * scale : 0, h = img ? img.naturalHeight * scale : 0;
   const clamp = (p: { x: number; y: number }, s = scale) => {
     if (!img) return p;
-    const mx = Math.max(0, (img.naturalWidth * s - STAGE) / 2), my = Math.max(0, (img.naturalHeight * s - STAGE) / 2);
+    const mx = Math.max(0, (img.naturalWidth * s - STAGE_W) / 2), my = Math.max(0, (img.naturalHeight * s - STAGE_H) / 2);
     return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
   };
   const setZ = (z: number) => { const nz = Math.min(4, Math.max(1, z)); setZoom(nz); setPos((p) => clamp(p, base * nz)); };
@@ -56,18 +64,18 @@ export function AvatarEditor({ file, onClose, onSaved }: { file: File; onClose: 
     setError('');
     try {
       const c = document.createElement('canvas');
-      c.width = OUT; c.height = OUT;
+      c.width = K.outW; c.height = K.outH;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingQuality = 'high';
-      const k = OUT / STAGE;
+      const k = K.outW / STAGE_W;
       ctx.fillStyle = '#17141f';
-      ctx.fillRect(0, 0, OUT, OUT);
-      ctx.drawImage(img, (STAGE / 2 - w / 2 + pos.x) * k, (STAGE / 2 - h / 2 + pos.y) * k, w * k, h * k);
+      ctx.fillRect(0, 0, K.outW, K.outH);
+      ctx.drawImage(img, (STAGE_W / 2 - w / 2 + pos.x) * k, (STAGE_H / 2 - h / 2 + pos.y) * k, w * k, h * k);
       const blob = await encode(c);
-      const res = await fetch('/api/me/avatar', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type }, body: blob });
+      const res = await fetch(K.url, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type }, body: blob });
       const j = await res.json().catch(() => null);
       if (!res.ok) throw new ApiError(res.status, j?.error || 'Не удалось загрузить');
-      onSaved(j.avatar);
+      onSaved(j.avatar ?? j.banner);
     } catch (e: any) {
       setError(e.message || 'Не удалось загрузить');
     } finally {
@@ -84,11 +92,11 @@ export function AvatarEditor({ file, onClose, onSaved }: { file: File; onClose: 
   };
 
   return (
-    <Modal onClose={onClose} label="Новая аватарка" title="Новая аватарка" size="sm">
+    <Modal onClose={onClose} label={K.title} title={K.title} size={kind === 'banner' ? 'md' : 'sm'}>
       {error && !img ? <div className="notice-err"><I.alert size={16} />{error}</div> : null}
       {img ? (
         <div className="col" style={{ gap: 16, alignItems: 'center' }}>
-          <div className="crop" style={{ width: STAGE, height: STAGE }} tabIndex={0} role="application" aria-label="Положение картинки: стрелки двигают, плюс и минус меняют масштаб" onKeyDown={onKey}
+          <div className={'crop' + (kind === 'banner' ? ' wide' : '')} style={{ width: STAGE_W, height: STAGE_H }} tabIndex={0} role="application" aria-label="Положение картинки: стрелки двигают, плюс и минус меняют масштаб" onKeyDown={onKey}
             onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: pos.x, py: pos.y }; }}
             onPointerMove={(e) => { const d = drag.current; if (d) setPos(clamp({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y })); }}
             onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
@@ -96,15 +104,15 @@ export function AvatarEditor({ file, onClose, onSaved }: { file: File; onClose: 
             <img src={img.src} alt="" draggable={false} style={{ width: w, height: h, transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }} />
             <div className="crop-mask" aria-hidden="true" />
           </div>
-          <div className="row" style={{ gap: 10, width: STAGE }}>
+          <div className="row" style={{ gap: 10, width: STAGE_W }}>
             <I.image size={14} className="faint" />
             <input type="range" className="range" min={1} max={4} step={0.01} value={zoom} aria-label="Масштаб" style={{ ['--p' as string]: `${((zoom - 1) / 3) * 100}%` }} onChange={(e) => setZ(Number(e.target.value))} />
             <I.image size={20} className="faint" />
           </div>
-          <span className="faint" style={{ fontSize: 12, textAlign: 'center' }}>Перетащи картинку, чтобы выбрать, что попадёт в круг</span>
+          <span className="faint" style={{ fontSize: 12, textAlign: 'center' }}>{K.hint}</span>
           {error ? <div className="notice-err" style={{ alignSelf: 'stretch' }}><I.alert size={16} />{error}</div> : null}
         </div>
-      ) : !error ? <div className="skeleton" style={{ width: STAGE, height: STAGE, borderRadius: '50%', alignSelf: 'center' }} /> : null}
+      ) : !error ? <div className="skeleton" style={{ width: STAGE_W, height: STAGE_H, borderRadius: kind === 'banner' ? 14 : '50%', alignSelf: 'center' }} /> : null}
       <div className="row modal-actions">
         <button className="btn ghost" onClick={onClose}>Отмена</button>
         <button className="btn primary" disabled={!img} aria-busy={busy} onClick={save}>Сохранить</button>
@@ -136,6 +144,26 @@ export function AvatarField({ avatar, name, onChange, disabled }: { avatar: stri
         {avatar ? <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} disabled={disabled} aria-busy={busy} onClick={remove}><I.trash size={14} />Удалить фото</button> : null}
       </div>
       {file ? <AvatarEditor file={file} onClose={() => setFile(null)} onSaved={(url) => { setFile(null); onChange(url); }} /> : null}
+    </div>
+  );
+}
+
+/** Баннер профиля в настройках: превью, загрузка и удаление. */
+export function BannerField({ banner, onChange, disabled }: { banner: string | null; onChange: (url: string | null) => void; disabled?: boolean }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try { await fetch('/api/me/banner', { method: 'DELETE', credentials: 'same-origin' }); onChange(null); } finally { setBusy(false); }
+  };
+  return (
+    <div className="banner-field">
+      <div className="banner-preview">{banner ? <img src={banner} alt="Текущий баннер" /> : <span>Без баннера — фон возьмётся из избранного</span>}</div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <FilePick accept="image/jpeg,image/png,image/webp,image/gif" onFile={setFile} disabled={disabled} className="drop-inline"><I.image size={16} />{banner ? 'Заменить баннер' : 'Загрузить баннер'}</FilePick>
+        {banner ? <button type="button" className="btn ghost sm" disabled={disabled} aria-busy={busy} onClick={remove}><I.trash size={14} />Убрать</button> : null}
+      </div>
+      {file ? <AvatarEditor kind="banner" file={file} onClose={() => setFile(null)} onSaved={(url) => { setFile(null); onChange(url); }} /> : null}
     </div>
   );
 }

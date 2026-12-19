@@ -66,7 +66,7 @@ export default function Title() {
   const total = a.episodes?.count || a.episodes?.aired || 0;
   const single = a.kindAlias === 'movie' || total === 1;
 
-  const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean }>, msg?: string) => {
+  const save = async (patch: Partial<{ status: Status; episode: number; score: number | null; dropReason: string | null; notify: boolean; favorite: boolean }>, msg?: string) => {
     if (!user) return toast({ text: 'Войди, чтобы вести трекер', action: { label: 'Войти', run: () => (location.href = '/login?next=' + encodeURIComponent(location.pathname)) } });
     try {
       const res = await api.put<{ entry: Entry }>('/api/entries/' + a.id, patch);
@@ -141,6 +141,10 @@ export default function Title() {
               {entry && !single ? <EpisodeInput value={ep} max={total} onSave={(n) => save({ episode: n }, `Отмечено: ${n} из ${total || '?'}`)} onPlus={plus} /> : null}
               <button className="btn ghost" onClick={() => (user ? setScoreOpen(true) : save({}))}>
                 <I.starLine size={15} style={{ color: 'var(--yellow)' }} />{entry?.score ? entry.score : 'Оценить'}
+              </button>
+              <button className={'icon-btn fav-btn' + (entry?.favorite ? ' on' : '')} aria-pressed={!!entry?.favorite} title={entry?.favorite ? 'Убрать из избранного' : 'В избранное'} aria-label={entry?.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+                onClick={() => save({ favorite: !entry?.favorite, ...(entry ? {} : { status: 'planned' as Status }) }, entry?.favorite ? 'Убрано из избранного' : 'Добавлено в избранное')}>
+                {entry?.favorite ? <I.heartFill size={17} /> : <I.heart size={17} />}
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
               {entry ? (

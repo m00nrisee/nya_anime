@@ -182,3 +182,28 @@ html[data-theme='light'] .pill-warn { color: #8a5a00; }
 .pf-link .link-ico { width: 24px; height: 24px; border-radius: 999px; margin: 0; }
 .pf-link.verified { border-color: color-mix(in srgb, #3ecf8e 45%, var(--border)); }
 .pf-verified { width: 16px; height: 16px; border-radius: 999px; display: inline-grid; place-items: center; background: #3ecf8e; color: #0b1a12; margin-left: -2px; }
+
+/* Шапка профиля: имя и уровень, строка сведений, полоса цифр */
+.pf-namerow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.pf-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); }
+.pf-handle { color: var(--text-2); font-weight: 600; }
+.pf-meta-i { display: inline-flex; align-items: center; gap: 6px; }
+.pf-meta-i svg { color: var(--muted-2); }
+.pf-meta-i .dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ink) / 25%); }
+.pf-meta-i.on { color: var(--green); }
+.pf-meta-i.on .dot { background: var(--green); box-shadow: 0 0 0 4px #2fd58a26; }
+.pf-meta-i.streak svg { color: #ff9f43; }
+.pf-statbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--border); }
+.pf-statbar > * { display: flex; align-items: center; gap: 12px; padding: 14px 22px; background: none; border: 0; border-right: 1px solid var(--border); color: inherit; font: inherit; text-align: left; min-width: 0; }
+.pf-statbar > *:last-child { border-right: 0; }
+.pf-statbar button { cursor: pointer; transition: background var(--t-fast); }
+.pf-statbar button:hover { background: rgb(var(--ink) / 3.5%); }
+.pf-statbar b { font-size: 20px; font-weight: 800; color: var(--hi); line-height: 1.1; letter-spacing: -0.01em; }
+.pf-statbar small { font-size: 12px; color: var(--muted); }
+.pf-sb-ico { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+@media (max-width: 640px) {
+  .pf-statbar { grid-template-columns: 1fr 1fr; }
+  .pf-statbar > * { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .pf-statbar > *:nth-child(2n) { border-right: 0; }
+  .pf-statbar b { font-size: 18px; }
+}

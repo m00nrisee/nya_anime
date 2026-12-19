@@ -65,7 +65,7 @@ async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow
 
 /** Общая выборка: комментарий, автор, адресат ответа и отметка «нравится». ?1 — id зрителя (0 для гостя). */
 const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.anime_id, c.anime_url, c.anime_title,
-  p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
+  p.handle, p.display_name, p.avatar, p.enabled, p.moderated, p.badge,
   rp.handle AS r_handle, rp.display_name AS r_name, rp.avatar AS r_avatar, rp.enabled AS r_enabled, rp.moderated AS r_moderated,
   c.reply_cid AS q_id, qc.body AS q_body, qc.spoiler AS q_spoiler, qc.state AS q_state,
   EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked
@@ -76,7 +76,7 @@ const COMMENT_VISIBLE = `COALESCE(p.moderated, 0) = 0 AND NOT EXISTS (SELECT 1 F
   AND (c.state = 'visible' OR c.replies > 0 OR (c.state = 'hidden' AND (c.user_id = ?1 OR ?2 = 1)))`;
 type CommentRow = {
   id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null;
-  anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null;
+  anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null; badge?: string | null;
   r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number;
   q_id: number | null; q_body: string | null; q_spoiler: number | null; q_state: string | null;
 };
@@ -332,7 +332,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
   // ---------- Общий чат ----------
 
   const CHAT_SELECT = `SELECT m.id, m.user_id, m.body, m.state, m.created_at, m.reply_id,
-      p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
+      p.handle, p.display_name, p.avatar, p.enabled, p.moderated, p.badge,
       q.body AS q_body, q.state AS q_state, qp.display_name AS q_name, qp.enabled AS q_enabled, qp.moderated AS q_moderated
     FROM chat_messages m LEFT JOIN social_profiles p ON p.user_id = m.user_id
     LEFT JOIN chat_messages q ON q.id = m.reply_id LEFT JOIN social_profiles qp ON qp.user_id = q.user_id`;

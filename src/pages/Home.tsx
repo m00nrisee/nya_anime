@@ -60,7 +60,7 @@ function MyHome() {
   const blocks: Record<HomeBlock, ReactNode> = {
     continue: list.length > 1 ? (
       <section className="sec">
-        <SecHead title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
+        <SecHead icon={<I.play size={16} />} title="Продолжить просмотр" to="/tracker" count={list.length - 1} />
         <div className="grid6">
           {list.slice(1, 7).map((e) => <EpCard key={e.animeId} e={e} smap={smap} nowSec={nowSec} onPlus={() => plus(e)} />)}
         </div>
@@ -71,7 +71,7 @@ function MyHome() {
     ongoing: <OngoingRow />,
     planned: planned.data?.items.length ? (
       <section className="sec">
-        <SecHead title="В планах" to="/tracker?tab=planned" count={planned.data.items.length} />
+        <SecHead icon={<I.bookmark size={16} />} tone="violet" title="В планах" to="/tracker?tab=planned" count={planned.data.items.length} />
         <div className="grid6">
           {planned.data.items.slice(0, 6).map((e) => (
             <PCard key={e.animeId} to={'/anime/' + e.url} poster={e.poster} title={e.title} meta={[e.kind, e.year].filter(Boolean).join(' · ')} />
@@ -211,6 +211,8 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
   return (
     <section className="sec">
       <SecHead
+        icon={<I.calendar size={16} />}
+        tone="blue"
         title="Расписание"
         to="/calendar"
         side={
@@ -253,7 +255,7 @@ function OfficialNews() {
   if (!items.length) return null;
   return (
     <section className="sec">
-      <SecHead title="Новое на Nya" to="/news?tab=official" side={<span className="sec-note"><I.shield size={13} style={{ verticalAlign: '-2px' }} /> От команды сайта</span>} />
+      <SecHead icon={<I.megaphone size={16} />} tone="amber" title="Новое на Nya" to="/news?tab=official" side={<span className="sec-note"><I.shield size={13} style={{ verticalAlign: '-2px' }} /> От команды сайта</span>} />
       <div className="official-strip">
         {items.map((n) => (
           <Link key={n.id} to={'/news/' + n.id} className="official-item">
@@ -273,7 +275,7 @@ function OngoingRow() {
   const now = Math.floor(Date.now() / 1000);
   return (
     <section className="sec">
-      <SecHead title="Онгоинги" to="/catalog/ongoing" side={<span className="sec-note">Выходят сейчас · по популярности</span>} />
+      <SecHead icon={<I.flame size={16} />} title="Онгоинги" to="/catalog/ongoing" side={<span className="sec-note">Выходят сейчас · по популярности</span>} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Sk6 /> : null}
       <div className="hscroll" role="list">
@@ -305,7 +307,7 @@ function TopRow() {
   const top = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', limit: 12 })), []);
   return (
     <section className="sec">
-      <SecHead title="Популярное" to="/top" side={<span className="sec-note">По просмотрам на Yummy Anime</span>} />
+      <SecHead icon={<I.trophy size={16} />} tone="amber" title="Популярное" to="/top" side={<span className="sec-note">По просмотрам на Yummy Anime</span>} />
       {top.error ? <ErrorBox text={top.error} retry={top.reload} /> : null}
       {!top.data && !top.error ? <Sk6 /> : null}
       <div className="grid6">

@@ -6,7 +6,7 @@ import { hhmm, plural } from '../lib/format';
 import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
-import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { ErrorBox, I, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
 import { DateField, Select, useConfirm } from '../components/ds';
 
@@ -179,22 +179,25 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
           <div className="hc-grid">
             {byTitle(g.items).map((t) => (
               <article key={t.key} className="hc-card">
-                <Link to={t.url ? '/anime/' + t.url : '#'} className="hc-poster" tabIndex={-1} aria-hidden="true">
-                  <Poster src={t.poster} alt="" />
-                  <span className="hc-ep">{t.items.length > 1 ? `${t.min}–${t.max} серии` : `${t.min}-я серия`}</span>
-                  {t.items.length > 1 ? <span className="hc-count">×{t.items.length}</span> : null}
+                <Link to={t.url ? '/anime/' + t.url : '#'} className="hc-frame" aria-label={(t.title ?? 'Тайтл') + ': ' + (t.items.length > 1 ? `серии ${t.min}–${t.max}` : `${t.min}-я серия`)}>
+                  {t.poster ? <img className="hc-bg" src={t.poster} alt="" loading="lazy" /> : null}
+                  <span className="hc-shade" />
+                  {t.poster ? <img className="hc-cover" src={t.poster} alt="" loading="lazy" /> : null}
+                  <span className="hc-top"><I.clock size={12} />{hhmm(t.last)}{t.items.length > 1 ? <b className="hc-count">×{t.items.length}</b> : null}</span>
+                  <span className="hc-info">
+                    <span className="hc-ep">{t.items.length > 1 ? `Серии ${t.min}–${t.max}` : `${t.min}-я серия`}</span>
+                    <span className="hc-title">{t.title ?? 'Название недоступно'}</span>
+                    {t.minutes || t.fillers ? <span className="hc-meta">{t.minutes ? `${t.minutes} мин` : ''}{t.minutes && t.fillers ? ' · ' : ''}{t.fillers ? `${t.fillers} ${plural(t.fillers, 'филлер', 'филлера', 'филлеров')} пропущено` : ''}</span> : null}
+                  </span>
+                  <span className="hc-play" aria-hidden="true"><I.play size={16} /></span>
                 </Link>
-                <div className="hc-body">
-                  {t.url ? <Link className="hc-title" to={'/anime/' + t.url}>{t.title}</Link> : <span className="hc-title muted">Название недоступно</span>}
-                  <span className="hc-meta"><I.clock size={12} />{hhmm(t.last)}{t.minutes ? ` · ${t.minutes} мин` : ''}{t.fillers ? ` · ${t.fillers} ${plural(t.fillers, 'филлер', 'филлера', 'филлеров')} пропущено` : ''}</span>
-                  <div className="hc-eps">
-                    {t.items.map((it) => (
-                      <span key={it.id} className={'hc-epchip' + (it.fillerSkipped ? ' filler' : '')} title={(it.fillerSkipped ? 'Филлер пропущен · ' : '') + hhmm(it.at)}>
-                        {it.episode}
-                        <button aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={10} /></button>
-                      </span>
-                    ))}
-                  </div>
+                <div className="hc-eps">
+                  {t.items.map((it) => (
+                    <span key={it.id} className={'hc-epchip' + (it.fillerSkipped ? ' filler' : '')} title={(it.fillerSkipped ? 'Филлер пропущен · ' : '') + hhmm(it.at)}>
+                      {it.episode}
+                      <button aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={10} /></button>
+                    </span>
+                  ))}
                 </div>
               </article>
             ))}

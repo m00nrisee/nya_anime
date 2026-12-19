@@ -4,6 +4,7 @@ import type { ChatMessage, CommenterState } from '../../shared/community';
 import { CHAT_MAX } from '../../shared/community';
 import { Avatar } from '../components/Avatar';
 import { QuickProfile } from '../components/Comments';
+import { OwnerBadge } from '../components/OwnerBadge';
 import { useConfirm } from '../components/ds';
 import { ErrorBox, I, Skeleton, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -124,6 +125,7 @@ export function GlobalChat() {
                 {same ? null : (
                   <div className="gmsg-head">
                     {m.author ? <Link className="gmsg-name" to={'/u/' + m.author.handle}>{m.author.displayName}</Link> : <span className="gmsg-name faint">Профиль закрыт</span>}
+                    {m.author?.badge === 'owner' ? <OwnerBadge small /> : null}
                     <time title={exact(m.createdAt)}>{when(m.createdAt)}</time>
                   </div>
                 )}

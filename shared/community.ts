@@ -5,7 +5,7 @@ export type DmPolicy = 'all' | 'mutual' | 'none';
 export const DM_POLICY_LABEL: Record<DmPolicy, string> = { all: 'Все с профилем', mutual: 'Только друзья', none: 'Никто' };
 
 /** Кратко об авторе: то, что видно рядом с комментарием или в списке диалогов. */
-export interface Author { handle: string; displayName: string; avatar: string | null }
+export interface Author { handle: string; displayName: string; avatar: string | null; /** Значок создателя сайта — только у одного аккаунта. */ badge?: 'owner' }
 
 export const COMMENT_MAX = 2000;
 export const MESSAGE_MAX = 2000;
@@ -83,6 +83,8 @@ export interface ProfileExtra {
   links: Partial<Record<LinkService, string>>;
   /** Ссылки, совпадающие с аккаунтом, привязанным к Nya (Telegram-бот, вход через Shikimori). */
   verified?: LinkService[];
+  /** Значок создателя сайта. */
+  badge?: 'owner' | null;
   /** Статус на сайте; null — владелец скрыл. */
   online: OnlineInfo | null;
   posts: number;

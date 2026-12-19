@@ -637,3 +637,12 @@ html[data-theme='light'] .streak-badge.hot { color: #a8420d; }
 .fold.open .fold-state svg { transform: rotate(180deg); }
 .fold.open .fold-head { min-height: 52px; }
 @media (max-width: 640px) { .fold-hint { display: none; } .fold-head { padding: 0 14px; } .fold-title { font-size: 16px; } }
+
+/* V7: значки заголовков блоков — сдержанные оттенки */
+.sec-ico { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tc); background: color-mix(in srgb, var(--tc) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 25%, transparent); }
+.sec-ico.t-accent { --tc: var(--accent); }
+.sec-ico.t-amber { --tc: #e9b44c; }
+.sec-ico.t-blue { --tc: #6fa8e8; }
+.sec-ico.t-green { --tc: #49c08a; }
+.sec-ico.t-violet { --tc: #a58ae6; }
+.sec-head:has(.sec-ico) { gap: 10px; }

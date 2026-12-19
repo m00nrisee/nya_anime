@@ -78,7 +78,8 @@ export default function Catalog({ preset }: { preset?: 'ongoing' | 'announcement
   const query = (offset: number) => {
     const [ef, et] = f.len ? f.len.split('-') : ['', ''];
     return qs({
-      sort: f.sort, genres: f.genres, exclude_genres: f.exclude, types: f.types, status: f.status, ep_from: ef, ep_to: et,
+      // «Сначала новые» — без анонсов: у них ещё нет ни одной серии. Анонсы — отдельным фильтром или в разделе «Анонсы».
+      sort: f.sort, genres: f.genres, exclude_genres: f.exclude, types: f.types, status: f.sort === 'year' && !f.status.length ? ['released', 'ongoing'] : f.status, ep_from: ef, ep_to: et,
       min_rating: f.min, from_year: f.from, to_year: f.to, hooks: f.hooks, hide_watched: f.hide, limit: PAGE, offset,
     });
   };

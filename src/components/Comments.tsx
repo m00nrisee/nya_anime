@@ -6,6 +6,7 @@ import type { SocialMe } from '../../shared/social';
 import { api } from '../lib/api';
 import { ago, fmtDate, hhmm, plural } from '../lib/format';
 import { Avatar } from './Avatar';
+import { OwnerBadge } from './OwnerBadge';
 import { useConfirm } from './ds';
 import { ErrorBox, I, Skeleton, useLoad, useToast } from './ui';
 import './community.css';
@@ -262,6 +263,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
       <div className="c2-main">
         <div className="c2-head">
           {c.author ? <Link className="c2-name" to={'/u/' + c.author.handle}>{c.author.displayName}</Link> : <span className="c2-name faint">Профиль закрыт</span>}
+          {c.author?.badge === 'owner' ? <OwnerBadge small /> : null}
           {c.mine ? <span className="c2-badge you">вы</span> : op ? <span className="c2-badge">автор ветки</span> : null}
           {c.replyTo && !c.quote ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
           {!small && c.likes >= 10 ? <span className="c2-badge hot"><I.flame size={11} />в центре внимания</span> : null}

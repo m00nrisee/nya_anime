@@ -12,10 +12,10 @@ import { readLinks, readListPrefs } from '../../shared/community';
 import { achievementsFor } from './achievements';
 import { parseSocialSettings,publicHandle,publicText,publicTopItems,safeJsonArray,socialStats,compareTaste,searchName,normalizeQuery,DISCOVER_PAGE } from './social';
 
-interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy;lists_audience:ListsAudience;list_prefs:string;banner:string|null;links:string;show_online:number}
+interface Row {user_id:number;handle:string;display_name:string;enabled:number;show_stats:number;compare_taste:number;moderated:number;bio:string;avatar:string|null;show_lists:number;dm_policy:DmPolicy;lists_audience:ListsAudience;list_prefs:string;banner:string|null;links:string;show_online:number;badge:string|null}
 const identity=(r:Pick<Row,'handle'|'display_name'>)=>({handle:r.handle,displayName:r.display_name});
 const settings=(r:Row):SocialSettings=>({...identity(r),enabled:!!r.enabled,showStats:!!r.show_stats,compareTaste:!!r.compare_taste,moderated:!!r.moderated,bio:r.bio??'',avatar:r.avatar??null,showLists:!!r.show_lists,dmPolicy:r.dm_policy??'mutual',listsAudience:r.lists_audience??(r.show_lists?'all':'none'),listPrefs:readListPrefs(r.list_prefs),banner:r.banner??null,links:readLinks(r.links),showOnline:r.show_online!==0});
-const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy,lists_audience,list_prefs,banner,links,show_online';
+const cols='user_id,handle,display_name,enabled,show_stats,compare_taste,moderated,bio,avatar,show_lists,dm_policy,lists_audience,list_prefs,banner,links,show_online,badge';
 /** Псевдонимы, под которыми легко выдать себя за администрацию. */
 const RESERVED=/^(admin|administrator|moderator|mod|support|nya|nyani|nya-anime|nya_anime|official|system|root|help|staff|messages|notifications)$/;
 const COMPARE_PER_PAIR_DAY=3,COMPARE_PER_USER_DAY=30;

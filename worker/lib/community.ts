@@ -33,9 +33,9 @@ export function policyAllows(policy: DmPolicy, mutual: boolean, theyWroteFirst: 
 export const pair = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
 
 /** Строка профиля → автор. Закрытый или скрытый модератором профиль не раскрывается. */
-export function toAuthor(r: { handle?: string | null; display_name?: string | null; avatar?: string | null; enabled?: number | null; moderated?: number | null } | null | undefined): Author | null {
+export function toAuthor(r: { handle?: string | null; display_name?: string | null; avatar?: string | null; enabled?: number | null; moderated?: number | null; badge?: string | null } | null | undefined): Author | null {
   if (!r || !r.handle || !r.display_name || !r.enabled || r.moderated) return null;
-  return { handle: r.handle, displayName: r.display_name, avatar: r.avatar ?? null };
+  return { handle: r.handle, displayName: r.display_name, avatar: r.avatar ?? null, ...(r.badge === 'owner' ? { badge: 'owner' as const } : {}) };
 }
 
 /** Постер для аватара: только https://static.yani.tv без параметров. */

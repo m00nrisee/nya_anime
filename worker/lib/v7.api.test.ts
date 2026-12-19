@@ -115,3 +115,20 @@ describe('подтверждённые ссылки профиля', () => {
     expect(verifiedLinks({ shikimori: 'mira' }, null, null)).toEqual([]);
   });
 });
+
+describe('значок создателя', () => {
+  it('есть только у аккаунта, отмеченного миграцией; через API не выдаётся', async () => {
+    const a = user('owner'), b = user('guest1');
+    await profile(a, 'm00nrisee'); await profile(b, 'other');
+    // миграция уже прошла на пустой базе — повторяем её шаг для созданного аккаунта
+    D1.db.prepare("UPDATE social_profiles SET badge = 'owner' WHERE handle = 'm00nrisee' COLLATE NOCASE AND user_id IN (SELECT id FROM users WHERE role = 'admin')").run();
+    const c = (await call('/api/anime/5/comments', { method: 'POST', as: a, body: { body: 'Привет от создателя' } })).data.comment;
+    expect(c.author.badge).toBe('owner');
+    expect((await call('/api/social/profiles/m00nrisee')).data.extra.badge).toBe('owner');
+    // Попытка выставить значок через сохранение профиля ничего не даёт
+    await call('/api/social/me', { method: 'PUT', as: b, body: { handle: 'other', displayName: 'X', enabled: true, showStats: false, compareTaste: false, badge: 'owner' } });
+    expect((await call('/api/social/profiles/other')).data.extra.badge).toBeNull();
+    const m = (await call('/api/chat', { method: 'POST', as: b, body: { body: 'Привет' } })).data.message;
+    expect(m.author.badge).toBeUndefined();
+  });
+});

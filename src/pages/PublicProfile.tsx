@@ -18,6 +18,7 @@ import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievemen
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { BrandIcon } from '../components/BrandIcon';
+import { OwnerBadge } from '../components/OwnerBadge';
 import { Select, useConfirm } from '../components/ds';
 import {SiteWatchTime} from '../components/SiteWatchTime';
 import { PersonCard } from './People';
@@ -98,10 +99,12 @@ function ProfileBody({ handle }: { handle: string }) {
   const banner = x?.banner ?? null;
   const online = x?.online ?? null;
   const go = (t: Tab) => () => { setTab(t); document.getElementById('pf-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const nums: [string, number, Tab | null][] = [
-    ...(p.stats ? [['досмотрено', p.stats.completed, lists ? 'lists' : null] as [string, number, Tab | null], ['серий', p.stats.episodes, null] as [string, number, null]] : []),
-    ...(ov ? [['часов', ov.hours, null] as [string, number, null]] : []),
-    [plural(x?.friends ?? 0, 'друг', 'друга', 'друзей'), x?.friends ?? 0, 'friends'],
+  type Num = [string, number, Tab | null, string, React.ReactNode];
+  const nums: Num[] = [
+    ...(p.stats ? [[plural(p.stats.completed, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено'), p.stats.completed, lists ? 'lists' : null, '#3ecf8e', <I.check size={16} />] as Num,
+      [plural(p.stats.episodes, 'серия', 'серии', 'серий'), p.stats.episodes, null, '#ff7d92', <I.play size={16} />] as Num] : []),
+    ...(ov ? [[plural(ov.hours, 'час', 'часа', 'часов') + ' в аниме', ov.hours, null, '#ffd86b', <I.clock size={16} />] as Num] : []),
+    [plural(x?.friends ?? 0, 'друг', 'друга', 'друзей'), x?.friends ?? 0, 'friends', '#7fb8ff', <I.users size={16} />],
   ];
   return (
     <main className="wrap col" style={{ gap: 22, paddingTop: 24, paddingBottom: 64 }}>
@@ -110,20 +113,21 @@ function ProfileBody({ handle }: { handle: string }) {
         <div className="pf-hero-in">
           <div className="pf-ava"><Avatar a={{ displayName: p.displayName, avatar: x?.avatar ?? null }} size={120} />{online?.online ? <span className="pf-online" title="Сейчас на сайте" /> : null}</div>
           <div className="grow col" style={{ gap: 8, minWidth: 0 }}>
-            <div className="col" style={{ gap: 2 }}>
-              <h1 className="pf-name">{p.displayName}</h1>
-              <div className="row" style={{ gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
-                <span className="muted">@{p.handle}</span>
-                {x?.joinedAt ? <span className="faint">{joined(x.joinedAt)}</span> : null}
+            <div className="col" style={{ gap: 8 }}>
+              <div className="pf-namerow">
+                <h1 className="pf-name">{p.displayName}</h1>
+                {x?.badge === 'owner' ? <OwnerBadge /> : null}
                 {ach ? <span className="lvl-pill" title={`${ach.level.xp} опыта`}><I.trophy size={12} />ур. {ach.level.level} · {ach.level.title}</span> : null}
                 {p.viewer.mutual ? <span className="chip green"><I.users size={12} />В друзьях</span> : null}
               </div>
-              {online ? (
-                <div className="pf-presence">
-                  <span className={'dot' + (online.online ? ' on' : '')} />{online.online ? 'Сейчас на сайте' : online.lastSeen ? `Был(а) ${ago(online.lastSeen)}` : 'Давно не заходил(а)'}
-                  {online.streak > 1 ? <span className="pf-streak" title={`Рекорд: ${online.best}`}><I.sparkle size={12} />{online.streak} {plural(online.streak, 'день', 'дня', 'дней')} подряд на сайте</span> : null}
-                </div>
-              ) : null}
+              <div className="pf-meta">
+                <span className="pf-handle">@{p.handle}</span>
+                {online ? (
+                  <span className={'pf-meta-i' + (online.online ? ' on' : '')}><span className="dot" />{online.online ? 'Сейчас на сайте' : online.lastSeen ? `Был(а) ${ago(online.lastSeen)}` : 'Давно не заходил(а)'}</span>
+                ) : null}
+                {x?.joinedAt ? <span className="pf-meta-i"><I.calendar size={13} />{joined(x.joinedAt)}</span> : null}
+                {online && online.streak > 1 ? <span className="pf-meta-i streak" title={`Рекорд: ${online.best}`}><I.flame size={13} />{online.streak} {plural(online.streak, 'день', 'дня', 'дней')} подряд</span> : null}
+              </div>
             </div>
             {x?.bio ? <p className="profile-bio">{x.bio}</p> : null}
             {x && Object.keys(x.links ?? {}).length ? (
@@ -139,11 +143,6 @@ function ProfileBody({ handle }: { handle: string }) {
                 })}
               </div>
             ) : null}
-            <div className="pf-nums">
-              {nums.map(([label, n, t]) => t ? (
-                <button key={label} onClick={go(t)}><b>{n.toLocaleString('ru-RU')}</b>{label}</button>
-              ) : <span key={label}><b>{n.toLocaleString('ru-RU')}</b>{label}</span>)}
-            </div>
           </div>
           <div className="row" style={{ gap: 8, alignSelf: 'flex-start' }}>
             {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (
@@ -168,6 +167,12 @@ function ProfileBody({ handle }: { handle: string }) {
               ) : null}
             </div>
           </div>
+        </div>
+        <div className="pf-statbar">
+          {nums.map(([label, n, t, c, ico]) => {
+            const inner = <><span className="pf-sb-ico" style={{ ['--c' as string]: c }}>{ico}</span><span className="col"><b>{n.toLocaleString('ru-RU')}</b><small>{label}</small></span></>;
+            return t ? <button key={label} onClick={go(t)}>{inner}</button> : <div key={label}>{inner}</div>;
+          })}
         </div>
         {ach && ach.unlocked ? (
           <button className="pf-shelf" onClick={go('badges')} aria-label="Открыть достижения">

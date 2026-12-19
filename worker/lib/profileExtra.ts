@@ -14,7 +14,7 @@ import { ONLINE_WINDOW } from './presence';
 
 const LIST_LIMIT = 30;
 
-type P = { user_id: number; bio?: string | null; avatar?: string | null; show_lists?: number | null; show_stats?: number | null; dm_policy?: DmPolicy | null; lists_audience?: ListsAudience | null; list_prefs?: string | null; banner?: string | null; links?: string | null; show_online?: number | null };
+type P = { user_id: number; bio?: string | null; avatar?: string | null; show_lists?: number | null; show_stats?: number | null; dm_policy?: DmPolicy | null; lists_audience?: ListsAudience | null; list_prefs?: string | null; banner?: string | null; links?: string | null; show_online?: number | null; badge?: string | null };
 
 const ORDER: Record<ListSort, string> = {
   updated: 'updated_at DESC',
@@ -74,6 +74,7 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
   return {
     banner: p.banner ?? null,
     links,
+    badge: p.badge === 'owner' ? 'owner' : null,
     verified: verifiedLinks(links, user?.tg_username ?? null, user?.shiki_nick ?? null),
     online: showOnline && user ? { online: !!user.last_seen_at && t - user.last_seen_at < ONLINE_WINDOW, lastSeen: user.last_seen_at, streak: user.seen_streak || 0, best: user.seen_best || 0 } : null,
     posts: extraCounts?.posts ?? 0,

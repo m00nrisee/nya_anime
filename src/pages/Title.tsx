@@ -515,7 +515,7 @@ function Similar({ id }: { id: number }) {
   if (!items.length) return null;
   return (
     <section className="sec">
-      <SecHead title="Похожие" />
+      <SecHead icon={<I.grid size={16} />} tone="blue" title="Похожие" />
       <div className="grid6">
         {items.slice(0, 6).map((x) => (
           <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} onHide={user ? () => notSimilar(x) : undefined} hideLabel="Не похоже" />

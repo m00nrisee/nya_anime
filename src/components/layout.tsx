@@ -15,9 +15,12 @@ export function PageHead({ title, count, side }: { title: string; count?: ReactN
 }
 
 /** Заголовок блока: название со стрелкой-ссылкой и действия справа. */
-export function SecHead({ title, to, count, side }: { title: string; to?: string; count?: ReactNode; side?: ReactNode }) {
+/** Спокойные оттенки для значков заголовков: различать блоки, не раскрашивая сайт. */
+export type Tone = 'accent' | 'amber' | 'blue' | 'green' | 'violet';
+export function SecHead({ title, to, count, side, icon, tone = 'accent' }: { title: string; to?: string; count?: ReactNode; side?: ReactNode; icon?: ReactNode; tone?: Tone }) {
   return (
     <div className="sec-head">
+      {icon ? <span className={'sec-ico t-' + tone} aria-hidden="true">{icon}</span> : null}
       <h2>{to ? <Link to={to}>{t(title)}<I.right size={18} /></Link> : t(title)}</h2>
       {count !== undefined && count !== null ? <span className="muted" style={{ fontSize: 14 }}>{count}</span> : null}
       {side ? <div className="side">{side}</div> : null}

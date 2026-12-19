@@ -3,6 +3,7 @@ import { registerPlatformRoutes } from './lib/platformRoutes';
 import { registerCommunityRoutes } from './lib/communityRoutes';
 import { registerAvatarRoutes } from './lib/avatarRoutes';
 import { registerPostRoutes } from './lib/postRoutes';
+import { registerImportRoutes } from './lib/importRoutes';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -42,6 +43,7 @@ registerPlatformRoutes(router);
 registerCommunityRoutes(router);
 registerAvatarRoutes(router);
 registerPostRoutes(router);
+registerImportRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
 const BACKUP_LIMIT = 10 * 1024 * 1024;

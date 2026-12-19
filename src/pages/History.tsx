@@ -6,9 +6,9 @@ import { hhmm } from '../lib/format';
 import { HISTORY_TABS, PageHead, SectionNav, TabLinks } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { PRESETS, bucketFor, dayLabel, groupByDay, hours, orNoData, pointLabel, presetRange, validRange, type PeriodPreset } from '../lib/platform';
-import { ErrorBox, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import './platform.css';
-import { DateField, Select } from '../components/ds';
+import { DateField, Select, useConfirm } from '../components/ds';
 
 export default function History() {
   const [params, setParams] = useSearchParams();
@@ -122,12 +122,28 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
   useEffect(() => { void load(null, true); }, [animeId]);
   const titles = useMemo(() => (entries.data?.items ?? []).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')), [entries.data]);
   const groups = groupByDay(items);
+  const confirm = useConfirm();
+  const removeOne = async (id: number) => {
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    try { await api.del('/api/history/' + id); toast({ text: 'Запись удалена из истории', kind: 'success' }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); void load(null, true); }
+  };
+  const removeMany = async () => {
+    const title = animeId ? titles.find((t) => t.animeId === animeId)?.title ?? 'этого тайтла' : null;
+    if (!(await confirm(animeId ? { title: `Удалить историю «${title}»?`, text: 'Записи о просмотренных сериях этого тайтла пропадут из истории и статистики. Сам тайтл в трекере останется.', ok: 'Удалить', danger: true }
+      : { title: 'Удалить всю историю просмотров?', text: 'Статистика, итоги года и часть достижений обнулятся. Трекер останется как есть. Отменить нельзя.', ok: 'Удалить всё', danger: true }))) return;
+    try {
+      const r = await api.del<{ removed: number }>('/api/history' + qs(animeId ? { animeId } : { confirm: 'УДАЛИТЬ' }));
+      toast({ text: `Удалено записей: ${r.removed}`, kind: 'success' });
+      void load(null, true);
+    } catch (e: any) { toast({ text: e.message, kind: 'error' }); }
+  };
   return (
     <section className="col" style={{ gap: 14 }}>
       <div className="row pl-head">
         <h2 className="h2">Лента просмотров</h2>
         <Select<number> label="Тайтл" search value={animeId ?? 0} onChange={(v) => setAnime(v || null)} style={{ width: 300, maxWidth: '100%' }}
           options={[{ value: 0, label: 'Все тайтлы' }, ...(animeId && !titles.some((t) => t.animeId === animeId) ? [{ value: animeId, label: 'Выбранный тайтл' }] : []), ...titles.map((t) => ({ value: t.animeId, label: t.title }))]} />
+        {items.length ? <button className="btn ghost sm" onClick={removeMany}><I.trash size={14} />{animeId ? 'Удалить историю тайтла' : 'Очистить историю'}</button> : null}
       </div>
       {state === 'error' ? <ErrorBox text="Не удалось загрузить историю" retry={() => load(null, true)} /> : null}
       {state === 'loading' ? <Skeleton h={200} r={20} /> : null}
@@ -147,6 +163,7 @@ function HistoryList({ animeId, setAnime }: { animeId: number | null; setAnime: 
                 </div>
                 {it.fillerSkipped ? <span className="chip pl-filler">Филлер пропущен</span> : null}
                 <span className="muted" style={{ fontSize: 14 }}>{hhmm(it.at)}</span>
+                <button className="icon-btn sm ghost pl-del" title="Удалить из истории" aria-label={`Удалить ${it.episode}-ю серию из истории`} onClick={() => removeOne(it.id)}><I.x size={13} /></button>
               </div>
             ))}
           </div>

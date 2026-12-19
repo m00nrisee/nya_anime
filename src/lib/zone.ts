@@ -10,3 +10,5 @@ export const currentZone = () => zone;
 export function setZone(tz: string | null | undefined) { zone = tz && isTimeZone(tz) ? tz : browser; }
 /** Смещение текущего пояса от UTC в секундах. */
 export const zoneOffset = (at?: number) => tzOffset(zone, at);
+/** Календарный день YYYY-MM-DD в поясе пользователя. */
+export const dayOf = (at: number) => new Date((at + zoneOffset(at)) * 1000).toISOString().slice(0, 10);

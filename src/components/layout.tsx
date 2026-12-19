@@ -72,7 +72,7 @@ export function TabLinks({ tabs, label }: { tabs: { to: string; label: string }[
   );
 }
 export const PICKS_TABS = [{ to: '/collections', label: 'Коллекции' }, { to: '/tops', label: 'Топы от ИИ' }];
-export const HISTORY_TABS = [{ to: '/history', label: 'Просмотры' }, { to: '/wrapped', label: 'Итоги года' }];
+export const HISTORY_TABS = [{ to: '/history', label: 'Просмотры' }, { to: '/journal', label: 'Журнал' }, { to: '/wrapped', label: 'Итоги года' }];
 
 /** Липкая навигация по разделам длинной страницы: подсвечивает раздел, который сейчас на экране. */
 export function SectionNav({ items, side }: { items: { id: string; label: string; count?: ReactNode }[]; side?: ReactNode }) {

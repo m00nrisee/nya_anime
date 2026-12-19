@@ -20,6 +20,7 @@ export interface EntryRow {
   year: number | null;
   completed_at?: number | null;
   favorite_at?: number | null;
+  mal_id?: number | null;
   updated_at: number;
 }
 
@@ -68,7 +69,7 @@ export interface EntryPatch {
  * Создаёт или меняет запись трекера. Данные тайтла берутся из `a`,
  * чтобы список открывался без запросов к Yummy.
  */
-export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, 'id' | 'url' | 'title' | 'poster' | 'episodes' | 'durationMin' | 'genres' | 'kind' | 'year'>, patch: EntryPatch) {
+export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, 'id' | 'url' | 'title' | 'poster' | 'episodes' | 'durationMin' | 'genres' | 'kind' | 'year'> & { malId?: number | null }, patch: EntryPatch) {
   const prev = await getEntry(env, userId, a.id);
   const t = now();
   const total = a.episodes?.count || null;
@@ -86,19 +87,19 @@ export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, '
   const favorite = patch.favorite === undefined ? prev?.favorite_at ?? null : patch.favorite ? prev?.favorite_at ?? t : null;
 
   await env.DB.prepare(
-    `INSERT INTO entries (user_id, anime_id, status, episode, score, drop_reason, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, started_at, completed_at, updated_at, favorite_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+    `INSERT INTO entries (user_id, anime_id, status, episode, score, drop_reason, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, started_at, completed_at, updated_at, favorite_at, mal_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
      ON CONFLICT(user_id, anime_id) DO UPDATE SET
        status = ?3, episode = ?4, score = ?5, drop_reason = ?6, notify = ?7, title = ?8, url = ?9, poster = ?10,
        episodes_total = ?11, episodes_aired = ?12, duration_min = ?13, genres = ?14, kind = ?15, year = ?16,
-       started_at = COALESCE(entries.started_at, ?17), completed_at = ?18, updated_at = ?19, favorite_at = ?20`,
+       started_at = COALESCE(entries.started_at, ?17), completed_at = ?18, updated_at = ?19, favorite_at = ?20, mal_id = COALESCE(?21, entries.mal_id)`,
   )
     .bind(
       userId, a.id, status, episode, score, dropReason, notify, a.title, a.url, a.poster,
       total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year,
       status === 'watching' || episode > 0 ? t : null,
       status === 'completed' ? (prev?.status === 'completed' ? prev.completed_at ?? t : t) : null,
-      t, favorite,
+      t, favorite, a.malId ?? null,
     )
     .run();
   await logEntryChange(env, userId, a, prev, { status, episode, score, favorite: !!favorite }, t);

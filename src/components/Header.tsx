@@ -16,7 +16,7 @@ export const SECTIONS: Section[] = [
   { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
   { key: 'mine', label: 'Мой список', tabs: [
     { to: '/tracker', label: 'Трекер', priv: true }, { to: '/collections', label: 'Подборки', priv: true, also: ['/tops'] },
-    { to: '/history', label: 'История', priv: true, also: ['/wrapped'] },
+    { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
     { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Новости' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/messages', label: 'Сообщения', priv: true },

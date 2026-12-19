@@ -31,6 +31,8 @@ ALTER TABLE users ADD COLUMN ach_checked_at INTEGER;
 
 -- Избранное — отдельная отметка, не зависит от статуса.
 ALTER TABLE entries ADD COLUMN favorite_at INTEGER;
+-- MAL ID тайтла (он же ID на Shikimori): для экспорта в формат MyAnimeList.
+ALTER TABLE entries ADD COLUMN mal_id INTEGER;
 CREATE INDEX entries_favorite ON entries(user_id, favorite_at);
 
 -- Публичные коллекции в профиле.

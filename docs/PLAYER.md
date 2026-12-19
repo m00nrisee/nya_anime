@@ -2,7 +2,9 @@
 
 ## Текущий статус
 
-Публичное воспроизведение не подключено. Существующая кнопка Yummy Anime и расширение работают как прежде. В production нет маршрута предпросмотра или кнопки теста. API GET /api/playback/status возвращает только disabled / provider_not_configured.
+Публичное воспроизведение не подключено. В объединённой платформе V5 сохранена существующая внешняя кнопка Yummy Anime; расширение удалено по решению владельца. Предпросмотр существует только в dev-сборке и закрыт серверными локальными проверками. API GET /api/playback/status не раскрывает сведения о провайдере.
+
+Актуальный порядок тестирования и реализованные функции описаны ниже в разделе «Проверка объединённой V5». Более ранние разделы — журнал этапов разработки, их описание незавершённых функций может быть устаревшим.
 
 ## Локальный предпросмотр
 
@@ -66,3 +68,13 @@ Live Worker returned request_failed despite Node resolving 220 episodes. For loc
 
 ## Compatibility root cause (redirect mode)
 The isolated local Workerd GET probe reached both Node bridge (HTTP 403 on deliberately unauthenticated GET) and Kodik (HTTP 401 on unauthenticated GET), so basic networking was working. Cloudflare documents redirect:error support opt-in before 2026-12-22; repository compatibility_date is 2025-09-01. Switch Kodik fetch to redirect:manual, still reject all non-2xx including 3xx without following or exposing Location, no global compatibility/security change. New Workerd regression test runs the real adapter against localhost fixture at repository compatibility date. Use direct mode again (KODIK_LOCAL_BRIDGE=0 or remove flag); live authorized source must still be tested. No token, media or external request in CI.
+
+## Проверка объединённой V5 (2026-12-19)
+
+Ветка `integration/kodik-platform-check` включает обе миграции плеера 0010–0011 и платформу V5 с миграциями 0012–0014. Плеер использует новые компоненты Select/Checkbox/Toggle, токены темы и адаптивную сетку. Прогресс остаётся opt-in. При подтверждённой записи обновляются локальный трекер, watch_log, MAL ID и журнал entry_log (вторичная запись, ошибка журнала не отменяет уже сохранённый прогресс). В сетке восстанавливаются отдельно зачтённые эпизоды; пропуск отмечается отдельно от просмотра. Повторный просмотр пропущенной серии заменяет запись плеера, а не добавляет дубликат.
+
+1. Остановить старые локальные серверы. В отдельном тестовом каталоге обновить ветку, установить зависимости, выполнить `npm run db:migrate:local`, затем `npm run build`. Не использовать remote или deploy.
+2. Сохранить имеющийся .dev.vars вне Git. Для локального администратора и уже разрешённого тайтла нужен `KODIK_PROGRESS_PREVIEW=1` вместе с ранее настроенными флагами. Не передавать токен и не включать флаги в production. Прямой режим — предпочтительный; существующий локальный bridge оставлять только при необходимости.
+3. В двух терминалах запустить `npm run dev:api` и `npm run dev`. Открыть тестовую страницу через локальную карточку тайтла или `/watch-preview/naruto-tv-1`. Включить настройку «Сохранение прогресса и озвучки» до открытия источника. Использовать тестовый локальный аккаунт, а не production.
+4. Проверить позицию после паузы/перезагрузки, предыдущую/следующую серию, сохранение той же озвучки, обычную перемотку без зачёта, подтверждённый пропуск OP/ED с зачётом, пропуск филлера и повторный просмотр, зачёт после окончания, отдельный пропущенный/просмотренный цвет, совпадение журнала и трекера. Проверить светлую/тёмную/OLED тему, размер 390px и широкий режим.
+5. Живой тест новой версии с реальными iframe-событиями, аккаунтом и устройствами ещё не проведён. Для публичного выпуска отдельно подтвердить права на конкретные материалы и допустимость публичного использования; локальные флаги не являются публичным разрешением.

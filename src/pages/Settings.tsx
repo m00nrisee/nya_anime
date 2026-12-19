@@ -164,6 +164,42 @@ function Toggle({ on, label, sub, onClick }: { on: boolean; label: string; sub: 
   return <DsToggle on={on} label={label} sub={sub} onChange={onClick} />;
 }
 
+/** Почта аккаунта: нужна для сброса пароля. Меняется только после подтверждения нового адреса. */
+function EmailBlock({ user }: { user: User }) {
+  const toast = useToast();
+  const cfg = useLoad(() => api.get<{ email: boolean }>('/api/auth/config'), []);
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState('');
+  if (!cfg.data?.email && !user.email) return null;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try { const r = await api.put<{ email: string }>('/api/me/email', { email, password: pass }); setSentTo(r.email); setOpen(false); setPass(''); }
+    catch (er: any) { toast({ text: er.message, kind: 'error' }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="set-block">
+      <span className="set-label">Почта</span>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {user.email ? <><b>{user.email}</b>{user.emailVerified ? <span className="pill-ok"><I.check size={12} />подтверждена</span> : <span className="pill-warn">не подтверждена</span>}</> : <span className="muted">Не указана — без неё пароль можно сбросить только через Telegram</span>}
+        {cfg.data?.email && !open ? <button className="btn ghost sm" onClick={() => setOpen(true)}>{user.email ? 'Сменить' : 'Добавить почту'}</button> : null}
+      </div>
+      {sentTo ? <span className="faint" style={{ fontSize: 13 }}>Письмо отправлено на {sentTo}. Адрес сменится, когда ты откроешь ссылку из него.</span> : null}
+      {open ? (
+        <form className="row set-pass" style={{ gap: 10, alignItems: 'flex-end' }} onSubmit={save}>
+          <label className="lbl grow">Новая почта<input className="field" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoFocus /></label>
+          <label className="lbl grow">Текущий пароль<input className="field" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} required /></label>
+          <button className="btn primary" aria-busy={busy} disabled={busy} type="submit">Прислать ссылку</button>
+          <button className="btn ghost" type="button" onClick={() => setOpen(false)}>Отмена</button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
 function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) {
   const toast = useToast();
   const [name, setName] = useState(user.name);
@@ -189,6 +225,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
         <label className="lbl grow">Новый пароль<input className="field" type="password" autoComplete="new-password" value={newP} onChange={(e) => setNewP(e.target.value)} minLength={8} maxLength={1024} required /></label>
         <button className="btn ghost" type="submit">Сменить пароль</button>
       </form>
+      <EmailBlock user={user} />
     </Card>
   );
 }

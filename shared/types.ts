@@ -91,6 +91,9 @@ export interface User {
   tz: string;
   /** Настройки интерфейса (сырые; читать через readUiPrefs). */
   uiPrefs?: Record<string, unknown>;
+  /** Почта (видна только владельцу аккаунта). */
+  email?: string | null;
+  emailVerified?: boolean;
 }
 
 export interface TopItem {

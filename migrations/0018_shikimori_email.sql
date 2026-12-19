@@ -47,6 +47,8 @@ CREATE TABLE oauth_states (
 -- Почта: у старых аккаунтов пусто, вход работает как раньше
 ALTER TABLE users ADD COLUMN email TEXT;
 ALTER TABLE users ADD COLUMN email_verified_at INTEGER;
+-- 1 — новая регистрация ждёт подтверждения почты, войти нельзя
+ALTER TABLE users ADD COLUMN email_pending INTEGER NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
 
 -- Одноразовые ссылки из писем: хранится только хеш

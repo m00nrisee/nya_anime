@@ -8,6 +8,8 @@ import { registerImportRoutes } from './lib/importRoutes';
 import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
 import { registerDesignRoutes } from './lib/designRoutes';
 import { registerShikimoriRoutes } from './lib/shikimori';
+import { registerEmailRoutes, sendVerify } from './lib/emailRoutes';
+import { EMAIL_RE, mailEnabled, maskEmail, normEmail } from './lib/mail';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -51,6 +53,7 @@ registerImportRoutes(router);
 registerSecurityRoutes(router);
 registerDesignRoutes(router);
 registerShikimoriRoutes(router);
+registerEmailRoutes(router);
 registerKodikRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
@@ -66,8 +69,11 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 
 router.post('/api/auth/register', async (req, { env, url }) => {
   await limitAuth(req, env, 'register');
-  const b = await body<{ login?: string; name?: string; password?: string; tz?: string }>(req);
+  const b = await body<{ login?: string; name?: string; password?: string; tz?: string; email?: string }>(req);
   const login = String(b.login || '').trim();
+  // С настроенной почтой регистрация только с подтверждением адреса: меньше ботов и есть сброс пароля
+  const mail = mailEnabled(env);
+  const email = normEmail(b.email);
   // Пояс из браузера; неизвестный — по умолчанию (Ташкент)
   const tz = isTimeZone(b.tz) ? b.tz : DEFAULT_TZ;
   const password = String(b.password || '');
@@ -75,18 +81,27 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?').bind(login).first();
   if (exists) throw bad('Такой логин уже занят');
+  if (mail) {
+    if (!EMAIL_RE.test(email)) throw bad('Укажи настоящую почту — на неё придёт ссылка для входа');
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) throw bad('Эта почта уже занята. Если это твой аккаунт — сбрось пароль на странице входа.');
+  }
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
   // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
   const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
-  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
-    .bind(login, name, hash, salt, now(), tz, bootstrap ? 1 : 0)
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz, email, email_pending) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), tz, mail ? email : null, mail ? 1 : 0, bootstrap ? 1 : 0)
     .run();
   if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
   if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
+  if (mail) {
+    // Письмо не ушло — аккаунт не создаём, чтобы можно было повторить регистрацию
+    try { await sendVerify(env, url.origin, id, login, email); } catch (e) { await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run(); throw e; }
+    return json({ pending: true, email: maskEmail(email) });
+  }
   const cookie = await openSession(env, req, id, url.protocol === 'https:', 'register');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
@@ -95,10 +110,11 @@ router.post('/api/auth/login', async (req, { env, url }) => {
   const b = await body<{ login?: string; password?: string }>(req);
   await limitAuth(req, env, 'login', String(b.login || '').trim());
   if (String(b.password || '').length > 1024) throw new HttpError(401, 'Неверный логин или пароль');
-  const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
+  const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt, email, email_pending FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);
   if (!safeEqual(hash, row.pass_hash)) throw new HttpError(401, 'Неверный логин или пароль');
+  if (row.email_pending) return json({ error: `Сначала подтверди почту: ссылка в письме на ${maskEmail(row.email)}`, code: 'verify' }, { status: 403 });
   const cookie = await openSession(env, req, row.id, url.protocol === 'https:', 'password');
   return json({ user: toUser((await userById(env, row.id))!) }, { headers: { 'set-cookie': cookie } });
 });

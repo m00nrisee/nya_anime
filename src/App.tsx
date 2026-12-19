@@ -31,6 +31,8 @@ const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Login = lazy(() => import('./pages/Login'));
+const VerifyEmail = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.VerifyEmail })));
+const ResetPassword = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.ResetPassword })));
 const Settings = lazy(() => import('./pages/Settings'));
 const History = lazy(() => import('./pages/History'));
 const Journal = lazy(() => import('./pages/Journal'));
@@ -106,6 +108,8 @@ export default function App() {
           <Route path="/settings" element={<Private><Settings /></Private>} />
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

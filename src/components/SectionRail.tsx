@@ -8,6 +8,8 @@ import { useMedia } from '../lib/useMedia';
 
 const Slot = createContext<HTMLElement | null>(null);
 const WIDE = '(min-width: 1100px)';
+/** Страницы на всю ширину, без боковой колонки (профиль с баннером). */
+const FULL = ['/u/'];
 
 /**
  * Раздел с вкладками (Каталог, Мой список, Сообщество…): на широком экране вкладки стоят
@@ -20,7 +22,7 @@ export function SectionLayout({ children }: { children: ReactNode }) {
   const wide = useMedia(WIDE);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const section = SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !t.priv || user) })).find((s) => s.tabs.length > 1 && inSection(s, pathname));
-  if (!section || !wide) return <Slot.Provider value={null}>{children}</Slot.Provider>;
+  if (!section || !wide || FULL.some((p) => pathname.startsWith(p))) return <Slot.Provider value={null}>{children}</Slot.Provider>;
   return (
     <div className="sect-shell">
       <aside className="sect-rail">

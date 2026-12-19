@@ -17,6 +17,7 @@ import type { CollectionSummary } from '../../shared/platform';
 import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievements';
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
+import { BrandIcon } from '../components/BrandIcon';
 import { Select, useConfirm } from '../components/ds';
 import {SiteWatchTime} from '../components/SiteWatchTime';
 import { PersonCard } from './People';
@@ -129,10 +130,11 @@ function ProfileBody({ handle }: { handle: string }) {
               <div className="pf-links">
                 {LINK_SERVICES.filter((sv) => x.links[sv.id]).map((sv) => {
                   const v = x.links[sv.id]!;
+                  const ok = !!x.verified?.includes(sv.id);
                   return sv.url ? (
-                    <a key={sv.id} className={'pf-link s-' + sv.id} href={sv.url(v)} target="_blank" rel="noopener noreferrer nofollow ugc" title={sv.label}><span className="link-ico">{sv.label[0]}</span>{v}</a>
+                    <a key={sv.id} className={'pf-link s-' + sv.id + (ok ? ' verified' : '')} href={sv.url(v)} target="_blank" rel="noopener noreferrer nofollow ugc" title={sv.label + (ok ? ' — аккаунт привязан к Nya' : '')}><span className="link-ico"><BrandIcon id={sv.id} /></span>{v}{ok ? <span className="pf-verified" aria-label="подтверждено"><I.check size={11} /></span> : null}</a>
                   ) : (
-                    <button key={sv.id} className={'pf-link s-' + sv.id} title={`${sv.label}: скопировать`} onClick={() => navigator.clipboard.writeText(v).then(() => toast({ text: `${sv.label}: ${v} — скопировано`, kind: 'success' }))}><span className="link-ico">{sv.label[0]}</span>{v}</button>
+                    <button key={sv.id} className={'pf-link s-' + sv.id} title={`${sv.label}: скопировать`} onClick={() => navigator.clipboard.writeText(v).then(() => toast({ text: `${sv.label}: ${v} — скопировано`, kind: 'success' }))}><span className="link-ico"><BrandIcon id={sv.id} /></span>{v}</button>
                   );
                 })}
               </div>

@@ -178,3 +178,7 @@ html[data-theme='light'] .pill-warn { color: #8a5a00; }
 .t-score-btn { gap: 8px; }
 .t-score-btn svg { color: var(--yellow); }
 .t-score-btn.on b { font-size: 17px; color: var(--hi); }
+/* Официальные знаки сервисов и отметка привязанного аккаунта */
+.pf-link .link-ico { width: 24px; height: 24px; border-radius: 999px; margin: 0; }
+.pf-link.verified { border-color: color-mix(in srgb, #3ecf8e 45%, var(--border)); }
+.pf-verified { width: 16px; height: 16px; border-radius: 999px; display: inline-grid; place-items: center; background: #3ecf8e; color: #0b1a12; margin-left: -2px; }

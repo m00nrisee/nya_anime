@@ -7,7 +7,7 @@ import { tzOffset } from '../../shared/timezone';
 import type { Status } from '../../shared/types';
 import { STATUS_ORDER } from '../../shared/types';
 import { listsVisible, pair, policyAllows } from './community';
-import { publicLinks, readLinks, readListPrefs, type ListSort, type ListsAudience } from '../../shared/community';
+import { publicLinks, readLinks, readListPrefs, type LinkService, type ListSort, type ListsAudience } from '../../shared/community';
 import { schedule } from './yani';
 import type { ScheduleItem } from '../../shared/types';
 import { ONLINE_WINDOW } from './presence';
@@ -26,7 +26,7 @@ const ORDER: Record<ListSort, string> = {
 export async function profileExtra(env: Env, p: P, viewer: number | null, mayInteract: boolean): Promise<ProfileExtra> {
   const id = p.user_id;
   const [user, friends, comments, extraCounts] = await Promise.all([
-    env.DB.prepare('SELECT created_at, last_seen_at, seen_day, seen_streak, seen_best FROM users WHERE id = ?').bind(id).first<{ created_at: number; last_seen_at: number | null; seen_day: string | null; seen_streak: number; seen_best: number }>(),
+    env.DB.prepare('SELECT u.created_at, u.last_seen_at, u.seen_day, u.seen_streak, u.seen_best, CASE WHEN u.tg_chat_id IS NOT NULL THEN u.tg_username END AS tg_username, (SELECT nickname FROM shiki_links s WHERE s.user_id = u.id) AS shiki_nick FROM users u WHERE u.id = ?').bind(id).first<{ created_at: number; last_seen_at: number | null; seen_day: string | null; seen_streak: number; seen_best: number; tg_username: string | null; shiki_nick: string | null }>(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM social_follows f JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id JOIN social_profiles s ON s.user_id = f.target_id WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0').bind(id).first<{ n: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE user_id = ? AND state = 'visible'").bind(id).first<{ n: number }>(),
     env.DB.prepare("SELECT (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND state = 'visible') AS posts, (SELECT COUNT(*) FROM collections WHERE user_id = ?1 AND (is_public = 1 OR ?2 = 1)) AS collections").bind(id, viewer === id ? 1 : 0).first<{ posts: number; collections: number }>(),
@@ -70,9 +70,11 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
   const overview = p.show_stats ? await profileOverview(env, id, canSee && prefs.favorites && shown('completed')) : null;
   const showOnline = own || p.show_online !== 0;
   const t = Math.floor(Date.now() / 1000);
+  const links = publicLinks(readLinks(p.links));
   return {
     banner: p.banner ?? null,
-    links: publicLinks(readLinks(p.links)),
+    links,
+    verified: verifiedLinks(links, user?.tg_username ?? null, user?.shiki_nick ?? null),
     online: showOnline && user ? { online: !!user.last_seen_at && t - user.last_seen_at < ONLINE_WINDOW, lastSeen: user.last_seen_at, streak: user.seen_streak || 0, best: user.seen_best || 0 } : null,
     posts: extraCounts?.posts ?? 0,
     collections: extraCounts?.collections ?? 0,
@@ -144,4 +146,13 @@ export function formatLabel(kind: string | null): string {
   if (k.includes('клип') || k.includes('music')) return 'Клипы';
   if (k.includes('м.') || k.includes('коротк')) return 'Короткие сериалы';
   return 'ТВ-сериалы';
+}
+
+/** Ссылка подтверждена, если её ник совпадает с аккаунтом, привязанным к Nya. Показываем только то, что владелец сам открыл. */
+export function verifiedLinks(links: Partial<Record<LinkService, string>>, tg: string | null, shiki: string | null): LinkService[] {
+  const same = (a?: string, b?: string | null) => !!a && !!b && a.replace(/^@/, '').trim().toLowerCase() === b.replace(/^@/, '').trim().toLowerCase();
+  const out: LinkService[] = [];
+  if (same(links.telegram, tg)) out.push('telegram');
+  if (same(links.shikimori, shiki)) out.push('shikimori');
+  return out;
 }

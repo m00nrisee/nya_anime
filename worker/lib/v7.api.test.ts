@@ -106,3 +106,12 @@ describe('общий чат и обсуждения по аниме', () => {
     expect(items[1].last.text).toBe('Про третий');
   });
 });
+
+describe('подтверждённые ссылки профиля', () => {
+  it('отмечает только совпадающие с привязанным Telegram и Shikimori', async () => {
+    const { verifiedLinks } = await import('./profileExtra');
+    expect(verifiedLinks({ telegram: 'Nya_Fan', shikimori: 'mira', vk: 'mira' }, 'nya_fan', 'Mira')).toEqual(['telegram', 'shikimori']);
+    expect(verifiedLinks({ telegram: 'someone_else' }, 'nya_fan', null)).toEqual([]);
+    expect(verifiedLinks({ shikimori: 'mira' }, null, null)).toEqual([]);
+  });
+});

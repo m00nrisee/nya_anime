@@ -81,6 +81,8 @@ export interface ProfileExtra {
   banner: string | null;
   /** Открытые ссылки на соцсети. */
   links: Partial<Record<LinkService, string>>;
+  /** Ссылки, совпадающие с аккаунтом, привязанным к Nya (Telegram-бот, вход через Shikimori). */
+  verified?: LinkService[];
   /** Статус на сайте; null — владелец скрыл. */
   online: OnlineInfo | null;
   posts: number;

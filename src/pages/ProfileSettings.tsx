@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BrandIcon } from '../components/BrandIcon';
 import { Link } from 'react-router-dom';
 import type { DmPolicy, ListPrefs, ListsAudience, ListSort } from '../../shared/community';
 import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, EMPTY_LINKS, LINK_SERVICES, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
@@ -103,7 +104,7 @@ export default function ProfileSettings() {
                 const bad = !!val && !sv.re.test(val.replace(/^@/, ''));
                 return (
                   <div key={sv.id} className="link-row">
-                    <span className={'link-ico s-' + sv.id} aria-hidden="true">{sv.label[0]}</span>
+                    <span className={'link-ico s-' + sv.id} aria-hidden="true"><BrandIcon id={sv.id} size={18} /></span>
                     <label className="lbl grow">{sv.label}
                       <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={50}
                         onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />

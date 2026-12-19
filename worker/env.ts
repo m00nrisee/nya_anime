@@ -34,6 +34,10 @@ export interface Env {
   KODIK_PUBLIC_COUNTRIES?: string;
   KODIK_PUBLIC_ORIGINS?: string;
   ANISKIP_PUBLIC?: string;
+  /** Edge-local abuse controls; D1 account/IP quotas remain authoritative. */
+  KODIK_EDGE_READ?: {limit(options:{key:string}):Promise<{success:boolean}>};
+  KODIK_EDGE_WRITE?: {limit(options:{key:string}):Promise<{success:boolean}>};
+  KODIK_EDGE_TOTAL?: {limit(options:{key:string}):Promise<{success:boolean}>};
   /** Необязательно: Client ID приложения MyAnimeList для импорта списка по нику (секрет) */
   MAL_CLIENT_ID?: string;
   /** Приложение Shikimori (OAuth) для привязки аккаунта: секреты */

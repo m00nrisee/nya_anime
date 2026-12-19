@@ -15,7 +15,7 @@ type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
  if(value.state!=='available'||value.animeId!==animeId||value.episode!==episode||value.trackId!==trackId||!Number.isSafeInteger(value.season)||value.season<1)return null;
- try{const u=new URL(value.url);return u.protocol==='https:'&&u.origin===value.origin&&!u.username&&!u.password&&!u.search&&!u.hash?value:null;}catch{return null;}
+ try{const u=new URL(value.url);return u.protocol==='https:'&&u.origin===value.origin&&u.origin!==window.location.origin&&!u.username&&!u.password&&!u.search&&!u.hash?value:null;}catch{return null;}
 }
 const sourceKey=(s:Source)=>JSON.stringify([s.animeId,s.episode,s.season,s.trackId,s.url]);
 async function hashSource(url:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}

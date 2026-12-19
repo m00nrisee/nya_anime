@@ -34,3 +34,11 @@ it('uses the documented all-length lookup only as fallback and rejects mismatche
  expect(await lookupAniSkip(55503,1,1440,fetcher)).toEqual({state:'available',duration:1440,segments:[{kind:'op',start:30,end:120}]});
  expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it('cancels oversized chunked upstream responses without buffering the entire body',async()=>{
+ let canceled=false,reads=0;
+ const body=new ReadableStream<Uint8Array>({pull(c){reads++;c.enqueue(new Uint8Array(32768));},cancel(){canceled=true;}});
+ const f=vi.fn(async()=>new Response(body)) as unknown as typeof fetch;
+ expect((await lookupAniSkip(55509,1,1440,f)).state).toBe('unavailable');
+ expect(canceled).toBe(true);expect(reads).toBeLessThan(10);
+});

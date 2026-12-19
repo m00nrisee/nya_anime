@@ -19,6 +19,12 @@
     }
   ],
   "ai": { "binding": "AI" },
+  // Reject bursts before opening D1 or contacting upstream APIs.
+  "ratelimits": [
+    { "name": "KODIK_EDGE_READ", "namespace_id": "631901", "simple": { "limit": 90, "period": 60 } },
+    { "name": "KODIK_EDGE_WRITE", "namespace_id": "631902", "simple": { "limit": 45, "period": 60 } },
+    { "name": "KODIK_EDGE_TOTAL", "namespace_id": "631903", "simple": { "limit": 1200, "period": 60 } }
+  ],
   // Свой домен: Cloudflare сам создаёт DNS-запись и сертификат при деплое
   "routes": [
     { "pattern": "nyani.uk", "custom_domain": true },

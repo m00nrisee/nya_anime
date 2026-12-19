@@ -15,3 +15,12 @@ describe('source-specific metadata',()=>{
   expect(vi.mocked(fetcher).mock.calls[0][1]).toMatchObject({redirect:'manual',headers:{accept:'text/html',referer:'https://nyani.uk/'}});
  });
 });
+
+it('reuses source metadata when client duration varies, while validating ranges against the new duration',async()=>{
+ const f=vi.fn(async()=>new Response(html('0:30-1:50,20:50-22:30'),{headers:{'content-type':'text/html'}})) as unknown as typeof fetch;
+ const selected={...source,url:'https://kodikplayer.com/seria/124/abc/720p'};
+ expect((await lookupPlaybackSkipTimes(selected,null,1359,'https://nyani.uk',f)).state).toBe('available');
+ expect((await lookupPlaybackSkipTimes(selected,null,1358,'https://nyani.uk',f)).state).toBe('available');
+ expect((await lookupPlaybackSkipTimes(selected,null,1290,'https://nyani.uk',f)).state).toBe('not_found');
+ expect(f).toHaveBeenCalledTimes(1);
+});

@@ -52,3 +52,17 @@ describe('local provider metadata lookup',()=>{
   expect(f).toHaveBeenCalledTimes(1);
  });
 });
+
+it('reuses short-lived native provider lookups only within the same credential and territory',async()=>{
+ const f=vi.fn(async()=>Response.json({total:0,results:[]}));
+ vi.stubGlobal('fetch',f);
+ try{
+  const c={...ctx,shikimoriId:99900001};
+  await lookupKodikCatalog(c,'cache-fixture');
+  await lookupKodikCatalog(c,'cache-fixture');
+  expect(f).toHaveBeenCalledTimes(1);
+  await lookupKodikCatalog({...c,country:'JP'},'cache-fixture');
+  await lookupKodikCatalog(c,'cache-fixture-other');
+  expect(f).toHaveBeenCalledTimes(3);
+ }finally{vi.unstubAllGlobals();}
+});

@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {Env} from '../env';
-import {publicPlaybackConfig,publicTitleAllowed,requirePublicPlaybackWrite,readPlaybackBody,limitPublicAccountWrite} from './kodikPublic';
+import {publicPlaybackConfig,publicTitleAllowed,requirePublicPlaybackWrite,readPlaybackBody,limitPublicAccountWrite,guardPlaybackEdge,isPlaybackEdgePath} from './kodikPublic';
 import {registerKodikRoutes} from './kodikRoutes';
 import {Router} from './http';
 import type {Ctx} from '../routes';
@@ -23,6 +23,7 @@ describe('public playback authorization',()=>{
   expect(config('UZ',{KODIK_PUBLIC_ENABLED:'0'})).toBeNull();
   expect(config('UZ',{KODIK_PUBLIC_SHIKIMORI_IDS:'*'})).toBeNull();
   expect(config('UZ',{KODIK_PUBLIC_ORIGINS:'http://kodikplayer.com'})).toBeNull();
+  expect(config('UZ',{KODIK_PUBLIC_ORIGINS:'https://nyani.uk'})).toBeNull();
   expect(config('UZ',{KODIK_PUBLIC_COUNTRIES:'UZ,*'})).toBeNull();
   expect(config('UZ')?.country).toBe('UZ');
   expect(publicTitleAllowed(config('UZ')!,20)).toBe(true);
@@ -83,4 +84,47 @@ describe('public playback write hardening',()=>{
   const limited={DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:0}})})})}} as unknown as Env;
   await expect(limitPublicAccountWrite(limited,1)).rejects.toMatchObject({status:429});
  });
+});
+
+describe('edge admission control',()=>{
+ it('protects only player and player metadata, including alternate slash forms',()=>{
+  for(const path of ['/api/playback/public-source/111','/api//playback/public-progress/111','/api/anime/111/skip-times','/api/anime/111/watch-markers'])expect(isPlaybackEdgePath(path)).toBe(true);
+  for(const path of ['/api/entries','/api/anime/111','/api/auth/login','/api/schedule'])expect(isPlaybackEdgePath(path)).toBe(false);
+ });
+ it('rejects an exhausted address before the shared limit or D1',async()=>{
+  const read=vi.fn(async()=>({success:false})),total=vi.fn(async()=>({success:true}));
+  const patch={...env,KODIK_EDGE_READ:{limit:read},KODIK_EDGE_TOTAL:{limit:total},DB:{prepare:()=>{throw Error('D1 must not be used')}}} as unknown as Env;
+  const req=request('/api/playback/public-catalog/111','UZ');
+  await expect(guardPlaybackEdge(req,patch,new URL(req.url))).rejects.toMatchObject({status:429});
+  expect(read).toHaveBeenCalledTimes(1);expect(total).not.toHaveBeenCalled();
+ });
+ it('rejects exceeded shared capacity and separates reads and writes',async()=>{
+  const read=vi.fn(async()=>({success:true})),write=vi.fn(async()=>({success:true})),total=vi.fn(async()=>({success:false}));
+  const patch={...env,KODIK_EDGE_READ:{limit:read},KODIK_EDGE_WRITE:{limit:write},KODIK_EDGE_TOTAL:{limit:total}};
+  const req=new Request('https://nyani.uk/api/playback/public-mark/111',{method:'PUT',headers:{'cf-connecting-ip':'192.0.2.1'}});
+  await expect(guardPlaybackEdge(req,patch,new URL(req.url))).rejects.toMatchObject({status:429});
+  expect(write).toHaveBeenCalledTimes(1);expect(read).not.toHaveBeenCalled();
+ });
+ it('groups IPv6 rotations and leaves local preview alone',async()=>{
+  const read=vi.fn(async()=>({success:true})),total=vi.fn(async()=>({success:true}));
+  const patch={...env,KODIK_EDGE_READ:{limit:read},KODIK_EDGE_TOTAL:{limit:total}};
+  for(const ip of ['2001:db8:abcd:12::1','2001:0db8:abcd:0012:ffff:eeee:dddd:cccc']){
+   const req=new Request('https://nyani.uk/api/anime/111/watch-markers',{headers:{'cf-connecting-ip':ip}});
+   await guardPlaybackEdge(req,patch,new URL(req.url));
+  }
+  expect(read.mock.calls[0]).toEqual(read.mock.calls[1]);
+  const local=new Request('http://localhost:8787/api/playback/preview-source/111');
+  await guardPlaybackEdge(local,patch,new URL(local.url));expect(read).toHaveBeenCalledTimes(2);
+ });
+});
+
+it('private playback data and mutations reject guests before touching account data or provider',async()=>{
+ const router=new Router<Ctx>();registerKodikRoutes(router);
+ const protectedPaths:[string,string][]=[['GET','/api/playback/public-time'],['GET','/api/playback/public-progress/111'],['GET','/api/playback/public-resume/111'],['PUT','/api/playback/public-resume/111'],['POST','/api/playback/public-progress/111'],['PUT','/api/playback/public-mark/111']];
+ for(const [method,path] of protectedPaths){
+  const req=new Request('https://nyani.uk'+path,{method,headers:{origin:'https://nyani.uk','content-type':'application/json','cf-connecting-ip':'192.0.2.1'},...(method==='GET'?{}:{body:'{}'})});
+  Object.defineProperty(req,'cf',{value:{country:'UZ'}});
+  const url=new URL(req.url),match=router.match(method,url.pathname)!;
+  await expect(match.h(req,{env,url,exec:{} as ExecutionContext},match.params)).rejects.toMatchObject({status:401});
+ }
 });

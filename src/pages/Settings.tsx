@@ -15,29 +15,37 @@ import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { NotifySettings } from './SettingsNotify';
 import { t } from '../lib/i18n';
+import { BuilderSettings, HomeBlocksSettings } from './SettingsBuilder';
 import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
+import { ShikimoriSettings } from './SettingsShikimori';
 
 export default function Settings() {
   const { user, setUser } = useAuth();
   if (!user) return null;
   return (
-    <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
+    <main className="wrap" style={{ paddingBottom: 64 }}>
       <PageHead title="Настройки" />
-      <SectionNav items={[
-        { id: 's-look', label: t('Оформление') },
-        { id: 's-filters', label: t('Фильтры') },
-        { id: 's-lang', label: t('Язык') },
-        { id: 's-notify', label: t('Уведомления') },
-        { id: 's-tg', label: t('Telegram') },
-        { id: 's-account', label: t('Аккаунт') },
-        { id: 's-security', label: t('Безопасность') },
-        { id: 's-public', label: t('Публичный профиль') },
-        { id: 's-spoilers', label: t('Спойлеры') },
-        { id: 's-data', label: t('Данные') },
-        ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация') }] : []),
-      ]} />
+      <div className="rail-layout">
+      <aside className="rail-side"><SectionNav variant="rail" title="Разделы" items={[
+        { id: 's-look', label: t('Оформление'), icon: <I.palette size={15} /> },
+        { id: 's-builder', label: t('Конструктор'), icon: <I.layers size={15} /> },
+        { id: 's-home', label: t('Главная'), icon: <I.grid size={15} /> },
+        { id: 's-filters', label: t('Фильтры'), icon: <I.eyeOff size={15} /> },
+        { id: 's-lang', label: t('Язык'), icon: <I.globe size={15} /> },
+        { id: 's-notify', label: t('Уведомления'), icon: <I.bell size={15} /> },
+        { id: 's-tg', label: t('Telegram'), icon: <I.send size={15} /> },
+        { id: 's-account', label: t('Аккаунт'), icon: <I.user size={15} /> },
+        { id: 's-security', label: t('Безопасность'), icon: <I.shield size={15} /> },
+        { id: 's-public', label: t('Публичный профиль'), icon: <I.eye size={15} /> },
+        { id: 's-spoilers', label: t('Спойлеры'), icon: <I.lock size={15} /> },
+        { id: 's-data', label: t('Данные'), icon: <I.upload size={15} /> },
+        ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация'), icon: <I.flag size={15} /> }] : []),
+      ]} /></aside>
+      <div className="col" style={{ gap: 18, minWidth: 0 }}>
       <div id="s-look" className="anchor"><AppearanceSettings /></div>
+      <div id="s-builder" className="anchor"><BuilderSettings /></div>
+      <div id="s-home" className="anchor"><HomeBlocksSettings /></div>
       <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
       <div id="s-lang" className="anchor"><LanguageSettings /></div>
       <div id="s-notify" className="anchor"><NotifySettings /></div>
@@ -46,8 +54,10 @@ export default function Settings() {
       <div id="s-security" className="anchor"><SecuritySettings /></div>
       <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
-      <div id="s-data" className="anchor"><Data /></div>
+      <div id="s-data" className="anchor col" style={{ gap: 18 }}><ShikimoriSettings /><Data /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
+      </div>
+      </div>
     </main>
   );
 }
@@ -154,6 +164,42 @@ function Toggle({ on, label, sub, onClick }: { on: boolean; label: string; sub: 
   return <DsToggle on={on} label={label} sub={sub} onChange={onClick} />;
 }
 
+/** Почта аккаунта: нужна для сброса пароля. Меняется только после подтверждения нового адреса. */
+function EmailBlock({ user }: { user: User }) {
+  const toast = useToast();
+  const cfg = useLoad(() => api.get<{ email: boolean }>('/api/auth/config'), []);
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState('');
+  if (!cfg.data?.email && !user.email) return null;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try { const r = await api.put<{ email: string }>('/api/me/email', { email, password: pass }); setSentTo(r.email); setOpen(false); setPass(''); }
+    catch (er: any) { toast({ text: er.message, kind: 'error' }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="set-block">
+      <span className="set-label">Почта</span>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {user.email ? <><b>{user.email}</b>{user.emailVerified ? <span className="pill-ok"><I.check size={12} />подтверждена</span> : <span className="pill-warn">не подтверждена</span>}</> : <span className="muted">Не указана — без неё пароль можно сбросить только через Telegram</span>}
+        {cfg.data?.email && !open ? <button className="btn ghost sm" onClick={() => setOpen(true)}>{user.email ? 'Сменить' : 'Добавить почту'}</button> : null}
+      </div>
+      {sentTo ? <span className="faint" style={{ fontSize: 13 }}>Письмо отправлено на {sentTo}. Адрес сменится, когда ты откроешь ссылку из него.</span> : null}
+      {open ? (
+        <form className="row set-pass" style={{ gap: 10, alignItems: 'flex-end' }} onSubmit={save}>
+          <label className="lbl grow">Новая почта<input className="field" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoFocus /></label>
+          <label className="lbl grow">Текущий пароль<input className="field" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} required /></label>
+          <button className="btn primary" aria-busy={busy} disabled={busy} type="submit">Прислать ссылку</button>
+          <button className="btn ghost" type="button" onClick={() => setOpen(false)}>Отмена</button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
 function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) {
   const toast = useToast();
   const [name, setName] = useState(user.name);
@@ -179,6 +225,7 @@ function Profile({ user, setUser }: { user: User; setUser: (u: User) => void }) 
         <label className="lbl grow">Новый пароль<input className="field" type="password" autoComplete="new-password" value={newP} onChange={(e) => setNewP(e.target.value)} minLength={8} maxLength={1024} required /></label>
         <button className="btn ghost" type="submit">Сменить пароль</button>
       </form>
+      <EmailBlock user={user} />
     </Card>
   );
 }

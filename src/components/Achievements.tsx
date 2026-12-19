@@ -28,6 +28,10 @@ const GLYPH: Record<AchievementId, React.ReactNode> = {
   early: <><path d="M4 18h16M7 18a5 5 0 0 1 10 0" /><path d="M12 5v3M5.6 9.6l1.8 1.4M18.4 9.6l-1.8 1.4M3 14h2M19 14h2" /></>,
   weekend: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /><path d="M13.5 13.5h3v3h-3z" /></>,
   loyal: <path d="M7 12c0-2.2 1.6-4 3.6-4 3.2 0 4.6 8 7.8 8 2 0 3.6-1.8 3.6-4s-1.6-4-3.6-4c-3.2 0-4.6 8-7.8 8C8.6 16 7 14.2 7 12zM2 12c0 2.2 1.6 4 3.6 4" />,
+  hours: <><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4.2l2.8 1.8M9.5 3h5" /></>,
+  favorites: <><path d="M12 19.5s-6.5-4-6.5-9.2a3.7 3.7 0 0 1 6.5-2.4 3.7 3.7 0 0 1 6.5 2.4c0 5.2-6.5 9.2-6.5 9.2z" /><path d="M9.5 11l1.8 1.8 3.2-3.3" /></>,
+  veteran: <><path d="M12 3l7 3v5.5c0 4.2-3 7.4-7 8.5-4-1.1-7-4.3-7-8.5V6z" /><path d="M8.5 11.5l2.5 2.5 4.5-4.5" /></>,
+  author: <><path d="M5 19h4L19.5 8.5l-4-4L5 15z" /><path d="M13.5 6.5l4 4M4 21h16" /></>,
   mentor: <><path d="M3.5 5h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 3v-3H3.5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M18 9h2.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H20v3l-3-3h-5" /></>,
 };
 
@@ -36,7 +40,9 @@ const TIER_COLORS: Record<Tier, [string, string, string]> = {
   1: ['#f0a877', '#8a4a26', '#ffd2b0'],
   2: ['#f2f5fb', '#7e889b', '#ffffff'],
   3: ['#ffe07a', '#b36f12', '#fff2c2'],
-  4: ['#ff7d92', '#7b2fd6', '#ffd6f0'],
+  4: ['#7ff0e0', '#16807a', '#d2fff8'],
+  5: ['#8fd0ff', '#3b3fd8', '#e0f1ff'],
+  6: ['#ff7d92', '#7b2fd6', '#ffd6f0'],
 };
 
 /** Значок: шестигранник с градиентом ступени, рисунок и точки ступеней снизу. */
@@ -56,14 +62,15 @@ export function Badge({ a, size = 64 }: { a: Pick<Achievement, 'id' | 'tier' | '
       <g transform="translate(18 16) scale(1.17)" fill="none" stroke={locked ? '#7d758c' : '#fff'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ filter: locked ? undefined : 'drop-shadow(0 1px 1px #0006)' }}>
         {GLYPH[a.id]}
       </g>
-      {[0, 1, 2, 3].map((i) => <circle key={i} cx={23 + i * 6} cy="50" r="1.8" fill={i < a.tier ? '#fff' : '#ffffff30'} />)}
+      {[0, 1, 2, 3, 4, 5].map((i) => <circle key={i} cx={19.5 + i * 5} cy="50.5" r="1.6" fill={i < a.tier ? '#fff' : '#ffffff30'} />)}
+      {a.tier === 6 ? <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.8" className="ach-shine" /> : null}
     </svg>
   );
 }
 
 type Filter = 'all' | 'open' | 'progress' | 'locked';
 const FILTERS: [Filter, string][] = [['all', 'Все'], ['open', 'Открытые'], ['progress', 'Ближе всего'], ['locked', 'Закрытые']];
-const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#ff7d92'];
+const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#5fe3d0', '#7fb8ff', '#ff7d92'];
 
 /** Карточка уровня: кольцо прогресса, звание, опыт и счётчики ступеней. */
 export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boolean }) {
@@ -85,7 +92,7 @@ export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boo
         <span className="lvl-xp">{xp.toLocaleString('ru-RU')} / {to.toLocaleString('ru-RU')} опыта · до уровня {level + 1} — {(to - xp).toLocaleString('ru-RU')}</span>
         {!compact ? (
           <div className="lvl-tiers">
-            {([1, 2, 3, 4] as Tier[]).map((t) => <span key={t} title={TIER_NAME[t]}><i style={{ background: TIER_DOT[t] }} />{s.tiers[t - 1]}<em>{TIER_NAME[t].toLowerCase()}</em></span>)}
+            {([1, 2, 3, 4, 5, 6] as Tier[]).map((t) => <span key={t} title={TIER_NAME[t]}><i style={{ background: TIER_DOT[t] }} />{s.tiers[t - 1]}<em>{TIER_NAME[t].toLowerCase()}</em></span>)}
             <span className="faint">{s.unlocked} из {s.items.length} открыто</span>
           </div>
         ) : null}

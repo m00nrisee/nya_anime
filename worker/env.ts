@@ -36,6 +36,13 @@ export interface Env {
   ANISKIP_PUBLIC?: string;
   /** Необязательно: Client ID приложения MyAnimeList для импорта списка по нику (секрет) */
   MAL_CLIENT_ID?: string;
+  /** Приложение Shikimori (OAuth) для привязки аккаунта: секреты */
+  SHIKIMORI_CLIENT_ID?: string;
+  SHIKIMORI_CLIENT_SECRET?: string;
+  /** Ключ Resend для писем (подтверждение почты, сброс пароля): секрет */
+  RESEND_API_KEY?: string;
+  /** Необязательно: адрес отправителя, по умолчанию no-reply@nyani.uk */
+  MAIL_FROM?: string;
   /** Бесплатный ключ Google AI Studio: ИИ для топов и гайдов вместо Workers AI */
   GEMINI_API_KEY?: string;
   /** Необязательно: другая модель Gemini */

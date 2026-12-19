@@ -5,6 +5,7 @@ import { Fragment, lazy, Suspense, useEffect } from 'react';
 import { usePrefs } from './lib/prefs';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
+import { SectionLayout } from './components/SectionRail';
 import { useAuth } from './lib/auth';
 import Home from './pages/Home';
 
@@ -14,7 +15,7 @@ const Catalog = lazy(() => import('./pages/Catalog'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Tops = lazy(() => import('./pages/Tops'));
 const Tracker = lazy(() => import('./pages/Tracker'));
-const Top100 = lazy(() => import('./pages/Top100'));
+const Top = lazy(() => import('./pages/Top'));
 const Community = lazy(() => import('./pages/Community'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const People = lazy(() => import('./pages/People'));
@@ -31,6 +32,8 @@ const ImportList = lazy(() => import('./pages/ImportList'));
 const Wrapped = lazy(() => import('./pages/Wrapped'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Login = lazy(() => import('./pages/Login'));
+const VerifyEmail = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.VerifyEmail })));
+const ResetPassword = lazy(() => import('./pages/EmailLink').then((m) => ({ default: m.ResetPassword })));
 const Settings = lazy(() => import('./pages/Settings'));
 const History = lazy(() => import('./pages/History'));
 const Journal = lazy(() => import('./pages/Journal'));
@@ -69,6 +72,7 @@ export default function App() {
       <Header />
       <HolidayDecor />
       <ToTop />
+      <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -81,7 +85,8 @@ export default function App() {
           <Route path="/franchises" element={<Franchises />} />
           <Route path="/franchises/:key" element={<FranchisePage />} />
           <Route path="/calendar" element={<Calendar />} />
-          <Route path="/top100" element={<Top100 />} />
+          <Route path="/top" element={<Top />} />
+          <Route path="/top100" element={<Navigate to="/top" replace />} />
           <Route path="/community" element={<Community />} />
           <Route path="/u/:handle" element={<PublicProfile />} />
           <Route path="/people" element={<People />} />
@@ -105,9 +110,12 @@ export default function App() {
           <Route path="/settings" element={<Private><Settings /></Private>} />
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      </SectionLayout>
     </Fragment>
   );
 }

@@ -7,6 +7,9 @@ import { registerPostRoutes } from './lib/postRoutes';
 import { registerImportRoutes } from './lib/importRoutes';
 import { openSession, registerSecurityRoutes } from './lib/securityRoutes';
 import { registerDesignRoutes } from './lib/designRoutes';
+import { registerShikimoriRoutes } from './lib/shikimori';
+import { registerEmailRoutes, sendVerify } from './lib/emailRoutes';
+import { EMAIL_RE, mailEnabled, maskEmail, normEmail } from './lib/mail';
 import { communityRows, mergeRecommendations } from './lib/recommend';
 import type { Env } from './env';
 import type { AnimeCard, AnimeFull, Status, Top, TopItem } from '../shared/types';
@@ -15,7 +18,7 @@ import { Router, json, body, bad, notFound, HttpError, now, intParam } from './l
 import { DEFAULT_TZ, isTimeZone } from '../shared/timezone';
 import { readUiPrefs } from '../shared/uiPrefs';
 import { createSession, currentUser, destroySession, hashPassword, randomToken, requireUser, userOffset, sha256, safeEqual, readCookie, toUser, userById, type UserRow } from './lib/auth';
-import { getAnime, search, catalog, schedule, recommendations, GENRES } from './lib/yani';
+import { getAnime, search, catalog, schedule, recommendations, GENRES, yani, BANNED_GENRE_IDS, BANNED_GENRES } from './lib/yani';
 import { getEntry, listEntries, toEntry, upsertEntry, entryAsAnime, type EntryRow, logRemoval } from './lib/entries';
 import { buildTop, askAI, claudePrompt, loadTaste, takeAiQuota, toItem, resolveTopCount, savedTopCount } from './lib/ai';
 import { validateBackupHistory } from './lib/backupHistory';
@@ -49,6 +52,8 @@ registerPostRoutes(router);
 registerImportRoutes(router);
 registerSecurityRoutes(router);
 registerDesignRoutes(router);
+registerShikimoriRoutes(router);
+registerEmailRoutes(router);
 registerKodikRoutes(router);
 
 const STATUSES = new Set<Status>(STATUS_ORDER);
@@ -64,8 +69,11 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 
 router.post('/api/auth/register', async (req, { env, url }) => {
   await limitAuth(req, env, 'register');
-  const b = await body<{ login?: string; name?: string; password?: string; tz?: string }>(req);
+  const b = await body<{ login?: string; name?: string; password?: string; tz?: string; email?: string }>(req);
   const login = String(b.login || '').trim();
+  // С настроенной почтой регистрация только с подтверждением адреса: меньше ботов и есть сброс пароля
+  const mail = mailEnabled(env);
+  const email = normEmail(b.email);
   // Пояс из браузера; неизвестный — по умолчанию (Ташкент)
   const tz = isTimeZone(b.tz) ? b.tz : DEFAULT_TZ;
   const password = String(b.password || '');
@@ -73,18 +81,27 @@ router.post('/api/auth/register', async (req, { env, url }) => {
   if (password.length < 8 || password.length > 1024) throw bad('Пароль: от 8 до 1024 символов');
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?').bind(login).first();
   if (exists) throw bad('Такой логин уже занят');
+  if (mail) {
+    if (!EMAIL_RE.test(email)) throw bad('Укажи настоящую почту — на неё придёт ссылка для входа');
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) throw bad('Эта почта уже занята. Если это твой аккаунт — сбрось пароль на странице входа.');
+  }
   const { hash, salt } = await hashPassword(password);
   const name = String(b.name || login).trim().slice(0, 40) || login;
   // Первоначальная настройка разрешена на локальном стенде либо с секретом владельца.
   const local = env.LOCAL_BOOTSTRAP === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const bootstrap = local || (!!env.OWNER_BOOTSTRAP_SECRET && safeEqual(req.headers.get('x-owner-bootstrap') || '', env.OWNER_BOOTSTRAP_SECRET));
-  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
-    .bind(login, name, hash, salt, now(), tz, bootstrap ? 1 : 0)
+  const r = await env.DB.prepare(`INSERT INTO users (login, name, pass_hash, pass_salt, role, created_at, tz, email, email_pending) SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'admin' END, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users) OR ? = 1`)
+    .bind(login, name, hash, salt, now(), tz, mail ? email : null, mail ? 1 : 0, bootstrap ? 1 : 0)
     .run();
   if (!r.meta.changes) throw new HttpError(503, 'Первоначальная настройка сайта не завершена');
   const id = Number(r.meta.last_row_id);
   // Первый пользователь — владелец: загружаем его архив
   if ((await userById(env, id))?.role === 'admin') await seedOwner(env, id);
+  if (mail) {
+    // Письмо не ушло — аккаунт не создаём, чтобы можно было повторить регистрацию
+    try { await sendVerify(env, url.origin, id, login, email); } catch (e) { await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run(); throw e; }
+    return json({ pending: true, email: maskEmail(email) });
+  }
   const cookie = await openSession(env, req, id, url.protocol === 'https:', 'register');
   return json({ user: toUser((await userById(env, id))!) }, { headers: { 'set-cookie': cookie } });
 });
@@ -93,10 +110,11 @@ router.post('/api/auth/login', async (req, { env, url }) => {
   const b = await body<{ login?: string; password?: string }>(req);
   await limitAuth(req, env, 'login', String(b.login || '').trim());
   if (String(b.password || '').length > 1024) throw new HttpError(401, 'Неверный логин или пароль');
-  const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
+  const row = await env.DB.prepare('SELECT id, pass_hash, pass_salt, email, email_pending FROM users WHERE login = ?').bind(String(b.login || '').trim()).first<any>();
   if (!row) throw new HttpError(401, 'Неверный логин или пароль');
   const { hash } = await hashPassword(String(b.password || ''), row.pass_salt);
   if (!safeEqual(hash, row.pass_hash)) throw new HttpError(401, 'Неверный логин или пароль');
+  if (row.email_pending) return json({ error: `Сначала подтверди почту: ссылка в письме на ${maskEmail(row.email)}`, code: 'verify' }, { status: 403 });
   const cookie = await openSession(env, req, row.id, url.protocol === 'https:', 'password');
   return json({ user: toUser((await userById(env, row.id))!) }, { headers: { 'set-cookie': cookie } });
 });
@@ -236,12 +254,24 @@ router.post('/api/me/import', async (req, { env }) => {
 
 // ---------- Тайтлы ----------
 
-router.get('/api/genres', () => json({ genres: GENRES }));
+/** Полный список жанров Yummy с группами (Японские / Классические / Другие), как в их каталоге. */
+router.get('/api/genres', async () => {
+  try {
+    const r = await yani<{ genres: any[]; groups: { title: string; id: number }[] }>('/anime/genres', 24 * 3600);
+    const genres = (r.genres || [])
+      .filter((g) => typeof g?.value === 'number' && typeof g?.title === 'string' && !BANNED_GENRE_IDS.includes(String(g.value)) && !BANNED_GENRES.has(g.title))
+      .map((g) => ({ id: g.value as number, title: g.title as string, group: g.group_id < 0 ? g.group_id as number : null, parent: g.group_id > 0 ? g.group_id as number : null }));
+    if (genres.length < 10) throw new Error('short');
+    return json({ genres, groups: (r.groups || []).map((g) => ({ id: g.id, title: g.title })) });
+  } catch {
+    return json({ genres: GENRES, groups: [] });
+  }
+});
 
 /** Плитки жанров: по три постера самых популярных тайтлов жанра (запросы к Yummy кэшируются). */
 router.get('/api/genres/overview', async () => {
   const lists = await Promise.all(GENRES.map(async (g) => {
-    const p = new URLSearchParams({ sort: 'top', limit: '15', offset: '0' });
+    const p = new URLSearchParams({ sort: 'views', sort_forward: 'false', limit: '15', offset: '0' });
     p.append('genres', String(g.id));
     return catalog(p).catch(() => []);
   }));
@@ -287,14 +317,19 @@ const HOOKS = new Map((top100 as any[]).map((t) => [t.id, t.hooks]));
 router.get('/api/anime/catalog', async (req, { env, url }) => {
   const sp = url.searchParams;
   const p = new URLSearchParams();
-  const sort = sp.get('sort') || 'top';
-  if (!['top', 'rating', 'views', 'year', 'title', 'id'].includes(sort)) throw bad('sort');
+  // «popular» — как на Yummy: больше всего просмотров сверху. У Yummy views/rating/year по умолчанию идут по возрастанию,
+  // поэтому для них явно разворачиваем порядок. «top» — их собственный топ (лучшие сверху уже при прямом порядке).
+  const want = sp.get('sort') || 'popular';
+  if (!['popular', 'top', 'rating', 'views', 'year', 'title', 'id'].includes(want)) throw bad('sort');
+  const sort = want === 'popular' ? 'views' : want;
   p.set('sort', sort);
-  if (sp.get('forward') === '0' || sort === 'year' || sort === 'id') p.set('sort_forward', 'false');
+  const desc = sort === 'views' || sort === 'rating' || sort === 'year' || sort === 'id';
+  if (sp.get('forward') === '1' ? false : sp.get('forward') === '0' || desc) p.set('sort_forward', 'false');
   p.set('limit', String(intParam(sp.get('limit'), 36, 1, 100)));
   p.set('offset', String(intParam(sp.get('offset'), 0, 0, 100000)));
   if (sp.get('q')) p.set('q', sp.get('q')!.slice(0, 80));
   for (const g of sp.getAll('genres')) if (/^\d+$/.test(g)) p.append('genres', g);
+  for (const g of sp.getAll('exclude_genres').slice(0, 30)) if (/^\d+$/.test(g)) p.append('exclude_genres', g);
   for (const t of sp.getAll('types')) if (['tv', 'movie', 'ova', 'ona', 'special'].includes(t)) p.append('types', t);
   for (const s of sp.getAll('status')) if (['released', 'ongoing', 'announcement'].includes(s)) p.append('status', s);
   for (const k of ['ep_from', 'ep_to', 'from_year', 'to_year']) if (sp.get(k)) p.set(k, String(intParam(sp.get(k), 0, 0, 10000)));
@@ -310,12 +345,27 @@ router.get('/api/anime/catalog', async (req, { env, url }) => {
         status: null, statusAlias: null, rating: null, genres: t.genres, episodes: null,
       }));
   } else items = await catalog(p);
+  // В списке каталога Yummy не отдаёт серии: для онгоингов берём их из расписания (оно кэшируется)
+  if (items.some((a) => !a.episodes && a.statusAlias === 'ongoing')) {
+    const sched = await schedule(true).catch(() => []);
+    const by = new Map<number, { count: number; aired: number; next: number | null; prev: number | null }>();
+    for (const x of sched) {
+      const e = by.get(x.id) || { count: x.total || 0, aired: 0, next: null, prev: null };
+      if (x.aired) { e.aired = Math.max(e.aired, x.episode); e.prev = x.next; } else { e.next = x.next; e.aired = Math.max(e.aired, x.episode - 1); }
+      by.set(x.id, e);
+    }
+    items = items.map((a) => (!a.episodes && by.has(a.id) ? { ...a, episodes: by.get(a.id)! } : a));
+  }
   const u = await currentUser(req, env);
   const mine: Record<number, { status: Status; episode: number }> = {};
   if (u && items.length) {
+    // D1 принимает не больше 100 параметров в запросе: делим на части
     const ids = items.map((a) => a.id);
-    const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${ids.map(() => '?').join(',')})`).bind(u.id, ...ids).all<any>()).results;
-    for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+    for (let i = 0; i < ids.length; i += 90) {
+      const part = ids.slice(i, i + 90);
+      const rows = (await env.DB.prepare(`SELECT anime_id, status, episode FROM entries WHERE user_id = ? AND anime_id IN (${part.map(() => '?').join(',')})`).bind(u.id, ...part).all<any>()).results;
+      for (const r of rows) mine[r.anime_id] = { status: r.status, episode: r.episode };
+    }
   }
   if (sp.get('hide_watched') === '1') items = items.filter((a) => mine[a.id]?.status !== 'completed');
   return json({ items: items.map((a) => ({ ...a, hooks: HOOKS.get(a.id) ?? null, mine: mine[a.id] ?? null })) });
@@ -336,8 +386,9 @@ router.get('/api/anime/:id', async (req, { env }, { id }) => {
       .bind(a.episodes?.count || null, a.episodes?.aired ?? null, a.poster, a.title, u!.id, a.id)
       .run();
   }
-  const t = (top100 as any[]).find((x) => x.id === a.id);
-  return json({ anime: a, entry: e ? toEntry(e) : null, archive: t ? { rank: t.rank, hooks: t.hooks, why: t.why, mal: t.mal } : null });
+  // Избранное без статуса в списке
+  const favOnly = u && !e ? !!(await env.DB.prepare('SELECT 1 FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(u.id, a.id).first()) : false;
+  return json({ anime: a, entry: e ? toEntry(e) : null, favOnly });
 });
 
 /** Похожие тайтлы по рекомендациям Yummy. */
@@ -443,11 +494,45 @@ router.post('/api/entries/:id/plus', async (req, { env }, { id }) => {
   return json({ entry: await plusOne(env, u.id, id) });
 });
 
+/** Избранное: у тайтла в списке — отметка в записи, без списка — отдельная строка. */
+router.put('/api/favorites/:id', async (req, { env }, { id }) => {
+  const u = await requireUser(req, env);
+  const b = await body<{ on?: unknown }>(req);
+  if (typeof b.on !== 'boolean') throw bad('on');
+  const animeId = Number(id);
+  if (!Number.isSafeInteger(animeId) || animeId <= 0) throw bad('id');
+  const prev = await getEntry(env, u.id, animeId);
+  if (prev) {
+    const a = await getAnime(animeId).catch(() => null);
+    if (!a) throw notFound('Тайтл не найден');
+    const entry = await upsertEntry(env, u.id, a, { favorite: b.on });
+    return json({ entry, favorite: b.on });
+  }
+  if (!b.on) {
+    await env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(u.id, animeId).run();
+    return json({ entry: null, favorite: false });
+  }
+  const a = await getAnime(animeId).catch(() => null);
+  if (!a) throw notFound('Тайтл не найден');
+  await env.DB.prepare('INSERT OR IGNORE INTO fav_only (user_id, anime_id, title, url, poster, kind, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(u.id, a.id, a.title, a.url, a.poster, a.kind, a.year, now()).run();
+  return json({ entry: null, favorite: true });
+});
+
+router.get('/api/favorites/only', async (req, { env }) => {
+  const u = await requireUser(req, env);
+  const rows = (await env.DB.prepare('SELECT anime_id, title, url, poster, kind, year, created_at FROM fav_only WHERE user_id = ? ORDER BY created_at DESC LIMIT 500').bind(u.id).all<any>()).results;
+  return json({ items: rows.map((r) => ({ animeId: r.anime_id, title: r.title, url: r.url, poster: r.poster, kind: r.kind, year: r.year, addedAt: r.created_at })) });
+});
+
 router.del('/api/entries/:id', async (req, { env }, { id }) => {
   const u = await requireUser(req, env);
   const prev = await getEntry(env, u.id, Number(id));
   if (prev) await logRemoval(env, u.id, prev, now());
   await env.DB.prepare('DELETE FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, Number(id)).run();
+  // Убрали из списка, но тайтл в избранном — сердечко остаётся
+  if (prev?.favorite_at) await env.DB.prepare('INSERT OR IGNORE INTO fav_only (user_id, anime_id, title, url, poster, kind, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(u.id, prev.anime_id, prev.title, prev.url, prev.poster, prev.kind, prev.year, prev.favorite_at).run();
   return json({ ok: true });
 });
 
@@ -461,6 +546,22 @@ router.get('/api/stats', async (req, { env }) => {
     ).bind(userOffset(u), u.id, now() - 370 * 86400).all<any>(),
     env.DB.prepare("SELECT genres, score FROM entries WHERE user_id = ? AND status IN ('completed','watching')").bind(u.id).all<any>(),
   ]);
+  // Рабочая панель трекера: сегодня, неделя, текущая серия дней и сколько осталось досмотреть
+  const off = userOffset(u);
+  const today = Math.floor((now() + off) / 86400);
+  const weekStart = today - ((today + 3) % 7); // понедельник (1 января 1970 — четверг)
+  const [dayRows, backlog] = await Promise.all([
+    env.DB.prepare('SELECT (at + ?2) / 86400 AS d, COUNT(*) AS n FROM watch_log WHERE user_id = ?1 AND at > ?3 AND filler_skipped = 0 GROUP BY d ORDER BY d DESC')
+      .bind(u.id, off, now() - 400 * 86400).all<{ d: number; n: number }>(),
+    env.DB.prepare(`SELECT SUM(MAX(0, COALESCE(episodes_aired, episodes_total, episode) - episode)) AS eps,
+        SUM(MAX(0, COALESCE(episodes_aired, episodes_total, episode) - episode) * COALESCE(duration_min, 24)) AS mins, COUNT(*) AS titles
+      FROM entries WHERE user_id = ? AND status IN ('watching', 'paused')`).bind(u.id).first<{ eps: number | null; mins: number | null; titles: number }>(),
+  ]);
+  const byDay = new Map(dayRows.results.map((r) => [r.d, r.n]));
+  let streakNow = 0;
+  // Серия не рвётся, пока сегодня ещё не смотрел: считаем от вчера
+  for (let d = byDay.has(today) ? today : today - 1; byDay.has(d); d--) streakNow++;
+  const week = Array.from({ length: 7 }, (_, i) => byDay.get(weekStart + i) ?? 0);
   const g = new Map<string, number>();
   for (const r of genres.results) for (const x of JSON.parse(r.genres || '[]') as string[]) if (!['Сёнэн', 'Сэйнэн', 'Сёдзё', 'Дзёсэй'].includes(x)) g.set(x, (g.get(x) || 0) + 1);
   return json({
@@ -470,6 +571,10 @@ router.get('/api/stats', async (req, { env }) => {
     avgScore: totals?.avg ? Math.round(totals.avg * 10) / 10 : null,
     months: months.results,
     genres: [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, n]) => ({ name, n })),
+    today: byDay.get(today) ?? 0,
+    week,
+    streakNow,
+    backlog: { episodes: backlog?.eps || 0, hours: Math.round((backlog?.mins || 0) / 60), titles: backlog?.titles || 0 },
   });
 });
 

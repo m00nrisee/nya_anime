@@ -1,4 +1,5 @@
 // Безопасность аккаунта: активные сеансы, журнал входов, ключи доступа (WebAuthn) и сброс пароля через Telegram.
+import { issueToken, MAILS, mailEnabled, normEmail, sendMail } from './mail';
 import type { Env } from '../env';
 import type { Ctx } from '../routes';
 import { HttpError, bad, body, json, now, type Router } from './http';
@@ -227,13 +228,19 @@ export function registerSecurityRoutes(router: Router<Ctx>) {
   });
 
   // ---------- Сброс пароля через Telegram ----------
-  const SAME_ANSWER = { ok: true, message: 'Если к аккаунту привязан Telegram, код уже там. Он действует 15 минут.' };
-  router.post('/api/auth/reset/start', async (req, { env }) => {
-    const login = String((await body<{ login?: string }>(req)).login || '').trim();
+  const SAME_ANSWER = { ok: true, message: 'Если к аккаунту привязана почта или Telegram, мы отправили туда ссылку или код. Код из Telegram действует 15 минут, ссылка из письма — 30.' };
+  router.post('/api/auth/reset/start', async (req, { env, url }) => {
+    const login = String((await body<{ login?: string }>(req)).login || '').trim().slice(0, 254);
     await limitAuth(req, env, 'login', 'reset:' + login);
-    if (!login) throw bad('Введи логин');
-    const u = await env.DB.prepare('SELECT id, tg_chat_id FROM users WHERE login = ?').bind(login).first<{ id: number; tg_chat_id: number | null }>();
-    // Ответ одинаковый, есть аккаунт или нет — чтобы нельзя было перебирать логины
+    if (!login) throw bad('Введи логин или почту');
+    // Можно ввести логин или почту
+    const u = await env.DB.prepare(`SELECT id, login, tg_chat_id, email, email_verified_at, email_pending FROM users WHERE ${login.includes('@') ? 'email = ?' : 'login = ?'}`)
+      .bind(login.includes('@') ? normEmail(login) : login).first<{ id: number; login: string; tg_chat_id: number | null; email: string | null; email_verified_at: number | null; email_pending: number }>();
+    // Ответ одинаковый, есть аккаунт или нет — чтобы нельзя было перебирать логины и адреса
+    if (u?.email && (u.email_verified_at || u.email_pending) && mailEnabled(env)) {
+      const sent = await limitAction(env, 'reset:mail:' + u.id, 3, 3600, '').then(() => true, () => false);
+      if (sent) await issueToken(env, u.id, 'reset', u.email).then((raw) => sendMail(env, u.email!, MAILS.reset(url.origin + '/reset-password?token=' + raw, u.login))).catch(() => console.warn('Reset mail failed'));
+    }
     if (!u || !u.tg_chat_id || !env.TELEGRAM_BOT_TOKEN) return json(SAME_ANSWER);
     await limitAction(env, 'reset:' + u.id, 3, 3600, 'Код уже отправлен. Новый можно запросить через час.');
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');

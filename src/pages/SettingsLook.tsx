@@ -79,7 +79,7 @@ type DesignItem = { id: number; name: string; data: DesignData; installs: number
 
 function Dots({ d }: { d: DesignData }) {
   const bg = d.theme === 'light' ? '#f6f3fb' : d.theme === 'oled' ? '#000' : '#17141f';
-  return <span className="ds-dots" aria-hidden="true"><span style={{ background: bg }} /><span style={{ background: ACCENTS[d.accent].main }} /><span style={{ background: ACCENTS[d.accent].pale }} /></span>;
+  return <span className="ds-dots" aria-hidden="true"><span style={{ background: bg }} /><span style={{ background: d.accentHex || ACCENTS[d.accent].main }} /><span style={{ background: d.accentHex ? `color-mix(in srgb, ${d.accentHex} 30%, #fff)` : ACCENTS[d.accent].pale }} /></span>;
 }
 
 /** Оформления других людей: можно поставить себе одним нажатием или поделиться своим. */

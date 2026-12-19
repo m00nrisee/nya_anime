@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { I, Poster } from './ui';
 import { t } from '../lib/i18n';
@@ -80,7 +80,8 @@ export const PICKS_TABS = [{ to: '/collections', label: 'Коллекции' }, 
 export const HISTORY_TABS = [{ to: '/history', label: 'Просмотры' }, { to: '/journal', label: 'Журнал' }, { to: '/wrapped', label: 'Итоги года' }];
 
 /** Липкая навигация по разделам длинной страницы: подсвечивает раздел, который сейчас на экране. */
-export function SectionNav({ items, side }: { items: { id: string; label: string; count?: ReactNode }[]; side?: ReactNode }) {
+/** Какой раздел страницы сейчас на экране. */
+function useActiveSection(items: { id: string }[]) {
   const [active, setActive] = useState(items[0]?.id);
   const key = items.map((i) => i.id).join(',');
   useEffect(() => {
@@ -97,18 +98,74 @@ export function SectionNav({ items, side }: { items: { id: string; label: string
     return () => window.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const go = (id: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    const el = document.getElementById(id);
-    if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
-    history.replaceState(null, '', '#' + id);
-  };
+  return active;
+}
+
+const goTo = (id: string) => (e: React.MouseEvent) => {
+  e.preventDefault();
+  const el = document.getElementById(id);
+  if (!el) return;
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+  history.replaceState(null, '', '#' + id);
+};
+
+type NavItem = { id: string; label: string; count?: ReactNode; icon?: ReactNode };
+
+/**
+ * Навигация по блокам страницы.
+ * bar — липкая полоса сверху; rail — вертикальный список сбоку (в боковой колонке страницы),
+ * а на узком экране — плавающая кнопка внизу с названием текущего блока.
+ */
+export function SectionNav({ items, side, variant = 'bar', title = 'На этой странице' }: { items: NavItem[]; side?: ReactNode; variant?: 'bar' | 'rail'; title?: string }) {
+  const active = useActiveSection(items);
+  const [open, setOpen] = useState(false);
+  const fab = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!fab.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+  if (variant === 'rail') {
+    const idx = Math.max(0, items.findIndex((i) => i.id === active));
+    const cur = items[idx];
+    return (
+      <>
+        <nav className="sec-rail" aria-label="Разделы страницы">
+          <div className="sec-rail-h">{t(title)}</div>
+          <div className="sec-rail-list" style={{ ['--rail-i' as string]: idx, ['--rail-n' as string]: items.length }}>
+            {items.map((i) => (
+              <a key={i.id} href={'#' + i.id} onClick={goTo(i.id)} aria-current={active === i.id ? 'true' : undefined}>
+                <span className="sec-rail-ico">{i.icon ?? <span className="sec-rail-dot" />}</span>
+                <span className="grow">{t(i.label)}</span>
+                {i.count !== undefined && i.count !== null ? <span className="sec-rail-n">{i.count}</span> : null}
+              </a>
+            ))}
+          </div>
+        </nav>
+        <div ref={fab} className="sec-fab">
+          {open ? (
+            <div className="sec-fab-menu" role="menu">
+              {items.map((i) => (
+                <a key={i.id} role="menuitem" href={'#' + i.id} aria-current={active === i.id ? 'true' : undefined} onClick={(e) => { setOpen(false); goTo(i.id)(e); }}>
+                  <span className="sec-rail-ico">{i.icon ?? <span className="sec-rail-dot" />}</span>{t(i.label)}
+                </a>
+              ))}
+            </div>
+          ) : null}
+          <button type="button" className="sec-fab-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <I.list size={15} /><span>{cur ? t(cur.label) : t('Разделы')}</span><span className="faint">{idx + 1}/{items.length}</span>
+          </button>
+        </div>
+      </>
+    );
+  }
   return (
     <nav className="sec-nav" aria-label="Разделы страницы">
       <div className="sec-nav-in">
         {items.map((i) => (
-          <a key={i.id} href={'#' + i.id} onClick={go(i.id)} aria-current={active === i.id ? 'true' : undefined}>
+          <a key={i.id} href={'#' + i.id} onClick={goTo(i.id)} aria-current={active === i.id ? 'true' : undefined}>
             {t(i.label)}{i.count !== undefined && i.count !== null ? <span className="faint">{i.count}</span> : null}
           </a>
         ))}

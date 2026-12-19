@@ -113,18 +113,19 @@ export default function Title() {
   const meta = [a.kind, a.year, total ? (a.statusAlias === 'ongoing' && a.episodes?.aired ? `${a.episodes.aired} из ${a.episodes.count || '?'} серий` : eps(total)) : null, a.status, a.minAge].filter(Boolean);
   const localWatch=!!InlineWatch&&user?.role==='admin';
   const nav = [
-    ...(localWatch?[{id:'t-watch',label:'Смотреть'}]:[]),
-    ...(!single ? [{ id: 't-guide', label: 'Серии' }] : []),
-    ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length }] : []),
-    { id: 't-similar', label: 'Похожие' },
-    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение' }] : []),
+    { id: 't-top', label: 'О тайтле', icon: <I.info size={15} /> },
+    ...(localWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
+    ...(!single ? [{ id: 't-guide', label: 'Серии', icon: <I.list size={15} /> }] : []),
+    ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length, icon: <I.layers size={15} /> }] : []),
+    { id: 't-similar', label: 'Похожие', icon: <I.grid size={15} /> },
+    ...(!prefs.hideComments ? [{ id: 't-comments', label: 'Обсуждение', icon: <I.chat size={15} /> }] : []),
   ];
 
   return (
     <div className="page">
       <Ambient src={a.posterFull || fullPoster(a.poster)} />
       <main className="wrap col" style={{ gap: 28, paddingTop: 28, paddingBottom: 64 }}>
-        <section className="t-hero">
+        <section className="t-hero anchor" id="t-top">
           <Poster src={a.posterFull || a.poster} alt={'Постер «' + a.title + '»'} className="t-poster" />
           <div className="col" style={{ gap: 14, minWidth: 0 }}>
             <div className="col t-headblock" style={{ gap: 6 }}>
@@ -164,7 +165,6 @@ export default function Title() {
         </section>
 
         {localWatch&&InlineWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
-        <SectionNav items={nav} />
 
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
@@ -173,6 +173,7 @@ export default function Title() {
             {!prefs.hideComments ? <section id="t-comments" className="anchor"><Comments key={'c' + a.id} animeId={a.id} /></section> : null}
           </div>
           <aside className="t-aside">
+            <SectionNav items={nav} variant="rail" />
             <section className="card pad col" style={{ gap: 10 }}>
               <h2 className="h3">Информация</h2>
               <Facts a={a} />

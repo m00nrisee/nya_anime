@@ -22,21 +22,23 @@ export default function Settings() {
   const { user, setUser } = useAuth();
   if (!user) return null;
   return (
-    <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
+    <main className="wrap" style={{ paddingBottom: 64 }}>
       <PageHead title="Настройки" />
-      <SectionNav items={[
-        { id: 's-look', label: t('Оформление') },
-        { id: 's-filters', label: t('Фильтры') },
-        { id: 's-lang', label: t('Язык') },
-        { id: 's-notify', label: t('Уведомления') },
-        { id: 's-tg', label: t('Telegram') },
-        { id: 's-account', label: t('Аккаунт') },
-        { id: 's-security', label: t('Безопасность') },
-        { id: 's-public', label: t('Публичный профиль') },
-        { id: 's-spoilers', label: t('Спойлеры') },
-        { id: 's-data', label: t('Данные') },
-        ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация') }] : []),
-      ]} />
+      <div className="rail-layout">
+      <aside className="rail-side"><SectionNav variant="rail" title="Разделы" items={[
+        { id: 's-look', label: t('Оформление'), icon: <I.palette size={15} /> },
+        { id: 's-filters', label: t('Фильтры'), icon: <I.eyeOff size={15} /> },
+        { id: 's-lang', label: t('Язык'), icon: <I.globe size={15} /> },
+        { id: 's-notify', label: t('Уведомления'), icon: <I.bell size={15} /> },
+        { id: 's-tg', label: t('Telegram'), icon: <I.send size={15} /> },
+        { id: 's-account', label: t('Аккаунт'), icon: <I.user size={15} /> },
+        { id: 's-security', label: t('Безопасность'), icon: <I.shield size={15} /> },
+        { id: 's-public', label: t('Публичный профиль'), icon: <I.eye size={15} /> },
+        { id: 's-spoilers', label: t('Спойлеры'), icon: <I.lock size={15} /> },
+        { id: 's-data', label: t('Данные'), icon: <I.upload size={15} /> },
+        ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация'), icon: <I.flag size={15} /> }] : []),
+      ]} /></aside>
+      <div className="col" style={{ gap: 18, minWidth: 0 }}>
       <div id="s-look" className="anchor"><AppearanceSettings /></div>
       <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
       <div id="s-lang" className="anchor"><LanguageSettings /></div>
@@ -48,6 +50,8 @@ export default function Settings() {
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
       <div id="s-data" className="anchor"><Data /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
+      </div>
+      </div>
     </main>
   );
 }

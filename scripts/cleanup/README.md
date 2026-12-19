@@ -24,11 +24,11 @@
 
    Сохрани показанный bookmark — по нему можно вернуть базу на момент до очистки.
 
-2. Пробный прогон — ничего не меняет, показывает количество и список остальных аккаунтов.
+2. Пробный прогон (через `--command`: с `--file` wrangler не показывает результаты запросов) — ничего не меняет, показывает количество и список остальных аккаунтов.
    Проверь, что `owner_found` = 1:
 
    ```bash
-   npx wrangler d1 execute nya --remote --file scripts/cleanup/1-dry-run.sql
+   npx wrangler d1 execute nya --remote --json --command="$(grep -v '^ *--' scripts/cleanup/1-dry-run.sql)"
    ```
 
 3. Удаление тестового контента:

@@ -127,7 +127,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  },[source.animeId,source.episode,source.trackId,apiBase,session.confirmed,duration]);
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen">
-   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen 'none'; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
+   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
    {startBlocked?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
    {nextReady?<button type="button" className="watch-next-overlay" onClick={()=>{
     const s=current.current;if(finished.current||!canAdvance||!s.confirmed||!s.checkpoint||s.pendingSkip||s.endedEvent)return;
@@ -224,12 +224,6 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   onComplete(cp,advance,s);
  }
  const show=source?.episode===episode&&source.trackId===track?source:null;
- const stage=useRef<HTMLDivElement>(null);
- const [full,setFull]=useState(false),[fullError,setFullError]=useState(false);
- useEffect(()=>{const change=()=>setFull(document.fullscreenElement===stage.current);document.addEventListener('fullscreenchange',change);return()=>document.removeEventListener('fullscreenchange',change);},[]);
-
- async function toggleFullscreen(){try{setFullError(false);if(document.fullscreenElement===stage.current)await document.exitFullscreen();else if(stage.current?.requestFullscreen)await stage.current.requestFullscreen();else setFullError(true);}catch{setFullError(true);}}
-
  return <div className="watch-provider">
   <div className="watch-topbar">
    <div className="watch-track">
@@ -237,14 +231,12 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
    </div>
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
-  <div ref={stage} className="watch-stage">
+  <div className="watch-stage">
   {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>
    {!busy&&(error||catalog?.state!=='available')?<button className="btn ghost sm" onClick={()=>track&&tracks.some(t=>t.id===track)?void openFor(episode,track):void load()}>Повторить</button>:null}
   </div></div>}
-  {(show||full)?<button type="button" className="watch-fullscreen-toggle" aria-label={full?'Выйти из полноэкранного режима':'На весь экран'} title={full?'Выйти из полноэкранного режима':'На весь экран'} onClick={()=>void toggleFullscreen()}>{full?'×':'⛶'}</button>:null}
-  {fullError?<span className="watch-fullscreen-error" role="status">Полноэкранный режим недоступен в этом браузере</span>:null}
   </div>
   {show&&error?<p className="err watch-player-error" role="alert">{error}</p>:null}
  </div>;

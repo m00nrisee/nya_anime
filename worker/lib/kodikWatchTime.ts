@@ -4,7 +4,7 @@ import type {SkipSegment} from '../../shared/skipTimes';
 export function measuredTime(cp:PlaybackCheckpoint,segments:readonly SkipSegment[]){
  const played=normalizePlayed(cp.played,cp.duration);
  const skip=(cp.approvedSkips??[]).filter(([from,to])=>segments.some(s=>(s.kind==='op'||s.kind==='ed')&&from>=s.start&&to<=s.end));
- const tail=validatedTail(cp.tailSkipped,cp.duration,cp.position);
+ const tail=validatedTail(cp.tailSkipped,cp.duration,cp.position,segments);
  const length=(ranges:readonly (readonly [number,number])[])=>Math.floor(ranges.reduce((sum,[from,to])=>sum+to-from,0));
  return {playedSeconds:length(played),creditedSeconds:length(normalizePlayed([...played,...skip,...(tail?[tail]:[])],cp.duration))};
 }

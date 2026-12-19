@@ -30,7 +30,8 @@
   },
   "vars": {
     "SITE_URL": "https://nyani.uk",
-    "AI_DAILY_LIMIT": "30"
+    "AI_DAILY_LIMIT": "30",
+    "ANISKIP_PUBLIC": "1"
   },
   "observability": { "enabled": true }
 }

@@ -4,6 +4,7 @@ import {Router,json,bad,notFound,HttpError} from './http';
 import {requireUser,sha256} from './auth';
 import {getAnime} from './yani';
 import { lookupAniSkip } from './aniskip';
+import {validatedTail,parseTerminalRange} from '../../shared/playbackProgress';
 import { validVideoDuration } from '../../shared/skipTimes';
 import { readWatchMarkers } from '../../shared/watchNavigation';
 import { parseKodikResume } from '../../shared/kodikResume';
@@ -127,10 +128,11 @@ router.post(path('progress/:id'),async(req,{env,url},{id})=>{
   if(typeof c.trackId!=='string'||!/^\d{1,10}$/.test(c.trackId)||!posInt(c.season)||!validVideoDuration(c.duration))throw bad('Некорректный источник');
   const source=await lookupKodikSource({animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:cfg.country},cfg.token,c.episode,c.trackId,cfg.origins,fetcher(env));
   if(source.state!=='available'||source.season!==c.season)throw new HttpError(409,'Источник не подтверждён');
-  if(Array.isArray(c.approvedSkips)&&c.approvedSkips.length){
+  if(c.tailSkipped!==undefined&&!parseTerminalRange(c.tailSkipped,c.duration,Number(c.position)))throw bad('Некорректный пропуск конца серии');
+  if((Array.isArray(c.approvedSkips)&&c.approvedSkips.length)||(c.tailSkipped!==undefined&&!validatedTail(c.tailSkipped,c.duration,Number(c.position)))){
    const times=skipEnabled(env)&&a.malId?await lookupAniSkip(a.malId,c.episode,c.duration).catch(()=>null):null;
    if(times?.state==='available')skipTimes.set(c.episode,{duration:times.duration,segments:times.segments});
-   else c.approvedSkips=[]; // still mark terminal episode; unverifiable time contributes nothing
+   else {c.approvedSkips=[];if(!validatedTail(c.tailSkipped,c.duration,Number(c.position)))delete c.tailSkipped;} // unavailable verification is not credited
   }
  }
  const plan=planKodikProgress([c],{...history,aired,markers,nominalSeconds:a.durationMin?a.durationMin*60:null,skipTimes});
@@ -216,7 +218,7 @@ router.put(path('resume/:id'),async(req,{env,url},{id})=>{
   const observed=w&&parseKodikResume(w.checkpoint);
   if(!w||typeof w.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(w.id)||!observed||Math.abs(observed.duration-checkpoint.duration)>.25)throw bad('Некорректная сессия просмотра');
   let segments:readonly import('../../shared/skipTimes').SkipSegment[]=[];
-  if(observed.approvedSkips?.length&&skipEnabled(env)&&c.malId){
+  if((observed.approvedSkips?.length||(observed.tailSkipped&&!validatedTail(observed.tailSkipped,observed.duration,observed.position)))&&skipEnabled(env)&&c.malId){
    const times=await lookupAniSkip(c.malId,s.ep,observed.duration).catch(()=>null);
    if(times?.state==='available'&&Math.abs(times.duration-observed.duration)<=.25)segments=times.segments;
   }

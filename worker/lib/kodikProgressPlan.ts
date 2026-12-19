@@ -55,7 +55,8 @@ function playedClaim(c:Record<string,unknown>,ctx:KodikProgressContext,episode:n
    if(!actual.segments.some(s=>(s.kind==='op'||s.kind==='ed')&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end<=duration+.25&&s.end-s.start<=300&&s.end>s.start&&from>=s.start&&to<=s.end))return null;
   }
  }
- const tail=validatedTail(c.tailSkipped,duration,c.position);
+ const actual=ctx.skipTimes.get(episode);
+ const tail=validatedTail(c.tailSkipped,duration,c.position,actual&&Math.abs(actual.duration-duration)<=.25?actual.segments:[]);
  if(c.tailSkipped!==undefined&&!tail)return null;
  const covered=normalizePlayed([...played,...skips,...(tail?[tail]:[])],duration).reduce((n,[a,b])=>n+b-a,0);
  // The terminal event marks the episode; only observed/verified ranges add time.

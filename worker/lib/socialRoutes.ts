@@ -55,12 +55,14 @@ export function registerSocialRoutes(router:Router<Ctx>){
   catch(e){if(String(e).includes('UNIQUE'))throw new HttpError(409,'Этот псевдоним уже занят');throw e;}
   return json(await me(env,u.id));
  });
- router.get('/api/social/discover',async(_req,{env,url})=>{
+ router.get('/api/social/discover',async(req,{env,url})=>{
   const q=normalizeQuery(url.searchParams.get('q'));
+  // Себя в поиске людей не показываем
+  const me=(await currentUser(req,env))?.id??0;
   if(q.length===1)return json({items:[],nextCursor:null});
   // Курсор — псевдоним последнего профиля предыдущей страницы (сортировка по псевдониму)
   const after=publicHandle(url.searchParams.get('after')??'')??'';
-  const r=await env.DB.prepare('SELECT handle,display_name,avatar FROM social_profiles WHERE enabled=1 AND moderated=0 AND handle>?2 AND (?1=\'\' OR instr(COALESCE(search_name,lower(handle)),?1)>0) ORDER BY handle LIMIT ?3').bind(q,after,DISCOVER_PAGE+1).all<Row>();
+  const r=await env.DB.prepare('SELECT handle,display_name,avatar FROM social_profiles WHERE enabled=1 AND moderated=0 AND user_id<>?4 AND handle>?2 AND (?1=\'\' OR instr(COALESCE(search_name,lower(handle)),?1)>0) ORDER BY handle LIMIT ?3').bind(q,after,DISCOVER_PAGE+1,me).all<Row>();
   const page=r.results.slice(0,DISCOVER_PAGE);
   return json({items:page.map(x=>({...identity(x),avatar:x.avatar??null})),nextCursor:r.results.length>DISCOVER_PAGE?page[page.length-1].handle:null});
  });

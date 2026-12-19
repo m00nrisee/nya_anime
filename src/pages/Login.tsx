@@ -7,6 +7,7 @@ import { browserZone } from '../lib/zone';
 import { useAuth } from '../lib/auth';
 import { loginWithPasskey, passkeysSupported } from '../lib/passkey';
 import { I } from '../components/ui';
+import { t } from '../lib/i18n';
 
 export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const { setUser } = useAuth();
@@ -62,32 +63,32 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
       <Ambient />
       <main className="wrap" style={{ display: 'flex', justifyContent: 'center', paddingTop: 72 }}>
         <form onSubmit={resetSubmit} className="card col login-card">
-          <h1 className="h2" style={{ fontSize: 24 }}>Новый пароль</h1>
+          <h1 className="h2" style={{ fontSize: 24 }}>{t('Новый пароль')}</h1>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            {reset === 'ask' ? 'Пришлём шестизначный код в Telegram, если он привязан к аккаунту. Без Telegram сбросить пароль пока может только владелец сайта.' : info}
+            {reset === 'ask' ? t('Пришлём шестизначный код в Telegram, если он привязан к аккаунту. Без Telegram сбросить пароль пока может только владелец сайта.') : info}
           </p>
           <label className="lbl">
-            Логин
+            {t('Логин')}
             <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={32} autoFocus={reset === 'ask'} readOnly={reset === 'code'} />
           </label>
           {reset === 'code' ? (
             <>
               <label className="lbl">
-                Код из Telegram
+                {t('Код из Telegram')}
                 <input className="field code-field" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required minLength={6} maxLength={6} autoFocus placeholder="000000" />
               </label>
               <label className="lbl">
-                Новый пароль
+                {t('Новый пароль')}
                 <input className="field" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={1024} />
-                <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>Не короче 8 символов. Все остальные сеансы завершатся.</span>
+                <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Не короче 8 символов. Все остальные сеансы завершатся.')}</span>
               </label>
             </>
           ) : null}
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? 'Секунду…' : reset === 'ask' ? 'Прислать код' : 'Сохранить и войти'}</button>
+          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reset === 'ask' ? t('Прислать код') : t('Сохранить и войти')}</button>
           <div className="row" style={{ justifyContent: 'space-between', fontSize: 14 }}>
-            <button type="button" className="link-btn" onClick={() => { setReset(null); setErr(''); setCode(''); }}>← Ко входу</button>
-            {reset === 'code' ? <button type="button" className="link-btn" disabled={busy} onClick={() => { setReset('ask'); setCode(''); setErr(''); }}>Прислать заново</button> : null}
+            <button type="button" className="link-btn" onClick={() => { setReset(null); setErr(''); setCode(''); }}>{t('← Ко входу')}</button>
+            {reset === 'code' ? <button type="button" className="link-btn" disabled={busy} onClick={() => { setReset('ask'); setCode(''); setErr(''); }}>{t('Прислать заново')}</button> : null}
           </div>
         </form>
       </main>
@@ -99,33 +100,33 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
       <Ambient />
       <main className="wrap" style={{ display: 'flex', justifyContent: 'center', paddingTop: 72 }}>
         <form onSubmit={submit} className="card col login-card">
-          <h1 className="h2" style={{ fontSize: 24 }}>{reg ? 'Регистрация' : 'Вход'}</h1>
+          <h1 className="h2" style={{ fontSize: 24 }}>{reg ? t('Регистрация') : t('Вход')}</h1>
           <label className="lbl">
-            Логин
+            {t('Логин')}
             <input className="field" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required minLength={3} maxLength={32} autoFocus />
-            {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>Латиница, цифры, точка, дефис</span> : null}
+            {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Латиница, цифры, точка, дефис')}</span> : null}
           </label>
           {reg ? (
             <label className="lbl">
-              Как тебя называть
+              {t('Как тебя называть')}
               <input className="field" autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Необязательно" />
             </label>
           ) : null}
           <label className="lbl">
-            <span className="row" style={{ justifyContent: 'space-between' }}>Пароль{!reg ? <button type="button" className="link-btn" style={{ fontSize: 13, fontWeight: 500 }} onClick={() => { setReset('ask'); setErr(''); setPassword(''); }}>Забыли пароль?</button> : null}</span>
+            <span className="row" style={{ justifyContent: 'space-between' }}>{t('Пароль')}{!reg ? <button type="button" className="link-btn" style={{ fontSize: 13, fontWeight: 500 }} onClick={() => { setReset('ask'); setErr(''); setPassword(''); }}>{t('Забыли пароль?')}</button> : null}</span>
             <input className="field" type="password" autoComplete={reg ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={reg ? 8 : 1} maxLength={1024} />
-            {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>Не короче 8 символов</span> : null}
+            {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Не короче 8 символов')}</span> : null}
           </label>
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? 'Секунду…' : reg ? 'Создать аккаунт' : 'Войти'}</button>
+          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reg ? t('Создать аккаунт') : t('Войти')}</button>
           {!reg && passkeysSupported() ? (
             <>
-              <div className="or-line"><span>или</span></div>
-              <button type="button" className="btn ghost" disabled={busy} onClick={viaKey}><I.lock size={16} />Войти по ключу доступа</button>
+              <div className="or-line"><span>{t('или')}</span></div>
+              <button type="button" className="btn ghost" disabled={busy} onClick={viaKey}><I.lock size={16} />{t('Войти по ключу доступа')}</button>
             </>
           ) : null}
           <div className="muted" style={{ fontSize: 15, textAlign: 'center' }}>
-            {reg ? <>Уже есть аккаунт? <Link className="link" to={'/login' + (next !== '/' ? '?next=' + encodeURIComponent(next) : '')}>Войти</Link></> : <>Нет аккаунта? <Link className="link" to={'/register' + (next !== '/' ? '?next=' + encodeURIComponent(next) : '')}>Зарегистрироваться</Link></>}
+            {reg ? <>{t('Уже есть аккаунт?')} <Link className="link" to={'/login' + (next !== '/' ? '?next=' + encodeURIComponent(next) : '')}>{t('Войти')}</Link></> : <>{t('Нет аккаунта?')} <Link className="link" to={'/register' + (next !== '/' ? '?next=' + encodeURIComponent(next) : '')}>{t('Зарегистрироваться')}</Link></>}
           </div>
         </form>
       </main>

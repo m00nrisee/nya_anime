@@ -1,6 +1,8 @@
+import { ToTop } from './components/ToTop';
 import { HolidayDecor } from './components/Holiday';
 import type React from 'react';
-import { lazy, Suspense, useEffect } from 'react';
+import { Fragment, lazy, Suspense, useEffect } from 'react';
+import { usePrefs } from './lib/prefs';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
 import { WatchReturn } from './components/WatchReturn';
@@ -46,14 +48,28 @@ function Private({ children }: { children: React.ReactElement }) {
 
 export default function App() {
   const loc = useLocation();
+  // Смена языка перерисовывает весь интерфейс
+  const { lang } = usePrefs();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
+  // Ссылка с якорем (например /settings#s-notify): ждём, пока раздел появится, и прокручиваем к нему
+  useEffect(() => {
+    if (!loc.hash || loc.pathname.startsWith('/anime/')) return;
+    let n = 0;
+    const id = loc.hash.slice(1);
+    const tick = window.setInterval(() => {
+      const el = document.getElementById(decodeURIComponent(id));
+      if (el || ++n > 30) { window.clearInterval(tick); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }, 100);
+    return () => window.clearInterval(tick);
+  }, [loc.pathname, loc.hash]);
   return (
-    <>
+    <Fragment key={lang}>
       <Header />
       <WatchReturn />
       <HolidayDecor />
+      <ToTop />
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -92,7 +108,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-    </>
+    </Fragment>
   );
 }
 

@@ -2,6 +2,9 @@
 // Select, Checkbox, Toggle, RadioCards, DateField, подсказки (Tooltip) и окно подтверждения.
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKE, type ReactNode } from 'react';
 import { I, Modal } from './ui';
+import { t } from '../lib/i18n';
+/** Строки переводим, остальное (разметку) оставляем как есть. */
+const tx = (v: ReactNode) => (typeof v === 'string' ? t(v) : v);
 
 // ---------- Закрытие по клику снаружи и Esc ----------
 function useDismiss(open: boolean, refs: React.RefObject<HTMLElement | null>[], close: () => void) {
@@ -137,8 +140,8 @@ export function Checkbox({ checked, onChange, label, sub, disabled, className }:
     <button type="button" role="checkbox" aria-checked={checked} disabled={disabled} className={'cbx' + (className ? ' ' + className : '')} onClick={() => onChange(!checked)}>
       <span className="cbx-box" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
       <span className="col" style={{ gap: 2, minWidth: 0 }}>
-        <span className="cbx-label">{label}</span>
-        {sub ? <span className="cbx-sub">{sub}</span> : null}
+        <span className="cbx-label">{tx(label)}</span>
+        {sub ? <span className="cbx-sub">{tx(sub)}</span> : null}
       </span>
     </button>
   );
@@ -149,8 +152,8 @@ export function Toggle({ on, onChange, label, sub, disabled, compact }: { on: bo
   return (
     <button type="button" role="switch" aria-checked={on} disabled={disabled} className={'tgl' + (compact ? ' compact' : '')} onClick={() => onChange(!on)}>
       <span className="col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
-        <span className="tgl-label">{label}</span>
-        {sub ? <span className="tgl-sub">{sub}</span> : null}
+        <span className="tgl-label">{tx(label)}</span>
+        {sub ? <span className="tgl-sub">{tx(sub)}</span> : null}
       </span>
       <span className={'switch' + (on ? ' on' : '')} aria-hidden="true" />
     </button>

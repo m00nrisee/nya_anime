@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { I, Poster } from './ui';
+import { t } from '../lib/i18n';
 
 /** Заголовок страницы: название, число и действия справа. */
 export function PageHead({ title, count, side }: { title: string; count?: ReactNode; side?: ReactNode }) {
   return (
     <div className="page-head">
-      <h1>{title}</h1>
+      <h1>{t(title)}</h1>
       {count !== undefined && count !== null ? <span className="count">{count}</span> : null}
       {side ? <div className="side">{side}</div> : null}
     </div>
@@ -17,7 +18,7 @@ export function PageHead({ title, count, side }: { title: string; count?: ReactN
 export function SecHead({ title, to, count, side }: { title: string; to?: string; count?: ReactNode; side?: ReactNode }) {
   return (
     <div className="sec-head">
-      <h2>{to ? <Link to={to}>{title}<I.right size={18} /></Link> : title}</h2>
+      <h2>{to ? <Link to={to}>{t(title)}<I.right size={18} /></Link> : t(title)}</h2>
       {count !== undefined && count !== null ? <span className="muted" style={{ fontSize: 14 }}>{count}</span> : null}
       {side ? <div className="side">{side}</div> : null}
     </div>
@@ -68,9 +69,9 @@ export function TabLinks({ tabs, label }: { tabs: { to: string; label: string }[
   const { pathname } = useLocation();
   return (
     <nav className="seg" aria-label={label}>
-      {tabs.map((t) => {
-        const on = pathname === t.to || pathname.startsWith(t.to + '/');
-        return <Link key={t.to} to={t.to} className="seg-link" aria-current={on ? 'page' : undefined}>{t.label}</Link>;
+      {tabs.map((tab) => {
+        const on = pathname === tab.to || pathname.startsWith(tab.to + '/');
+        return <Link key={tab.to} to={tab.to} className="seg-link" aria-current={on ? 'page' : undefined}>{t(tab.label)}</Link>;
       })}
     </nav>
   );
@@ -108,7 +109,7 @@ export function SectionNav({ items, side }: { items: { id: string; label: string
       <div className="sec-nav-in">
         {items.map((i) => (
           <a key={i.id} href={'#' + i.id} onClick={go(i.id)} aria-current={active === i.id ? 'true' : undefined}>
-            {i.label}{i.count !== undefined && i.count !== null ? <span className="faint">{i.count}</span> : null}
+            {t(i.label)}{i.count !== undefined && i.count !== null ? <span className="faint">{i.count}</span> : null}
           </a>
         ))}
         {side ? <div style={{ marginLeft: 'auto' }}>{side}</div> : null}

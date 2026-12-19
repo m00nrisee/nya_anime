@@ -4,12 +4,13 @@ import { Checkbox, Select, Toggle } from '../components/ds';
 import { NOTICE_KINDS, NOTICE_LABEL, type NoticeKind, type NotifyPrefs } from '../../shared/notices';
 import { loadNotifyPrefs, saveNotifyPrefs } from '../lib/noticePopups';
 import { SetCard } from './SettingsCard';
+import { t } from '../lib/i18n';
 
 const HOUR_OPTS = Array.from({ length: 24 }, (_, h) => ({ value: h, label: String(h).padStart(2, '0') + ':00' }));
 const GROUPS: { title: string; kinds: NoticeKind[] }[] = [
-  { title: 'Общение', kinds: ['reply', 'like', 'post_like', 'news'] },
-  { title: 'Друзья', kinds: ['follow', 'friend'] },
-  { title: 'Списки и прогресс', kinds: ['episode', 'achievement'] },
+  { title: t('Общение'), kinds: ['reply', 'like', 'post_like', 'news'] },
+  { title: t('Друзья'), kinds: ['follow', 'friend'] },
+  { title: t('Списки и прогресс'), kinds: ['episode', 'achievement'] },
 ];
 
 /** Какие уведомления получать на сайте, всплывающие окна, браузер и тихие часы. */
@@ -38,18 +39,18 @@ export function NotifySettings() {
       <div className="ntf-groups">
         {GROUPS.map((g) => (
           <div key={g.title} className="ntf-group">
-            <span className="ntf-group-t">{g.title}</span>
+            <span className="ntf-group-t">{t(g.title)}</span>
             {g.kinds.map((k) => <Checkbox key={k} checked={p.types[k]} label={NOTICE_LABEL[k]} onChange={(v) => save({ types: { [k]: v } as NotifyPrefs['types'] })} />)}
           </div>
         ))}
       </div>
-      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => save({ types: Object.fromEntries(NOTICE_KINDS.map((k) => [k, !all])) as NotifyPrefs['types'] })}>{all ? 'Выключить все' : 'Включить все'}</button>
+      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => save({ types: Object.fromEntries(NOTICE_KINDS.map((k) => [k, !all])) as NotifyPrefs['types'] })}>{all ? t('Выключить все') : t('Включить все')}</button>
       <div className="col" style={{ gap: 10 }}>
         <Toggle on={p.popup} label="Всплывающие окна" sub="Короткая плашка внизу экрана, когда приходит новое уведомление" onChange={(v) => save({ popup: v })} />
         <Toggle
           on={p.browser && perm === 'granted'}
           label="Уведомления браузера"
-          sub={perm === 'denied' ? 'Запрещены в браузере — разреши их в настройках сайта' : perm === 'none' ? 'Браузер их не поддерживает' : 'Когда вкладка с сайтом свёрнута или в фоне'}
+          sub={perm === 'denied' ? t('Запрещены в браузере — разреши их в настройках сайта') : perm === 'none' ? t('Браузер их не поддерживает') : t('Когда вкладка с сайтом свёрнута или в фоне')}
           disabled={perm === 'denied' || perm === 'none'}
           onChange={(v) => (v && perm !== 'granted' ? askBrowser() : save({ browser: v }))}
         />
@@ -58,9 +59,9 @@ export function NotifySettings() {
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', paddingLeft: 4 }}>
             <span className="muted">с</span>
             <Select<number> label="Начало тихих часов" size="sm" value={p.quiet.from} onChange={(v) => save({ quiet: { ...p.quiet, from: v } })} options={HOUR_OPTS} />
-            <span className="muted">до</span>
+            <span className="muted">{t('до')}</span>
             <Select<number> label="Конец тихих часов" size="sm" value={p.quiet.to} onChange={(v) => save({ quiet: { ...p.quiet, to: v } })} options={HOUR_OPTS} />
-            <span className="faint" style={{ fontSize: 13 }}>по твоему часовому поясу</span>
+            <span className="faint" style={{ fontSize: 13 }}>{t('по твоему часовому поясу')}</span>
           </div>
         ) : null}
       </div>

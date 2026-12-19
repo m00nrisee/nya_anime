@@ -10,6 +10,7 @@ import { snowSeason } from '../components/Holiday';
 import { ACCENTS, designOf, type Accent, type Backdrop, type DesignData, type FontScale, type Theme } from '../../shared/uiPrefs';
 import type { Author } from '../../shared/community';
 import { SetCard } from './SettingsCard';
+import { t } from '../lib/i18n';
 
 const THEMES: { v: Theme; label: string; bg: string; fg: string }[] = [
   { v: 'dark', label: 'Тёмная', bg: '#17141f', fg: '#f4f1fa' },
@@ -32,16 +33,16 @@ export function AppearanceSettings() {
   const p = usePrefs();
   return (
     <SetCard title="Оформление" sub="Сохраняется в аккаунте и действует на всех устройствах" icon={<I.sparkle size={18} />}>
-      <span className="sec-sub">Тема</span>
+      <span className="sec-sub">{t('Тема')}</span>
       <div className="ap-grid" role="radiogroup" aria-label="Тема">
-        {THEMES.map((t) => (
-          <button key={t.v} role="radio" aria-checked={p.theme === t.v} className="ap-opt" onClick={() => setPrefs({ theme: t.v })}>
-            <span className="ap-prev" style={{ background: t.bg, color: t.fg }} />
-            <b>{t.label}</b>
+        {THEMES.map((tm) => (
+          <button key={tm.v} role="radio" aria-checked={p.theme === tm.v} className="ap-opt" onClick={() => setPrefs({ theme: tm.v })}>
+            <span className="ap-prev" style={{ background: tm.bg, color: tm.fg }} />
+            <b>{t(tm.label)}</b>
           </button>
         ))}
       </div>
-      <span className="sec-sub">Цвет акцента</span>
+      <span className="sec-sub">{t('Цвет акцента')}</span>
       <div className="ap-swatches" role="radiogroup" aria-label="Цвет акцента">
         {(Object.keys(ACCENTS) as Accent[]).map((k) => (
           <button key={k} role="radio" aria-checked={p.accent === k} aria-label={ACCENTS[k].label} data-tip={ACCENTS[k].label} className="ap-swatch" style={{ background: ACCENTS[k].main }} onClick={() => setPrefs({ accent: k })}>
@@ -49,19 +50,19 @@ export function AppearanceSettings() {
           </button>
         ))}
       </div>
-      <span className="sec-sub">Фон</span>
+      <span className="sec-sub">{t('Фон')}</span>
       <div className="ap-grid" role="radiogroup" aria-label="Фон">
         {BACKDROPS.map((b) => (
           <button key={b.v} role="radio" aria-checked={p.backdrop === b.v} className="ap-opt" onClick={() => setPrefs({ backdrop: b.v })}>
             <span className="ap-prev" style={{ background: b.bg, color: '#f4f1fa' }} />
-            <b>{b.label}</b>
+            <b>{t(b.label)}</b>
           </button>
         ))}
       </div>
       <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: 600 }}>Размер текста</span>
+        <span style={{ fontWeight: 600 }}>{t('Размер текста')}</span>
         <div className="seg" role="radiogroup" aria-label="Размер текста">
-          {FONTS.map((f) => <button key={f.v} role="radio" aria-checked={p.font === f.v} onClick={() => setPrefs({ font: f.v })}>{f.label}</button>)}
+          {FONTS.map((f) => <button key={f.v} role="radio" aria-checked={p.font === f.v} onClick={() => setPrefs({ font: f.v })}>{t(f.label)}</button>)}
         </div>
       </div>
       <div className="col" style={{ gap: 10 }}>
@@ -108,10 +109,10 @@ function DesignGallery() {
   return (
     <>
       <div className="row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-        <span className="sec-sub">Оформления сообщества</span>
+        <span className="sec-sub">{t('Оформления сообщества')}</span>
         <div className="seg" role="tablist" aria-label="Сортировка оформлений">
-          <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Популярные</button>
-          <button role="tab" aria-selected={sort === 'new'} onClick={() => setSort('new')}>Новые</button>
+          <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>{t('Популярные')}</button>
+          <button role="tab" aria-selected={sort === 'new'} onClick={() => setSort('new')}>{t('Новые')}</button>
         </div>
       </div>
       {list.data?.items.length ? (
@@ -125,7 +126,7 @@ function DesignGallery() {
                   {d.author ? <Link className="link" to={'/u/' + d.author.handle}>{d.author.displayName}</Link> : 'Автор скрыт'} · {THEME_LABEL[d.data.theme]}, {ACCENTS[d.data.accent].label.toLowerCase()} · {d.installs ? `поставили ${d.installs}` : ago(d.createdAt)}
                 </span>
               </div>
-              <button className="btn ghost sm" onClick={() => install(d)}>Поставить</button>
+              <button className="btn ghost sm" onClick={() => install(d)}>{t('Поставить')}</button>
               {d.mine || user?.role === 'admin' ? <button className="btn icon ghost sm" aria-label={`Убрать оформление ${d.name}`} data-tip="Убрать из галереи" onClick={() => remove(d)}><I.trash size={15} /></button> : null}
             </div>
           ))}
@@ -186,11 +187,24 @@ export function HiddenSettings() {
             <div key={`${h.type}-${h.kind}-${h.animeId}-${h.otherId}`} className="hidden-row">
               {h.poster ? <img src={h.poster} alt="" loading="lazy" /> : <span className="ph" />}
               <div className="grow"><b>{h.title}</b><span>{HIDDEN_LABEL[h.kind] ?? h.kind} · {ago(h.at)}</span></div>
-              <button className="btn ghost sm" onClick={() => restore(h)}>Вернуть</button>
+              <button className="btn ghost sm" onClick={() => restore(h)}>{t('Вернуть')}</button>
             </div>
           ))}
         </div>
       ) : <span className="faint" style={{ fontSize: 14 }}>{r.data ? 'Ничего не скрыто.' : 'Загружаем…'}</span>}
+    </SetCard>
+  );
+}
+
+/** Язык интерфейса. */
+export function LanguageSettings() {
+  const p = usePrefs();
+  return (
+    <SetCard title="Язык интерфейса" sub="Меню, заголовки и настройки. Названия тайтлов, описания и сообщения людей остаются на языке оригинала." icon={<I.globe size={18} />}>
+      <div className="seg" role="radiogroup" aria-label="Language" style={{ alignSelf: 'flex-start' }}>
+        <button role="radio" aria-checked={p.lang === 'ru'} onClick={() => setPrefs({ lang: 'ru' })}>Русский</button>
+        <button role="radio" aria-checked={p.lang === 'en'} onClick={() => setPrefs({ lang: 'en' })}>English</button>
+      </div>
     </SetCard>
   );
 }

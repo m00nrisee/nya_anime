@@ -14,7 +14,8 @@ import { PageHead, SectionNav } from '../components/layout';
 import { Select, Toggle as DsToggle, useConfirm } from '../components/ds';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { NotifySettings } from './SettingsNotify';
-import { AppearanceSettings, FilterSettings, HiddenSettings } from './SettingsLook';
+import { t } from '../lib/i18n';
+import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
 
 export default function Settings() {
@@ -24,19 +25,21 @@ export default function Settings() {
     <main className="wrap col" style={{ paddingBottom: 64, gap: 18, maxWidth: 900 }}>
       <PageHead title="Настройки" />
       <SectionNav items={[
-        { id: 's-look', label: 'Оформление' },
-        { id: 's-filters', label: 'Фильтры' },
-        { id: 's-notify', label: 'Уведомления' },
-        { id: 's-tg', label: 'Telegram' },
-        { id: 's-account', label: 'Аккаунт' },
-        { id: 's-security', label: 'Безопасность' },
-        { id: 's-public', label: 'Публичный профиль' },
-        { id: 's-spoilers', label: 'Спойлеры' },
-        { id: 's-data', label: 'Данные' },
-        ...(user.role === 'admin' ? [{ id: 's-admin', label: 'Модерация' }] : []),
+        { id: 's-look', label: t('Оформление') },
+        { id: 's-filters', label: t('Фильтры') },
+        { id: 's-lang', label: t('Язык') },
+        { id: 's-notify', label: t('Уведомления') },
+        { id: 's-tg', label: t('Telegram') },
+        { id: 's-account', label: t('Аккаунт') },
+        { id: 's-security', label: t('Безопасность') },
+        { id: 's-public', label: t('Публичный профиль') },
+        { id: 's-spoilers', label: t('Спойлеры') },
+        { id: 's-data', label: t('Данные') },
+        ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация') }] : []),
       ]} />
       <div id="s-look" className="anchor"><AppearanceSettings /></div>
       <div id="s-filters" className="anchor col" style={{ gap: 18 }}><FilterSettings /><HiddenSettings /></div>
+      <div id="s-lang" className="anchor"><LanguageSettings /></div>
       <div id="s-notify" className="anchor"><NotifySettings /></div>
       <div id="s-tg" className="anchor"><Telegram user={user} setUser={setUser} /></div>
       <div id="s-account" className="anchor"><Profile user={user} setUser={setUser} /></div>
@@ -55,8 +58,8 @@ function Card({ title, sub, icon, children }: { title: string; sub?: string; ico
       <div className="set-head">
         {icon ? <span className="set-ico" aria-hidden="true">{icon}</span> : null}
         <div className="col grow" style={{ gap: 2 }}>
-          <h2 className="h3" style={{ fontSize: 17 }}>{title}</h2>
-          {sub ? <span className="faint" style={{ fontSize: 13 }}>{sub}</span> : null}
+          <h2 className="h3" style={{ fontSize: 17 }}>{t(title)}</h2>
+          {sub ? <span className="faint" style={{ fontSize: 13 }}>{t(sub)}</span> : null}
         </div>
       </div>
       {children}
@@ -209,7 +212,7 @@ function Data() {
   };
   return (
     <Card title="Мои данные" sub="Всё одним файлом: трекер, история, топы, коллекции" icon={<I.upload size={17} />}>
-      <div className="row" style={{ gap: 10 }}>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
         <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>
         <button className="btn ghost sm" disabled={importing} onClick={() => file.current?.click()}>Загрузить из файла</button>

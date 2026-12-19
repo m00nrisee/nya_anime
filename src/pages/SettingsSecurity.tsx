@@ -5,12 +5,13 @@ import { api } from '../lib/api';
 import { ago } from '../lib/format';
 import { addPasskey, passkeysSupported } from '../lib/passkey';
 import { SetCard } from './SettingsCard';
+import { t } from '../lib/i18n';
 
 type Session = { id: string; agent: string; createdAt: number | null; lastSeenAt: number | null; current: boolean };
 type LoginEv = { method: string; agent: string; at: number };
 type Passkey = { id: string; name: string; createdAt: number; lastUsedAt: number | null };
 
-const METHOD: Record<string, string> = { password: 'Пароль', register: 'Регистрация', passkey: 'Ключ доступа', reset: 'Сброс пароля' };
+const METHOD: Record<string, string> = { password: t('Пароль'), register: t('Регистрация'), passkey: t('Ключ доступа'), reset: t('Сброс пароля') };
 
 /** Имя ключа по умолчанию — по устройству, на котором его создают. */
 function deviceName() {
@@ -42,7 +43,7 @@ export function SecuritySettings() {
     try { await api.del('/api/me/passkeys/' + p.id); k.reload(); } catch (e: any) { toast(e.message); }
   };
   const rename = async (p: Passkey) => {
-    const n = window.prompt('Название ключа', p.name);
+    const n = window.prompt(t('Название ключа'), p.name);
     if (!n || n.trim() === p.name) return;
     try { await api.put('/api/me/passkeys/' + p.id, { name: n.trim() }); k.reload(); } catch (e: any) { toast(e.message); }
   };
@@ -57,7 +58,7 @@ export function SecuritySettings() {
   const others = s.data?.items.filter((x) => !x.current).length ?? 0;
   return (
     <SetCard title="Безопасность" sub="Где выполнен вход, история входов и вход без пароля" icon={<I.lock size={18} />}>
-      <span className="sec-sub">Ключи доступа</span>
+      <span className="sec-sub">{t('Ключи доступа')}</span>
       <span className="muted" style={{ fontSize: 14 }}>Вход по отпечатку, Face ID или PIN устройства — без пароля. Ключ хранится на устройстве или в менеджере паролей, сайт видит только открытую часть.</span>
       {k.data?.items.length ? (
         <div className="sec-list">
@@ -73,12 +74,12 @@ export function SecuritySettings() {
       ) : null}
       {passkeysSupported() ? (
         <div className="row" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <label className="lbl grow" style={{ minWidth: 180 }}>Название ключа<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
-          <button className="btn primary sm" style={{ boxShadow: 'none' }} disabled={busy} onClick={add}><I.plus size={15} />{busy ? 'Ждём устройство…' : 'Добавить ключ доступа'}</button>
+          <label className="lbl grow" style={{ minWidth: 180 }}>{t('Название ключа')}<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
+          <button className="btn primary sm" style={{ boxShadow: 'none' }} disabled={busy} onClick={add}><I.plus size={15} />{busy ? t('Ждём устройство…') : t('Добавить ключ доступа')}</button>
         </div>
       ) : <span className="faint" style={{ fontSize: 14 }}>Этот браузер не поддерживает ключи доступа.</span>}
 
-      <span className="sec-sub">Где выполнен вход</span>
+      <span className="sec-sub">{t('Где выполнен вход')}</span>
       {s.error ? <div className="err" style={{ fontSize: 14 }}>{s.error}</div> : null}
       <div className="sec-list">
         {s.data?.items.map((x) => (
@@ -86,13 +87,13 @@ export function SecuritySettings() {
             <span className="sec-ico"><I.globe size={16} /></span>
             <div className="sec-main">
               <b>{x.agent}</b>
-              <span>{x.current ? 'Это устройство' : x.lastSeenAt ? `Был активен ${ago(x.lastSeenAt)}` : 'Давно не заходил'}{x.createdAt ? ` · вход ${ago(x.createdAt)}` : ''}</span>
+              <span>{x.current ? t('Это устройство') : x.lastSeenAt ? `Был активен ${ago(x.lastSeenAt)}` : t('Давно не заходил')}{x.createdAt ? ` · вход ${ago(x.createdAt)}` : ''}</span>
             </div>
-            {x.current ? <span className="chip green">Сейчас</span> : <button className="btn ghost sm" onClick={() => close(x)}>Завершить</button>}
+            {x.current ? <span className="chip green">{t('Сейчас')}</span> : <button className="btn ghost sm" onClick={() => close(x)}>{t('Завершить')}</button>}
           </div>
         ))}
       </div>
-      {others > 0 ? <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={closeAll}><I.logout size={15} />Выйти на всех других устройствах</button> : null}
+      {others > 0 ? <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={closeAll}><I.logout size={15} />{t('Выйти на всех других устройствах')}</button> : null}
 
       {s.data?.logins.length ? (
         <>
@@ -101,7 +102,7 @@ export function SecuritySettings() {
             <div className="sec-log">
               {s.data.logins.map((l, i) => (
                 <div key={i} style={{ display: 'contents' }}>
-                  <span className="chip">{METHOD[l.method] ?? l.method}</span>
+                  <span className="chip">{t(METHOD[l.method] ?? l.method)}</span>
                   <span>{l.agent}</span>
                   <span className="faint">{ago(l.at)}</span>
                 </div>

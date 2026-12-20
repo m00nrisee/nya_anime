@@ -97,13 +97,21 @@ describe('comments', () => {
 
     expect((await call('/api/community/counts', { as: a })).data).toMatchObject({ notifications: 1, handle: 'alice' });
     const like = await call(`/api/comments/${c.data.comment.id}/like`, { method: 'POST', as: b });
-    expect(like.data).toEqual({ liked: true, likes: 1 });
+    expect(like.data).toEqual({ liked: true, disliked: false, likes: 1, dislikes: 0 });
     expect((await call(`/api/comments/${c.data.comment.id}/like`, { method: 'POST', as: a })).status).toBe(400);
     const n = await call('/api/notifications', { as: a });
     expect(n.data.items.map((x: any) => x.kind).sort()).toEqual(['like', 'reply']);
     await call('/api/notifications/seen', { method: 'POST', as: a, body: {} });
     expect((await call('/api/community/counts', { as: a })).data.notifications).toBe(0);
-    expect((await call(`/api/comments/${c.data.comment.id}/like`, { method: 'POST', as: b })).data).toEqual({ liked: false, likes: 0 });
+    // Дизлайк снимает лайк, повторный дизлайк снимает дизлайк; уведомлений о дизлайке нет
+    const cid = c.data.comment.id;
+    expect((await call(`/api/comments/${cid}/dislike`, { method: 'POST', as: b })).data).toEqual({ liked: false, disliked: true, likes: 0, dislikes: 1 });
+    expect((await call(`/api/comments/${cid}/dislike`, { method: 'POST', as: a })).status).toBe(400);
+    const own = (await call('/api/anime/5/comments', { as: b })).data.items[0];
+    expect(own).toMatchObject({ liked: false, disliked: true, likes: 0, dislikes: 1 });
+    expect((await call('/api/community/counts', { as: a })).data.notifications).toBe(0);
+    expect((await call(`/api/comments/${cid}/like`, { method: 'POST', as: b })).data).toEqual({ liked: true, disliked: false, likes: 1, dislikes: 0 });
+    expect((await call(`/api/comments/${cid}/like`, { method: 'POST', as: b })).data).toEqual({ liked: false, disliked: false, likes: 0, dislikes: 0 });
 
     const feed = await call('/api/community/feed');
     expect(feed.data.items).toHaveLength(3);

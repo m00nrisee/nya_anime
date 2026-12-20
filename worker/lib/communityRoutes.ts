@@ -68,20 +68,21 @@ async function notify(env: Env, userId: number, kind: 'reply' | 'like' | 'follow
 // ---------- Комментарии ----------
 
 /** Общая выборка: комментарий, автор, адресат ответа и отметка «нравится». ?1 — id зрителя (0 для гостя). */
-const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.replies, c.created_at, c.edited_at, c.episode, c.timecode, c.anime_id, c.anime_url, c.anime_title,
+const COMMENT_SELECT = `SELECT c.id, c.parent_id, c.user_id, c.body, c.spoiler, c.state, c.likes, c.dislikes, c.replies, c.created_at, c.edited_at, c.episode, c.timecode, c.anime_id, c.anime_url, c.anime_title,
   p.handle, p.display_name, p.avatar, p.enabled, p.moderated, p.badge,
   rp.handle AS r_handle, rp.display_name AS r_name, rp.avatar AS r_avatar, rp.enabled AS r_enabled, rp.moderated AS r_moderated,
   c.reply_cid AS q_id, qc.body AS q_body, qc.spoiler AS q_spoiler, qc.state AS q_state,
-  EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked
+  EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked,
+  EXISTS (SELECT 1 FROM comment_dislikes d WHERE d.comment_id = c.id AND d.user_id = ?1) AS disliked
   FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id LEFT JOIN social_profiles rp ON rp.user_id = c.reply_to
   LEFT JOIN comments qc ON qc.id = c.reply_cid`;
 /** Видимость: не от скрытых модератором и не от заблокированных зрителем; скрытые — только автору и админу. ?1 — зритель, ?2 — админ. */
 const COMMENT_VISIBLE = `COALESCE(p.moderated, 0) = 0 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = c.user_id)
   AND (c.state = 'visible' OR c.replies > 0 OR (c.state = 'hidden' AND (c.user_id = ?1 OR ?2 = 1)))`;
 type CommentRow = {
-  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; replies: number; created_at: number; edited_at: number | null; episode: number | null; timecode?: number | null;
+  id: number; parent_id: number | null; user_id: number; body: string; spoiler: number; state: Comment['state']; likes: number; dislikes?: number; replies: number; created_at: number; edited_at: number | null; episode: number | null; timecode?: number | null;
   anime_id: number; anime_url: string; anime_title: string; handle: string | null; display_name: string | null; avatar: string | null; enabled: number | null; moderated: number | null; badge?: string | null;
-  r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number;
+  r_handle: string | null; r_name: string | null; r_avatar: string | null; r_enabled: number | null; r_moderated: number | null; liked: number; disliked?: number;
   q_id: number | null; q_body: string | null; q_spoiler: number | null; q_state: string | null;
 };
 /** Короткая цитата комментария, на который ответили: без спойлеров и удалённого текста. */
@@ -105,6 +106,8 @@ function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = fa
     state: r.state,
     likes: r.likes,
     liked: !!r.liked,
+    dislikes: r.dislikes ?? 0,
+    disliked: !!r.disliked,
     replies: r.replies,
     createdAt: r.created_at,
     editedAt: r.edited_at,
@@ -290,7 +293,8 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     return json({ ok: true });
   });
 
-  router.post('/api/comments/:id/like', async (req, { env }, { id }) => {
+  /** Лайк и дизлайк взаимоисключающие: повторное нажатие снимает отметку, другая кнопка — переставляет. */
+  const vote = (mark: 'like' | 'dislike') => async (req: Request, { env }: Ctx, { id }: Record<string, string>) => {
     const cid = validId(id);
     if (!cid) throw bad('Некорректный комментарий');
     const u = await requireUser(req, env);
@@ -298,20 +302,23 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const c = await env.DB.prepare("SELECT user_id FROM comments WHERE id = ? AND state = 'visible'").bind(cid).first<{ user_id: number }>();
     if (!c) throw notFound('Комментарий не найден');
     if (c.user_id === u.id) throw bad('Свой комментарий оценить нельзя');
-    const ins = await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(cid, u.id, now()).run();
-    let liked = true;
-    if (ins.meta.changes) {
-      await env.DB.prepare('UPDATE comments SET likes = likes + 1 WHERE id = ?').bind(cid).run();
-      const mine = await ownProfile(env, u.id);
-      if (mine?.enabled && !mine.moderated) await notify(env, c.user_id, 'like', u.id, cid);
-    } else {
-      const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(cid, u.id).run();
-      if (del.meta.changes) await env.DB.prepare('UPDATE comments SET likes = MAX(likes - 1, 0) WHERE id = ?').bind(cid).run();
-      liked = false;
+    const [mine, other] = mark === 'like' ? ['comment_likes', 'comment_dislikes'] : ['comment_dislikes', 'comment_likes'];
+    const del = await env.DB.prepare(`DELETE FROM ${mine} WHERE comment_id = ? AND user_id = ?`).bind(cid, u.id).run();
+    const on = !del.meta.changes;
+    if (on) await env.DB.batch([
+      env.DB.prepare(`DELETE FROM ${other} WHERE comment_id = ? AND user_id = ?`).bind(cid, u.id),
+      env.DB.prepare(`INSERT OR IGNORE INTO ${mine} (comment_id, user_id, created_at) VALUES (?, ?, ?)`).bind(cid, u.id, now()),
+    ]);
+    await env.DB.prepare('UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = ?1), dislikes = (SELECT COUNT(*) FROM comment_dislikes WHERE comment_id = ?1) WHERE id = ?1').bind(cid).run();
+    if (on && mark === 'like') {
+      const me = await ownProfile(env, u.id);
+      if (me?.enabled && !me.moderated) await notify(env, c.user_id, 'like', u.id, cid);
     }
-    const n = await env.DB.prepare('SELECT likes FROM comments WHERE id = ?').bind(cid).first<{ likes: number }>();
-    return json({ liked, likes: n?.likes ?? 0 });
-  });
+    const n = await env.DB.prepare('SELECT likes, dislikes FROM comments WHERE id = ?').bind(cid).first<{ likes: number; dislikes: number }>();
+    return json({ liked: on && mark === 'like', disliked: on && mark === 'dislike', likes: n?.likes ?? 0, dislikes: n?.dislikes ?? 0 });
+  };
+  router.post('/api/comments/:id/like', vote('like'));
+  router.post('/api/comments/:id/dislike', vote('dislike'));
 
   router.post('/api/comments/:id/report', async (req, { env }, { id }) => {
     const cid = validId(id);

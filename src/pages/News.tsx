@@ -10,6 +10,7 @@ import { Select, useConfirm } from '../components/ds';
 import { PageHead } from '../components/layout';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api, qs } from '../lib/api';
+import { toggleVote, votesOf, type Mark, type Votes } from '../lib/vote';
 import { useAuth } from '../lib/auth';
 import { ago, fmtDate, hhmm } from '../lib/format';
 import { cleanText } from '../lib/filters';
@@ -101,12 +102,12 @@ export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; ful
     window.addEventListener('mousedown', c);
     return () => window.removeEventListener('mousedown', c);
   }, [menu]);
-  const like = async () => {
-    if (!user) return toast('Войди, чтобы отмечать новости');
-    const prev = { liked: n.liked, likes: n.likes };
-    onChange({ ...n, liked: !n.liked, likes: n.likes + (n.liked ? -1 : 1) });
-    if (!n.liked) { setPop(true); window.setTimeout(() => setPop(false), 450); }
-    try { const r = await api.post<{ liked: boolean; likes: number }>(`/api/news/${n.id}/like`); onChange({ ...n, ...r }); } catch (e: any) { onChange({ ...n, ...prev }); toast({ text: e.message, kind: 'error' }); }
+  const vote = async (mark: Mark) => {
+    if (!user) return toast('Войди, чтобы отмечать публикации');
+    const prev = votesOf(n);
+    onChange({ ...n, ...toggleVote(prev, mark) });
+    if (mark === 'like' && !n.liked) { setPop(true); window.setTimeout(() => setPop(false), 450); }
+    try { const r = await api.post<Votes>(`/api/news/${n.id}/${mark}`); onChange({ ...n, ...r }); } catch (e: any) { onChange({ ...n, ...prev }); toast({ text: e.message, kind: 'error' }); }
   };
   const official = n.kind === 'official';
   const canEdit = n.mine || (official && user?.role === 'admin');
@@ -175,9 +176,15 @@ export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; ful
         </Link>
       ) : null}
       <footer className="c2-acts" style={{ marginLeft: -8 }}>
-        <button className={'c2-act like' + (n.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={like} aria-pressed={n.liked} disabled={n.mine} aria-label={`Нравится${n.likes ? ', ' + n.likes : ''}`}>
-          {n.liked ? <I.heartFill size={15} /> : <I.heart size={15} />}<span>{n.likes || ''}</span>
-        </button>
+        {/* У официальных новостей отметок нет — только у публикаций пользователей */}
+        {!official ? <>
+          <button className={'c2-act like' + (n.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={() => vote('like')} aria-pressed={n.liked} disabled={n.mine} aria-label={`Нравится${n.likes ? ', ' + n.likes : ''}`}>
+            {n.liked ? <I.heartFill size={15} /> : <I.heart size={15} />}<span>{n.likes || ''}</span>
+          </button>
+          <button className={'c2-act dislike' + (n.disliked ? ' on' : '')} onClick={() => vote('dislike')} aria-pressed={n.disliked} disabled={n.mine} aria-label={`Не нравится${n.dislikes ? ', ' + n.dislikes : ''}`} title="Не нравится">
+            {n.disliked ? <I.heartCrackFill size={15} /> : <I.heartCrack size={15} />}<span>{n.dislikes || ''}</span>
+          </button>
+        </> : null}
         {!full ? <Link className="c2-act" to={'/news/' + n.id}><I.external size={14} />Открыть</Link> : null}
       </footer>
       {pollEdit && onPoll ? <PollDialog postId={n.id} onClose={() => setPollEdit(false)} onSaved={(p) => { setPollEdit(false); onPoll(p); }} /> : null}

@@ -20,7 +20,8 @@ const AUTO_HIDE = 3;
 /** ?1 — зритель (0 для гостя). Скрываем авторов, заблокированных зрителем, и закрытые профили.
  *  Официальные новости публикует модерация от имени сайта: им профиль не нужен и блокировки их не прячут. */
 const SELECT = `SELECT n.*, p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
-  EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = n.id AND l.user_id = ?1) AS liked
+  EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = n.id AND l.user_id = ?1) AS liked,
+  EXISTS (SELECT 1 FROM post_dislikes d WHERE d.post_id = n.id AND d.user_id = ?1) AS disliked
   FROM posts n LEFT JOIN social_profiles p ON p.user_id = n.user_id`;
 const VISIBLE = `n.state = 'visible' AND (n.kind = 'official' OR (p.enabled = 1 AND p.moderated = 0
   AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.user_id) OR (b.blocker_id = n.user_id AND b.target_id = ?1))))`;
@@ -37,7 +38,7 @@ function toPost(r: any, viewer: number, full: boolean): NewsPost | null {
     kind, score: kind === 'review' ? r.score ?? null : null, tag: kind === 'official' && r.tag in OFFICIAL_TAGS ? r.tag : null, pinned: !!r.pinned,
     id: r.id, title: r.title, ...bodyOf(r.body, full), cover: r.cover ?? (imageKeys(r.body)[0] ? imgUrl(imageKeys(r.body)[0]) : null), ownCover: !!r.cover,
     author, anime: r.anime_url ? { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster } : null,
-    likes: r.likes, liked: !!r.liked, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
+    likes: kind === 'official' ? 0 : r.likes, liked: kind !== 'official' && !!r.liked, dislikes: kind === 'official' ? 0 : r.dislikes ?? 0, disliked: kind !== 'official' && !!r.disliked, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
   };
 }
 
@@ -265,22 +266,30 @@ export function registerPostRoutes(router: Router<Ctx>) {
     return new Response(fromBase64(r.data), { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'x-content-type-options': 'nosniff' } });
   });
 
-  router.post('/api/news/:id/like', async (req, { env }, { id }) => {
+  /** Лайк и дизлайк взаимоисключающие: повторное нажатие снимает отметку, другая кнопка — переставляет. */
+  const vote = (mark: 'like' | 'dislike') => async (req: Request, { env }: Ctx, { id }: Record<string, string>) => {
     const u = await requireUser(req, env);
     const pid = validId(id);
     if (!pid) throw notFound();
     const p = await env.DB.prepare(`${SELECT} WHERE n.id = ?2 AND ${VISIBLE}`).bind(u.id, pid).first<any>();
     if (!p) throw notFound('Новость не найдена');
-    if (p.user_id === u.id) throw bad('Свою новость отметить нельзя');
+    if (p.kind === 'official') throw bad('У официальных новостей нет отметок');
+    if (p.user_id === u.id) throw bad('Свою публикацию отметить нельзя');
     await limitAction(env, 'news:like:' + u.id, 120, 3600, 'Слишком много отметок, попробуй позже');
-    const del = await env.DB.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').bind(pid, u.id).run();
-    const liked = !del.meta.changes;
-    if (liked) await env.DB.prepare('INSERT OR IGNORE INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(pid, u.id, now()).run();
-    await env.DB.prepare('UPDATE posts SET likes = (SELECT COUNT(*) FROM post_likes WHERE post_id = ?1) WHERE id = ?1').bind(pid).run();
-    if (liked) await pushNotice(env, { userId: p.user_id, kind: 'post_like', actorId: u.id, postId: pid });
-    const r = await env.DB.prepare('SELECT likes FROM posts WHERE id = ?').bind(pid).first<{ likes: number }>();
-    return json({ liked, likes: r?.likes ?? 0 });
-  });
+    const [mine, other] = mark === 'like' ? ['post_likes', 'post_dislikes'] : ['post_dislikes', 'post_likes'];
+    const del = await env.DB.prepare(`DELETE FROM ${mine} WHERE post_id = ? AND user_id = ?`).bind(pid, u.id).run();
+    const on = !del.meta.changes;
+    if (on) await env.DB.batch([
+      env.DB.prepare(`DELETE FROM ${other} WHERE post_id = ? AND user_id = ?`).bind(pid, u.id),
+      env.DB.prepare(`INSERT OR IGNORE INTO ${mine} (post_id, user_id, created_at) VALUES (?, ?, ?)`).bind(pid, u.id, now()),
+    ]);
+    await env.DB.prepare('UPDATE posts SET likes = (SELECT COUNT(*) FROM post_likes WHERE post_id = ?1), dislikes = (SELECT COUNT(*) FROM post_dislikes WHERE post_id = ?1) WHERE id = ?1').bind(pid).run();
+    if (on && mark === 'like') await pushNotice(env, { userId: p.user_id, kind: 'post_like', actorId: u.id, postId: pid });
+    const r = await env.DB.prepare('SELECT likes, dislikes FROM posts WHERE id = ?').bind(pid).first<{ likes: number; dislikes: number }>();
+    return json({ liked: on && mark === 'like', disliked: on && mark === 'dislike', likes: r?.likes ?? 0, dislikes: r?.dislikes ?? 0 });
+  };
+  router.post('/api/news/:id/like', vote('like'));
+  router.post('/api/news/:id/dislike', vote('dislike'));
 
   router.post('/api/news/:id/report', async (req, { env }, { id }) => {
     const u = await requireUser(req, env);

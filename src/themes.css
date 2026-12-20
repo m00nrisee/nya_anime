@@ -133,6 +133,7 @@ html[data-theme='light'] .notice-ok { color: var(--green); }
 html[data-theme='light'] .lvl-pill { color: var(--accent-pale); }
 html[data-theme='light'] .c2-badge { color: #6c4bd6; }
 html[data-theme='light'] .c2-act.like.on { color: var(--danger); }
+html[data-theme='light'] .c2-act.dislike.on { color: #5a62a0; }
 html[data-theme='light'] .pf-streak { color: #9a6a00; background: #ffc94d33; }
 html[data-theme='light'] .badge-l.chip.white, html[data-theme='light'] .chip.white { box-shadow: 0 0 0 1px rgb(var(--ink) / 10%); }
 html[data-theme='light'] .ach-tier.t1 { color: #a0521c; }

@@ -82,8 +82,20 @@ describe('news', () => {
     expect((await call('/api/news?friends=1', { as: c })).data.items).toHaveLength(0);
     expect((await call('/api/news', { method: 'POST', as: a, body: { title: 'Ещё одна', body: 'Слишком быстро после первой.' } })).status).toBe(429);
     const like = await call(`/api/news/${id}/like`, { method: 'POST', as: b, body: {} });
-    expect(like.data).toEqual({ liked: true, likes: 1 });
+    expect(like.data).toEqual({ liked: true, disliked: false, likes: 1, dislikes: 0 });
     expect((await call(`/api/news/${id}/like`, { method: 'POST', as: a, body: {} })).status).toBe(400);
+    // Дизлайк переставляет отметку, автору о нём не сообщаем
+    expect((await call(`/api/news/${id}/dislike`, { method: 'POST', as: c, body: {} })).data).toEqual({ liked: false, disliked: true, likes: 1, dislikes: 1 });
+    expect((await call(`/api/news/${id}/dislike`, { method: 'POST', as: b, body: {} })).data).toEqual({ liked: false, disliked: true, likes: 0, dislikes: 2 });
+    expect((await call(`/api/news/${id}`, { as: b })).data.post).toMatchObject({ liked: false, disliked: true, likes: 0, dislikes: 2 });
+    expect((await call(`/api/news/${id}/dislike`, { method: 'POST', as: b, body: {} })).data).toEqual({ liked: false, disliked: false, likes: 0, dislikes: 1 });
+    // У официальных новостей отметок нет
+    D1.db.prepare("UPDATE users SET role = 'admin' WHERE login = 'dina'").run();
+    const off = await call('/api/news', { method: 'POST', as: d, body: { kind: 'official', tag: 'feature', title: 'Новая функция', body: 'Описание новой функции сайта.' } });
+    expect(off.status).toBe(200);
+    expect(off.data.post).toMatchObject({ likes: 0, dislikes: 0 });
+    expect((await call(`/api/news/${off.data.post.id}/like`, { method: 'POST', as: b, body: {} })).status).toBe(400);
+    expect((await call(`/api/news/${off.data.post.id}/dislike`, { method: 'POST', as: b, body: {} })).status).toBe(400);
     expect((await call(`/api/news/${id}`, { method: 'PUT', as: b, body: { title: 'Чужая', body: 'Не мой текст новости.' } })).status).toBe(404);
     for (const t of [b, c, d]) await call(`/api/news/${id}/report`, { method: 'POST', as: t, body: { reason: 'spam' } });
     expect((await call(`/api/news/${id}`)).status).toBe(404);

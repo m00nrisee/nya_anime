@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Comment, CommentPage, CommentReason, CommentThread, CommenterState } from '../../shared/community';
 import { COMMENT_MAX, COMMENT_REASON_LABEL } from '../../shared/community';
 import type { SocialMe } from '../../shared/social';
+import { toggleVote, votesOf, type Mark, type Votes } from '../lib/vote';
 import { api } from '../lib/api';
 import { ago, fmtDate, hhmm, plural } from '../lib/format';
 import { Avatar } from './Avatar';
@@ -336,13 +337,12 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', esc); };
   }, [menu]);
   const logged = me.state !== 'guest';
-  const like = async () => {
+  const vote = async (mark: Mark) => {
     if (!logged) return toast('Войди, чтобы отмечать комментарии');
-    const prev = { liked: c.liked, likes: c.likes };
-    // Сразу показываем результат, сервер подтверждает
-    onChange({ ...c, liked: !c.liked, likes: c.likes + (c.liked ? -1 : 1) });
-    if (!c.liked) { setPop(true); window.setTimeout(() => setPop(false), 450); }
-    try { const r = await api.post<{ liked: boolean; likes: number }>(`/api/comments/${c.id}/like`); onChange({ ...c, ...r }); } catch (e: any) { onChange({ ...c, ...prev }); toast({ text: e.message, kind: 'error' }); }
+    const prev = votesOf(c);
+    onChange({ ...c, ...toggleVote(prev, mark) });
+    if (mark === 'like' && !c.liked) { setPop(true); window.setTimeout(() => setPop(false), 450); }
+    try { const r = await api.post<Votes>(`/api/comments/${c.id}/${mark}`); onChange({ ...c, ...r }); } catch (e: any) { onChange({ ...c, ...prev }); toast({ text: e.message, kind: 'error' }); }
   };
   const remove = async () => {
     setMenu(null);
@@ -395,8 +395,11 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         )}
         {!gone && !edit ? (
           <div className="c2-acts">
-            <button className={'c2-act like' + (c.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={like} aria-pressed={c.liked} aria-label={`Нравится${c.likes ? ', ' + c.likes : ''}`} disabled={c.mine} title={c.mine ? 'Свой комментарий отметить нельзя' : undefined}>
+            <button className={'c2-act like' + (c.liked ? ' on' : '') + (pop ? ' pop' : '')} onClick={() => vote('like')} aria-pressed={c.liked} aria-label={`Нравится${c.likes ? ', ' + c.likes : ''}`} disabled={c.mine} title={c.mine ? 'Свой комментарий отметить нельзя' : undefined}>
               {c.liked ? <I.heartFill size={17} /> : <I.heart size={17} />}<span>{c.likes || ''}</span>
+            </button>
+            <button className={'c2-act dislike' + (c.disliked ? ' on' : '')} onClick={() => vote('dislike')} aria-pressed={c.disliked} aria-label={`Не нравится${c.dislikes ? ', ' + c.dislikes : ''}`} disabled={c.mine} title={c.mine ? 'Свой комментарий отметить нельзя' : 'Не нравится'}>
+              {c.disliked ? <I.heartCrackFill size={17} /> : <I.heartCrack size={17} />}<span>{c.dislikes || ''}</span>
             </button>
             {me.state === 'ok' && c.state === 'visible' ? <button className="c2-act" onClick={onReply}><I.reply size={15} />Ответить</button> : null}
             {logged ? (

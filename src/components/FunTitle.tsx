@@ -20,7 +20,7 @@ export function FunTitle({ a, entry }: { a: AnimeFull; entry: Entry | null }) {
   const { user } = useAuth();
   if (!user) return null;
   return (
-    <Fold id="t-fun" store="t-fun" also={['t-capsule', 't-race']} title="Для себя и друзей" icon={<I.sparkle size={17} />} hint="ставка, капсула времени, гонка, любимый персонаж">
+    <Fold id="t-fun" also={['t-capsule', 't-race']} title="Для себя и друзей" icon={<I.sparkle size={17} />} hint="ставка, капсула времени, гонка, любимый персонаж">
       <div className="fun-grid">
         <BetCard a={a} entry={entry} />
         <CapsuleCard a={a} entry={entry} />

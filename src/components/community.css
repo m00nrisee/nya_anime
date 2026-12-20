@@ -70,6 +70,9 @@
 .c2-act.like.on { color: #ff6b7d; }
 .c2-act.like.on:hover { background: #ff5a6e1a; color: #ff8a98; }
 .c2-act.like.pop svg { animation: like-pop 0.45s var(--ease); }
+/* «Не нравится» — холодный приглушённый тон, чтобы не спорить с лайком */
+.c2-act.dislike.on { color: #9ea6d8; }
+.c2-act.dislike.on:hover { background: #8f98d01a; color: #b9c0ea; }
 @keyframes like-pop { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 70% { transform: scale(0.9); } 100% { transform: scale(1); } }
 .c2-menu { position: relative; }
 .c2-menu .pop-menu { top: 34px; left: 0; min-width: 210px; }
@@ -157,8 +160,9 @@
 .c2-veil:hover .c2-spoiler { background: #3a301c; }
 .c2-veil:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .c2-acts { margin-top: 8px; gap: 4px; }
-.c2-act.like { background: rgb(var(--ink) / 5%); }
+.c2-act.like, .c2-act.dislike { background: rgb(var(--ink) / 5%); }
 .c2-act.like.on { background: #ff5a6e1f; }
+.c2-act.dislike.on { background: #8f98d01f; }
 html[data-theme='light'] .c2-badge.hot { background: #ff8a3d1f; color: #b4521a; }
 html[data-theme='light'] .c2-spoiler { background: #fff6df; }
 

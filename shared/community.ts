@@ -44,6 +44,8 @@ export interface Comment {
   state: 'visible' | 'deleted' | 'hidden';
   likes: number;
   liked: boolean;
+  dislikes: number;
+  disliked: boolean;
   replies: number;
   createdAt: number;
   editedAt: number | null;

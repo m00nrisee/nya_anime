@@ -40,6 +40,9 @@ export interface NewsPost {
   anime: { id: number; url: string; title: string; poster: string | null } | null;
   likes: number;
   liked: boolean;
+  /** Дизлайки — только у публикаций пользователей; у официальных отметок нет. */
+  dislikes: number;
+  disliked: boolean;
   mine: boolean;
   createdAt: number;
   editedAt: number | null;

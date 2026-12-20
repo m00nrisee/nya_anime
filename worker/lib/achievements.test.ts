@@ -11,9 +11,9 @@ describe('achievements', () => {
     const f = evaluate({ finisher: 25, longrun: 1, streak: 1000, hours: 5200 }).items;
     expect(f.find((i) => i.id === 'finisher')).toMatchObject({ tier: 2, prev: 25, next: 100, goal: 'Досмотреть 100 тайтлов' });
     expect(f.find((i) => i.id === 'longrun')).toMatchObject({ tier: 1, next: 3, goal: 'Досмотреть 3 сериала от 100 серий' });
-    expect(f.find((i) => i.id === 'streak')).toMatchObject({ tier: 6, next: null });
-    // 5000 часов — ещё не легенда: следующий порог 10 000
-    expect(f.find((i) => i.id === 'hours')).toMatchObject({ tier: 5, next: 10000, goal: 'Провести за аниме 10\u00a0000 часов' });
+    expect(f.find((i) => i.id === 'streak')).toMatchObject({ tier: 5, next: null });
+    // 5000 часов — ещё не легенда: платина, следующий порог 10 000
+    expect(f.find((i) => i.id === 'hours')).toMatchObject({ tier: 4, next: 10000, goal: 'Провести за аниме 10\u00a0000 часов' });
     expect(evaluate({ curator: 0 }).items.find((i) => i.id === 'curator')?.goal).toBe('Собрать 1 коллекцию');
     expect(evaluate({ finisher: -5, episodes: Number.NaN }).points).toBe(0);
   });
@@ -44,7 +44,7 @@ describe('achievements', () => {
     // 5000 часов дают 5000 опыта сами по себе — уровень растёт и у тех, кто смотрит очень много
     expect(levelOf([], 0, 0, 5000).level).toBe(22);
     const s = evaluate({ finisher: 25, episodes: 100 });
-    expect(s.tiers).toEqual([1, 1, 0, 0, 0, 0]);
+    expect(s.tiers).toEqual([1, 1, 0, 0, 0]);
     expect(s.level.xp).toBe(10 + 35 + 4 + 50);
   });
 });

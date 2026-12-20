@@ -154,17 +154,28 @@ export function SecretsCard({ base }: { base: string }) {
   const s = r.data;
   if (!s) return null;
   return (
-    <section className="card fun-panel">
-      <div className="row" style={{ justifyContent: 'space-between' }}><span className="faint fun-kicker">Секретные достижения</span><b>{s.unlocked} / {s.total}</b></div>
+    <section className="card fun-panel secrets-panel">
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}><span className="fun-kicker secret-kicker">✦ Секретные достижения — самые редкие</span><b>{s.unlocked} / {s.total}</b></div>
       <div className="secrets">
-        {s.items.map((x) => (
+        {[...s.items].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((x) => (
           <div key={x.id} className={'secret' + (x.unlocked ? ' on' : '')} title={x.unlocked ? x.text : 'Условие скрыто — попробуй догадаться'}>
-            <BadgeArt glyph={SECRET_GLYPH[x.id]} tier={x.unlocked ? 6 : 0} secret size={56} label={x.unlocked ? x.title : 'Секрет не открыт'} />
-            <b>{x.title}</b>
-            <span className="faint">{x.unlocked ? x.text : 'Условие скрыто'}</span>
+            <BadgeArt glyph={SECRET_GLYPH[x.id]} tier={x.unlocked ? 5 : 0} secret size={56} label={x.unlocked ? x.title : 'Секрет не открыт'} />
+            <span className="secret-txt"><b>{x.title}</b><span className="faint">{x.unlocked ? x.text : 'Условие скрыто'}</span></span>
           </div>
         ))}
       </div>
     </section>
+  );
+}
+
+/** Открытые секретные достижения — самые редкие: стоят первыми и крупнее обычных значков. */
+export function SecretShelf({ base, size = 46 }: { base: string; size?: number }) {
+  const r = useLoad(() => api.get<SecretsPage>(base + '/secrets'), [base]);
+  const got = r.data?.items.filter((x) => x.unlocked) ?? [];
+  if (!got.length) return null;
+  return (
+    <span className="secret-shelf" title="Секретные достижения — самые редкие">
+      {got.map((x) => <span key={x.id} className="secret-shelf-i" title={`${x.title} · секретное: ${x.text}`}><BadgeArt glyph={SECRET_GLYPH[x.id]} tier={5} secret size={size} label={x.title + ' (секретное)'} /></span>)}
+    </span>
   );
 }

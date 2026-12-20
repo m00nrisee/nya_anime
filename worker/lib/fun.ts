@@ -126,7 +126,7 @@ export async function checkSecrets(env: Env, userId: number) {
   await env.DB.prepare('UPDATE users SET secret_state = ? WHERE id = ?').bind(JSON.stringify([...new Set([...prev, ...got])]), userId).run();
   for (const id of fresh) {
     const s = SECRETS.find((x) => x.id === id)!;
-    await pushNotice(env, { userId, kind: 'achievement', data: { achievement: { id: 'secret:' + id, title: s.title, tier: 6 }, secret: true }, dedupe: 'secret:' + id });
+    await pushNotice(env, { userId, kind: 'achievement', data: { achievement: { id: 'secret:' + id, title: s.title, tier: 5 }, secret: true }, dedupe: 'secret:' + id });
   }
 }
 

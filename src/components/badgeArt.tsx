@@ -10,7 +10,10 @@ export const BADGE_STYLES: { id: BadgeStyle; title: string }[] = [
   { id: 'order', title: 'Орден' },
 ];
 /** Стиль по умолчанию для всего сайта. */
-export const BADGE_STYLE: BadgeStyle = 'medal';
+export const BADGE_STYLE: BadgeStyle = 'order';
+/** Ступеней у достижения (без «не открыто»). */
+const TIERS = 5;
+const N = Array.from({ length: TIERS }, (_, i) => i);
 
 /** Палитры ступеней: светлый, тёмный, блик. 0 — не открыто. */
 export const TIER_COLORS: [string, string, string][] = [
@@ -19,7 +22,6 @@ export const TIER_COLORS: [string, string, string][] = [
   ['#f4f7fc', '#7e889b', '#ffffff'],
   ['#ffe07a', '#b36f12', '#fff4c8'],
   ['#86f3e3', '#13817a', '#dcfff9'],
-  ['#9ad6ff', '#3b3fd8', '#e6f4ff'],
   ['#ff86a0', '#7b2fd6', '#ffe0f3'],
 ];
 const SECRET = { c1: '#3a2160', c2: '#120c1f', rim: ['#ff7de9', '#7dd3ff', '#b9ff8a', '#ffd36b'] };
@@ -54,9 +56,9 @@ export function BadgeArt({ glyph, tier, label, size = 64, style = BADGE_STYLE, s
 }) {
   const uid = useId().replace(/:/g, '');
   const locked = tier === 0;
-  const [c1, c2, c3] = secret ? [SECRET.c1, SECRET.c2, '#e9d9ff'] : TIER_COLORS[Math.max(0, Math.min(6, tier))];
+  const [c1, c2, c3] = secret ? [SECRET.c1, SECRET.c2, '#e9d9ff'] : TIER_COLORS[Math.max(0, Math.min(TIERS, tier))];
   const fill = `url(#f${uid})`, rim = secret && !locked ? `url(#r${uid})` : c3, ink = locked ? '#8f879e' : '#fff';
-  const legend = !secret && tier === 6;
+  const legend = !secret && tier === TIERS;
   const g = (cx: number, cy: number, s: number) => (
     <g transform={at(cx, cy, s)} fill="none" stroke={ink} strokeWidth={1.9 / s * 1.1} strokeLinecap="round" strokeLinejoin="round" style={{ filter: locked ? undefined : 'drop-shadow(0 1px 1.2px #0007)', color: ink }}>
       {secret && locked ? QUESTION : glyph}
@@ -87,7 +89,7 @@ export function BadgeArt({ glyph, tier, label, size = 64, style = BADGE_STYLE, s
         <circle cx="32" cy="28" r="19" fill={`url(#d${uid})`} stroke={c3} strokeOpacity="0.55" strokeWidth="1.2" />
         <circle cx="32" cy="28" r="15.5" fill="none" stroke="#ffffff" strokeOpacity={locked ? 0.06 : 0.18} strokeWidth="0.8" strokeDasharray="1.5 2" />
         {g(32, 27, 1.05)}
-        {pips([24.5, 27.5, 30.5, 33.5, 36.5, 39.5], 41.5, 1.3)}
+        {pips([26, 29, 32, 35, 38], 41.5, 1.3)}
       </>
     );
   } else if (style === 'crest') {
@@ -104,7 +106,7 @@ export function BadgeArt({ glyph, tier, label, size = 64, style = BADGE_STYLE, s
         <path d="M32 8v46" stroke="#ffffff" strokeOpacity={locked ? 0.04 : 0.12} />
         {g(32, 26, 1.1)}
         <path d="M5 42h54l-4 4.5 4 4.5H5l4-4.5z" fill={c2} stroke={c3} strokeOpacity="0.4" strokeWidth="0.8" />
-        {pips([22, 26, 30, 34, 38, 42], 46.5, 1.4)}
+        {pips([24, 28, 32, 36, 40], 46.5, 1.4)}
       </>
     );
   } else if (style === 'tile') {
@@ -120,7 +122,7 @@ export function BadgeArt({ glyph, tier, label, size = 64, style = BADGE_STYLE, s
         <rect x="5" y="5" width="54" height="54" rx="16" fill={`url(#d${uid})`} />
         <path d="M9 22C9 13 13 9 22 9h20c9 0 13 4 13 13-8-4-15-5-23-5s-15 1-23 5z" fill="#ffffff" opacity={locked ? 0.03 : 0.16} />
         {g(32, 29, 1.4)}
-        {[0, 1, 2, 3, 4, 5].map((i) => <rect key={i} x={15 + i * 6} y="48" width="4.5" height="3" rx="1.5" fill={i < tier ? '#fff' : '#ffffff30'} />)}
+        {N.map((i) => <rect key={i} x={18 + i * 6} y="48" width="4.5" height="3" rx="1.5" fill={i < tier ? '#fff' : '#ffffff30'} />)}
       </>
     );
   } else {
@@ -138,7 +140,7 @@ export function BadgeArt({ glyph, tier, label, size = 64, style = BADGE_STYLE, s
         <circle cx="32" cy="32" r="14.5" fill={fill} stroke={c3} strokeWidth="1.5" />
         <circle cx="32" cy="32" r="14.5" fill={`url(#d${uid})`} />
         {g(32, 32, 0.95)}
-        {[0, 1, 2, 3, 4, 5].map((i) => { const a = ((-90 + 45 * (i < 3 ? i - 3 : i - 2)) * Math.PI) / 180; return <circle key={i} cx={32 + Math.cos(a) * 26} cy={32 + Math.sin(a) * 26} r="1.7" fill={i < tier ? '#fff' : '#ffffff33'} />; })}
+        {N.map((i) => { const a = ((-180 + 45 * i) * Math.PI) / 180; return <circle key={i} cx={32 + Math.cos(a) * 26} cy={32 + Math.sin(a) * 26} r="1.7" fill={i < tier ? '#fff' : '#ffffff33'} />; })}
       </>
     );
   }

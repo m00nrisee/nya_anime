@@ -15,7 +15,7 @@ import { NewsCard } from './News';
 import type { NewsPage } from '../../shared/news';
 import type { CollectionSummary } from '../../shared/platform';
 import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievements';
-import { SecretsCard, ViewerTab } from '../components/FunProfile';
+import { SecretShelf, SecretsCard, ViewerTab } from '../components/FunProfile';
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { BrandIcon } from '../components/BrandIcon';
@@ -179,7 +179,7 @@ function ProfileBody({ handle }: { handle: string }) {
         </div>
         {ach && ach.unlocked ? (
           <button className="pf-shelf" onClick={go('badges')} aria-label="Открыть достижения">
-            <BadgeShelf s={ach} max={10} size={40} />
+            <span className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}><SecretShelf base={base} size={48} /><BadgeShelf s={ach} max={10} size={40} /></span>
             <span className="muted" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{ach.unlocked} из {ach.items.length} · все достижения</span>
           </button>
         ) : null}
@@ -205,7 +205,7 @@ function ProfileBody({ handle }: { handle: string }) {
       {current === 'overview' && x?.listsHidden ? <div className="locked-note"><I.lock size={16} />Списки скрыты настройками приватности{!user ? ' — возможно, они видны после входа' : ''}</div> : null}
       {current === 'overview' ? <Overview ov={ov} lists={lists ?? null} ach={ach} onTab={(t) => go(t)()} /> : null}
       {current === 'lists' && lists ? <Lists lists={lists} prefs={x!.listPrefs ?? DEFAULT_LIST_PREFS} /> : null}
-      {current === 'badges' && ach ? <div className="col" style={{ gap: 18 }}><AchievementGrid s={ach} /><SecretsCard base={base} /></div> : null}
+      {current === 'badges' && ach ? <div className="col" style={{ gap: 18 }}><SecretsCard base={base} /><AchievementGrid s={ach} /></div> : null}
       {current === 'viewer' && ach ? <ViewerTab base={base} own={p.viewer.own} /> : null}
       {current === 'comments' ? <ProfileComments base={base} /> : null}
       {current === 'tops' ? <div className="col" style={{ gap: 16 }}>{p.tops.map((top, i) => (

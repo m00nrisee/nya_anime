@@ -43,7 +43,7 @@ export function Badge({ a, size = 64 }: { a: Pick<Achievement, 'id' | 'tier' | '
 
 type Filter = 'all' | 'open' | 'progress' | 'locked';
 const FILTERS: [Filter, string][] = [['all', 'Все'], ['open', 'Открытые'], ['progress', 'Ближе всего'], ['locked', 'Закрытые']];
-const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#5fe3d0', '#7fb8ff', '#ff7d92'];
+const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#5fe3d0', '#ff7d92'];
 
 /** Карточка уровня: кольцо прогресса, звание, опыт и счётчики ступеней. */
 export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boolean }) {
@@ -65,7 +65,7 @@ export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boo
         <span className="lvl-xp">{xp.toLocaleString('ru-RU')} / {to.toLocaleString('ru-RU')} опыта · до уровня {level + 1} — {(to - xp).toLocaleString('ru-RU')}</span>
         {!compact ? (
           <div className="lvl-tiers">
-            {([1, 2, 3, 4, 5, 6] as Tier[]).map((t) => <span key={t} title={TIER_NAME[t]}><i style={{ background: TIER_DOT[t] }} />{s.tiers[t - 1]}<em>{TIER_NAME[t].toLowerCase()}</em></span>)}
+            {([1, 2, 3, 4, 5] as Tier[]).map((t) => <span key={t} title={TIER_NAME[t]}><i style={{ background: TIER_DOT[t] }} />{s.tiers[t - 1]}<em>{TIER_NAME[t].toLowerCase()}</em></span>)}
             <span className="faint">{s.unlocked} из {s.items.length} открыто</span>
           </div>
         ) : null}

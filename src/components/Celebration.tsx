@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FreshAchievement } from '../../shared/fun';
-import { TIER_NAME, type Tier } from '../../shared/achievements';
+import { MAX_TIER, TIER_NAME, type Tier } from '../../shared/achievements';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Badge } from './Achievements';
@@ -44,7 +44,7 @@ export default function Celebration() {
     return () => window.removeEventListener('keydown', k);
   }, [cur, close]);
   if (!cur) return null;
-  const tier = Math.min(6, Math.max(1, cur.tier)) as Tier;
+  const tier = Math.min(MAX_TIER, Math.max(1, cur.tier)) as Tier;
   const pieces = Array.from({ length: 44 }, (_, i) => i);
   return createPortal(
     <div className="celebrate" role="dialog" aria-modal="true" aria-labelledby="celebrate-t" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>

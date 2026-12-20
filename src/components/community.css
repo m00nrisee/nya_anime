@@ -293,14 +293,14 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
 .moments-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
 .moments-head .faint { font-size: 13px; }
 .moments-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.moment-emo { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surf-2); font-size: 18px; cursor: pointer; }
+.moment-emo { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surf-2); color: var(--text); display: inline-grid; place-items: center; cursor: pointer; }
 .moment-emo:hover:not(:disabled) { border-color: var(--accent); }
 .moments-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .moment { display: inline-flex; align-items: center; border-radius: 999px; background: var(--line); }
 .moment.mine { box-shadow: inset 0 0 0 1px var(--accent); }
 .moment-go { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; border-radius: 999px; }
 .moment-go:hover { background: var(--pill-2); }
-.moment-e { font-size: 15px; }
+.moment-e { display: inline-grid; color: var(--accent-soft); }
 .moment-x { width: 24px; height: 24px; margin-right: 4px; border-radius: 50%; border: 0; background: transparent; color: var(--faint); cursor: pointer; display: grid; place-items: center; }
 .moment-x:hover { color: var(--text); background: var(--pill-2); }
 
@@ -347,7 +347,7 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
 .room-members { display: flex; gap: 6px; flex-wrap: wrap; }
 .room-member { position: relative; opacity: 0.45; }
 .room-member.online { opacity: 1; }
-.room-crown { position: absolute; right: -4px; top: -6px; font-size: 12px; color: var(--yellow); }
+.room-crown { position: absolute; right: -5px; top: -7px; display: grid; color: var(--yellow); filter: drop-shadow(0 1px 1px #0009); }
 .room-chat { display: flex; flex-direction: column; height: min(70vh, 620px); padding: 0; overflow: hidden; }
 .room-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px; }
 .room-msg { display: flex; gap: 8px; align-items: flex-start; }
@@ -360,8 +360,10 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
 .ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .ch-card { display: flex; gap: 14px; padding: 16px; border-radius: var(--r-card); border: 1px solid var(--border); background: var(--card); }
 .ch-card.done { border-color: #2fd58a55; background: linear-gradient(135deg, #2fd58a14, transparent 60%), var(--card); }
-.ch-icon { width: 46px; height: 46px; flex-shrink: 0; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: var(--line); }
-.ch-card:not(.done) .ch-icon { filter: grayscale(0.6); }
+.ch-icon { width: 46px; height: 46px; flex-shrink: 0; border-radius: 14px; display: grid; place-items: center; color: var(--accent-soft); background: var(--line); }
+.ch-card:not(.done) .ch-icon { color: var(--faint); }
+.ch-badge-ico { display: inline-grid; color: var(--accent-soft); }
+.ch-log li { display: flex; align-items: center; gap: 6px; }
 .ch-bar { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; margin-top: 4px; }
 .ch-bar i { display: block; height: 100%; border-radius: 6px; background: var(--accent); transition: width 0.4s var(--ease); }
 .ch-card.done .ch-bar i { background: var(--green); }

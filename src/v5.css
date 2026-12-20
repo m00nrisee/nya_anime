@@ -207,3 +207,29 @@ html[data-theme='light'] .pill-warn { color: #8a5a00; }
   .pf-statbar > *:nth-child(2n) { border-right: 0; }
   .pf-statbar b { font-size: 18px; }
 }
+
+/* Обложки и картинки публикаций */
+.news-cover { display: block; position: relative; margin: 2px 0 0; border-radius: 14px; overflow: hidden; background: var(--surf-2); aspect-ratio: 16 / 9; max-height: 340px; }
+.news-cover img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t-mid); }
+a.news-cover:hover img { transform: scale(1.02); }
+.news-cover.big { aspect-ratio: auto; max-height: none; }
+.news-cover.big img { height: auto; max-height: 520px; }
+.post-body { display: flex; flex-direction: column; gap: 14px; }
+.post-fig { margin: 4px 0; border-radius: 14px; overflow: hidden; background: var(--surf-2); border: 1px solid var(--border); }
+.post-fig a { display: block; }
+.post-fig img { display: block; width: 100%; height: auto; max-height: 640px; object-fit: contain; }
+.ed-cover { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); aspect-ratio: 16 / 9; max-height: 260px; background: var(--surf-2); }
+.ed-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ed-cover-acts { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.ed-cover-acts .btn { background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(8px); }
+.ed-cover-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 118px; padding: 16px; border-radius: 14px; border: 1.5px dashed var(--border-hover); background: var(--surf-2); color: var(--text-2); cursor: pointer; text-align: center; font: inherit; transition: border-color var(--t-mid), color var(--t-mid); }
+.ed-cover-drop:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.ed-cover-drop span { font-size: 12.5px; }
+.ed-cover-drop[aria-busy='true'] { opacity: 0.7; cursor: progress; }
+.ed-images { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -4px; }
+.ed-images-hint { font-size: 12.5px; }
+.ed-thumb { position: relative; width: 52px; height: 52px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); flex: none; }
+.ed-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ed-thumb button { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; border: 0; padding: 0; background: #000b; color: #fff; cursor: pointer; }
+.official-item.has-cover { overflow: hidden; }
+.official-cover { width: calc(100% + 36px); margin: -16px -18px 4px; max-width: none; aspect-ratio: 16 / 8; object-fit: cover; display: block; }

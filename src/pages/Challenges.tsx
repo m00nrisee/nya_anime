@@ -5,6 +5,7 @@ import { ErrorBox, I, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
 import '../components/community.css';
+import { ChallengeIcon, FI } from '../components/funIcons';
 import type { Race } from '../../shared/fun';
 import { RaceView } from '../components/FunTitle';
 import { Link } from 'react-router-dom';
@@ -33,7 +34,7 @@ export default function Challenges() {
         <div className="ch-grid">
           {r.data.items.map((c) => (
             <article key={c.key} className={'ch-card' + (c.done ? ' done' : '')}>
-              <span className="ch-icon" aria-hidden="true">{c.icon}</span>
+              <span className="ch-icon" aria-hidden="true"><ChallengeIcon k={c.key} size={24} /></span>
               <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
                 <b>{c.title}{c.done ? <I.check size={14} style={{ marginLeft: 6, color: 'var(--green)', verticalAlign: '-2px' }} /> : null}</b>
                 <span className="muted" style={{ fontSize: 13 }}>{c.text}</span>
@@ -49,10 +50,10 @@ export default function Challenges() {
         <section className="col" style={{ gap: 12 }}>
           <h2 className="h3" style={{ margin: 0 }}>Полученные значки</h2>
           <div className="ch-badges">
-            {[...counts].map(([k, n]) => { const d = byKey.get(k); return d ? <span key={k} className="ch-badge" title={d.text}><span aria-hidden="true">{d.icon}</span>{d.title}{n > 1 ? <b>×{n}</b> : null}</span> : null; })}
+            {[...counts].map(([k, n]) => { const d = byKey.get(k); return d ? <span key={k} className="ch-badge" title={d.text}><span aria-hidden="true" className="ch-badge-ico"><ChallengeIcon k={d.key} size={16} /></span>{d.title}{n > 1 ? <b>×{n}</b> : null}</span> : null; })}
           </div>
           <ul className="ch-log">
-            {r.data.awards.slice(0, 30).map((a) => { const d = byKey.get(a.key); return d ? <li key={a.key + a.period}><span aria-hidden="true">{d.icon}</span>{d.title}<span className="faint"> — {periodLabel(a.period)}</span></li> : null; })}
+            {r.data.awards.slice(0, 30).map((a) => { const d = byKey.get(a.key); return d ? <li key={a.key + a.period}><span aria-hidden="true" className="ch-badge-ico"><ChallengeIcon k={d.key} size={15} /></span>{d.title}<span className="faint"> — {periodLabel(a.period)}</span></li> : null; })}
           </ul>
         </section>
       ) : null}
@@ -68,7 +69,7 @@ function Races() {
   const items = r.data?.items ?? [];
   return (
     <section id="races" className="col anchor" style={{ gap: 12 }}>
-      <h2 className="h3" style={{ margin: 0 }}>🏁 Гонки с друзьями</h2>
+      <h2 className="h3 row" style={{ margin: 0, gap: 8 }}><FI.finish size={18} /> Гонки с друзьями</h2>
       {!r.data ? <Skeleton h={90} r={14} /> : !items.length ? <p className="muted" style={{ margin: 0 }}>Открой страницу тайтла и нажми «Вызвать друга» — победит тот, кто первым досмотрит по времени в плеере.</p> : (
         <div className="race-list">
           {items.map((x) => (

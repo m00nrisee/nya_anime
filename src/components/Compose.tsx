@@ -5,6 +5,7 @@ import { findTimecodes } from '../../shared/communityPlus';
 import { api } from '../lib/api';
 import { cleanText } from '../lib/filters';
 import { I } from './ui';
+import { FI } from './funIcons';
 
 // ---------- Отображение ----------
 
@@ -114,7 +115,7 @@ function EmojiPanel({ onPick }: { onPick: (e: string) => void }) {
   return (
     <>
       <div className="cx-tabs" role="tablist" aria-label="Группы эмодзи">
-        {recent.length ? <button type="button" role="tab" aria-selected={tab === -1} title="Недавние" onClick={() => setTab(-1)}>🕘</button> : null}
+        {recent.length ? <button type="button" role="tab" aria-selected={tab === -1} title="Недавние" onClick={() => setTab(-1)}><FI.recent size={16} /></button> : null}
         {EMOJI.map(([name, s], i) => <button key={name} type="button" role="tab" aria-selected={tab === i} title={name} onClick={() => setTab(i)}>{s.split(' ')[0]}</button>)}
       </div>
       <div className="cx-emoji" role="listbox" aria-label={tab === -1 ? 'Недавние' : EMOJI[tab][0]}>

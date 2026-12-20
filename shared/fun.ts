@@ -37,13 +37,13 @@ export interface Bet { guess: number | null; score: number | null; locked: boole
 
 // ---------- Кто ты как зритель ----------
 export type ViewerType = 'mystery' | 'fan' | 'critic' | 'mainstream' | 'rebel' | 'connoisseur';
-export const VIEWER_TYPES: Record<ViewerType, { title: string; text: string; emoji: string }> = {
-  mystery: { title: 'Загадка', text: 'Оценок пока мало — поставь хотя бы пять, и станет ясно, какой ты зритель', emoji: '🔮' },
-  fan: { title: 'Фанат', text: 'Ставишь оценки щедрее большинства: умеешь радоваться аниме', emoji: '💖' },
-  critic: { title: 'Суровый критик', text: 'Оцениваешь строже большинства — тебя трудно впечатлить', emoji: '🧐' },
-  mainstream: { title: 'Голос большинства', text: 'Твои оценки почти совпадают с общими — у тебя чутьё на хиты', emoji: '🎯' },
-  rebel: { title: 'Бунтарь', text: 'Часто не согласен с общим мнением — у тебя свой взгляд', emoji: '⚡' },
-  connoisseur: { title: 'Ценитель', text: 'Где-то выше общего мнения, где-то ниже — оцениваешь вдумчиво', emoji: '🍷' },
+export const VIEWER_TYPES: Record<ViewerType, { title: string; text: string }> = {
+  mystery: { title: 'Загадка', text: 'Оценок пока мало — поставь хотя бы пять, и станет ясно, какой ты зритель' },
+  fan: { title: 'Фанат', text: 'Ставишь оценки щедрее большинства: умеешь радоваться аниме' },
+  critic: { title: 'Суровый критик', text: 'Оцениваешь строже большинства — тебя трудно впечатлить' },
+  mainstream: { title: 'Голос большинства', text: 'Твои оценки почти совпадают с общими — у тебя чутьё на хиты' },
+  rebel: { title: 'Бунтарь', text: 'Часто не согласен с общим мнением — у тебя свой взгляд' },
+  connoisseur: { title: 'Ценитель', text: 'Где-то выше общего мнения, где-то ниже — оцениваешь вдумчиво' },
 };
 export interface ViewerProfile {
   type: ViewerType; rated: number; avgDiff: number; absDiff: number;
@@ -110,19 +110,19 @@ export interface Grave { id: number; title: string; url: string; poster: string 
 
 // ---------- Секретные достижения ----------
 export type SecretId = 'midnight' | 'studio_fan' | 'phoenix' | 'oracle' | 'capsule' | 'racer' | 'antique' | 'harsh' | 'poet';
-export const SECRETS: { id: SecretId; title: string; text: string; emoji: string }[] = [
-  { id: 'midnight', title: 'Ровно в полночь', text: 'Отметил серию между 00:00 и 00:05', emoji: '🕛' },
-  { id: 'studio_fan', title: 'Верность студии', text: 'Досмотрел пять тайтлов одной студии', emoji: '🏯' },
-  { id: 'phoenix', title: 'Из пепла', text: 'Досмотрел тайтл, который когда-то бросил', emoji: '🔥' },
-  { id: 'oracle', title: 'Оракул', text: 'Три раза угадал свою оценку в ставке', emoji: '🔮' },
-  { id: 'capsule', title: 'Привет из прошлого', text: 'Открыл капсулу времени', emoji: '💌' },
-  { id: 'racer', title: 'Первым на финише', text: 'Выиграл гонку у друга', emoji: '🏁' },
-  { id: 'antique', title: 'Археолог', text: 'Досмотрел тайтл старше 1980 года', emoji: '🏺' },
-  { id: 'harsh', title: 'Против течения', text: 'Поставил 1–3 тайтлу с общей оценкой 8+', emoji: '🌊' },
-  { id: 'poet', title: 'Поэт кладбища', text: 'Написал пять эпитафий брошенным тайтлам', emoji: '🪦' },
+export const SECRETS: { id: SecretId; title: string; text: string }[] = [
+  { id: 'midnight', title: 'Ровно в полночь', text: 'Отметил серию между 00:00 и 00:05' },
+  { id: 'studio_fan', title: 'Верность студии', text: 'Досмотрел пять тайтлов одной студии' },
+  { id: 'phoenix', title: 'Из пепла', text: 'Досмотрел тайтл, который когда-то бросил' },
+  { id: 'oracle', title: 'Оракул', text: 'Три раза угадал свою оценку в ставке' },
+  { id: 'capsule', title: 'Привет из прошлого', text: 'Открыл капсулу времени' },
+  { id: 'racer', title: 'Первым на финише', text: 'Выиграл гонку у друга' },
+  { id: 'antique', title: 'Археолог', text: 'Досмотрел тайтл старше 1980 года' },
+  { id: 'harsh', title: 'Против течения', text: 'Поставил 1–3 тайтлу с общей оценкой 8+' },
+  { id: 'poet', title: 'Поэт кладбища', text: 'Написал пять эпитафий брошенным тайтлам' },
 ];
-export interface SecretState { id: SecretId; title: string; text: string; emoji: string; unlocked: boolean }
+export interface SecretState { id: SecretId; title: string; text: string; unlocked: boolean }
 export interface SecretsPage { items: SecretState[]; unlocked: number; total: number }
 
 // ---------- Поздравление с достижением ----------
-export interface FreshAchievement { id: number; title: string; tier: number; achId: string; secret: boolean; emoji?: string; text?: string }
+export interface FreshAchievement { id: number; title: string; tier: number; achId: string; secret: boolean; text?: string }

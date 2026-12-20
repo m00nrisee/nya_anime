@@ -4,6 +4,7 @@ import type { Room, RoomInviteFriend } from '../../shared/communityPlus';
 import { ROOM_MSG_MAX, fmtTimecode, roomPosition } from '../../shared/communityPlus';
 import { Avatar } from '../components/Avatar';
 import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { FI } from '../components/funIcons';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { hhmm } from '../lib/format';
@@ -76,7 +77,7 @@ export default function RoomPage() {
         <div className="room-members">
           {room.members.map((m, i) => (
             <span key={m.author?.handle ?? 'x' + i} className={'room-member' + (m.online ? ' online' : '')} title={(m.author?.displayName ?? 'Профиль закрыт') + (m.host ? ' — хост' : '') + (m.online ? ', в комнате' : '')}>
-              <Avatar a={m.author} size={30} />{m.host ? <span className="room-crown" aria-label="хост">★</span> : null}
+              <Avatar a={m.author} size={30} />{m.host ? <span className="room-crown" aria-label="хост"><FI.crown size={13} /></span> : null}
             </span>
           ))}
         </div>

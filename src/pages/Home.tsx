@@ -247,7 +247,8 @@ function OfficialNews() {
       <SecHead icon={<I.megaphone size={16} />} tone="amber" title="Новое на Nya" to="/news?tab=official" side={<span className="sec-note"><I.shield size={13} style={{ verticalAlign: '-2px' }} /> От команды сайта</span>} />
       <div className="official-strip">
         {items.map((n) => (
-          <Link key={n.id} to={'/news/' + n.id} className="official-item">
+          <Link key={n.id} to={'/news/' + n.id} className={'official-item' + (n.cover ? ' has-cover' : '')}>
+            {n.cover ? <img className="official-cover" src={n.cover} alt="" loading="lazy" decoding="async" /> : null}
             <span className="row"><span className="news-kind k-official" style={{ marginLeft: 0 }}>{n.tag ? OFFICIAL_TAGS[n.tag] : 'Официально'}</span>{ago(n.createdAt)}</span>
             <b>{n.title}</b>
             <p>{n.body}</p>

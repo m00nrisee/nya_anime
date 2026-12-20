@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { NewsPage, NewsPost, OfficialTag, PostKind } from '../../shared/news';
-import { ARTICLE_MIN, bodyMax, KIND_LABEL, NEWS_TITLE_MAX, OFFICIAL_TAGS, REVIEW_MIN } from '../../shared/news';
+import { ARTICLE_MIN, bodyMax, imageKeys, imgToken, imgUrl, KIND_LABEL, NEWS_TITLE_MAX, OFFICIAL_TAGS, POST_IMAGES_MAX, REVIEW_MIN, stripImages } from '../../shared/news';
+import { PostBody } from '../components/PostBody';
+import { uploadPostImage } from '../lib/postImage';
 import type { AnimeCard } from '../../shared/types';
 import { Avatar } from '../components/Avatar';
 import { Select, useConfirm } from '../components/ds';
@@ -156,11 +158,14 @@ export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; ful
           </div>
         ) : null}
       </header>
+      {n.cover ? (full
+        ? <div className="news-cover big"><img src={n.cover} alt="" decoding="async" /></div>
+        : <Link to={'/news/' + n.id} className="news-cover" tabIndex={-1} aria-hidden="true"><img src={n.cover} alt="" loading="lazy" decoding="async" /></Link>) : null}
       <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
         <div className="grow" style={{ minWidth: 0 }}>{full ? <h1 className="news-title big">{n.title}</h1> : <Link to={'/news/' + n.id} className="news-title">{n.title}</Link>}</div>
         {n.kind === 'review' && n.score ? <span className={'rv-score ' + (n.score >= 8 ? 'hi' : n.score >= 6 ? 'mid' : 'lo')} aria-label={'Оценка автора: ' + n.score}><b>{n.score}</b><small>/10</small></span> : null}
       </div>
-      <p className="news-body">{cleanText(n.body)}{n.truncated && !full ? <> <Link className="link" to={'/news/' + n.id}>Читать полностью</Link></> : null}</p>
+      {full ? <PostBody body={n.body} title={n.title} /> : <p className="news-body">{cleanText(n.body)}{n.truncated ? <> <Link className="link" to={'/news/' + n.id}>Читать полностью</Link></> : null}</p>}
       {poll && onPoll ? <PollBlock poll={poll} onChange={onPoll} /> : null}
       {n.anime ? (
         <Link to={'/anime/' + n.anime.url} className="news-anime">
@@ -187,6 +192,38 @@ export function NewsEditor({ post, kind: startKind = 'news', anime: startAnime, 
   const [kind, setKind] = useState<PostKind>(post?.kind ?? startKind);
   const [title, setTitle] = useState(post?.title ?? '');
   const [text, setText] = useState(post?.body ?? '');
+  const [cover, setCover] = useState<string | null>(post?.ownCover ? post.cover : null);
+  const [uploading, setUploading] = useState<'cover' | 'inline' | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const inlineInput = useRef<HTMLInputElement>(null);
+  const inline = imageKeys(text);
+  const pickCover = async (f: File | undefined) => {
+    if (!f) return;
+    setUploading('cover'); setError('');
+    try { setCover((await uploadPostImage(f)).url); } catch (e: any) { setError(e.message); } finally { setUploading(null); }
+  };
+  /** Вставляет картинку отдельной строкой туда, где стоит курсор. */
+  const insertImage = async (f: File | undefined) => {
+    if (!f) return;
+    if (inline.length >= POST_IMAGES_MAX) { setError(`Не больше ${POST_IMAGES_MAX} картинок в одной публикации`); return; }
+    setUploading('inline'); setError('');
+    try {
+      const im = await uploadPostImage(f);
+      const el = area.current;
+      setText((t) => {
+        const at = el ? el.selectionEnd : t.length;
+        const before = t.slice(0, at), after = t.slice(at);
+        const tok = (before && !before.endsWith('\n') ? '\n' : '') + imgToken(im.key) + (after.startsWith('\n') ? '' : '\n');
+        return before + tok + after;
+      });
+    } catch (e: any) { setError(e.message); } finally { setUploading(null); }
+  };
+  const removeImage = (key: string) => setText((t) => t.replace(new RegExp('\\n?\\[img:' + key + '\\]\\n?', 'g'), '\n').replace(/\n{3,}/g, '\n\n'));
+  const onPaste = (e: React.ClipboardEvent) => {
+    const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/'));
+    if (f) { e.preventDefault(); void insertImage(f); }
+  };
   const [score, setScore] = useState<number | null>(post?.score ?? null);
   const [tag, setTag] = useState<OfficialTag>(post?.tag ?? 'feature');
   const [anime, setAnime] = useState<{ id: number; title: string; poster: string | null } | null>(post?.anime ?? startAnime ?? null);
@@ -201,7 +238,8 @@ export function NewsEditor({ post, kind: startKind = 'news', anime: startAnime, 
   }, [q]);
   const max = bodyMax(kind);
   const min = kind === 'review' ? REVIEW_MIN : kind === 'article' ? ARTICLE_MIN : 10;
-  const ready = title.trim().length >= 3 && text.trim().length >= min && (kind !== 'review' || (score && anime));
+  const textLen = stripImages(text).length;
+  const ready = !uploading && title.trim().length >= 3 && textLen >= min && (kind !== 'review' || (score && anime));
   const KINDS: PostKind[] = user?.role === 'admin' ? ['news', 'review', 'article', 'official'] : ['news', 'review', 'article'];
   const HINT: Record<PostKind, string> = {
     news: 'Короткая новость: премьера, трейлер, находка. Спойлеры лучше не писать.',
@@ -214,8 +252,8 @@ export function NewsEditor({ post, kind: startKind = 'news', anime: startAnime, 
     setError('');
     try {
       const r = post
-        ? await api.put<{ post: NewsPost }>('/api/news/' + post.id, { title, body: text, score, tag })
-        : await api.post<{ post: NewsPost }>('/api/news', { kind, title, body: text, animeId: anime?.id ?? null, score: kind === 'review' ? score : undefined, tag: kind === 'official' ? tag : undefined });
+        ? await api.put<{ post: NewsPost }>('/api/news/' + post.id, { title, body: text, score, tag, cover })
+        : await api.post<{ post: NewsPost }>('/api/news', { kind, title, body: text, animeId: anime?.id ?? null, score: kind === 'review' ? score : undefined, tag: kind === 'official' ? tag : undefined, cover });
       onSaved(r.post);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -238,6 +276,24 @@ export function NewsEditor({ post, kind: startKind = 'news', anime: startAnime, 
           <Select<OfficialTag> label="Метка официальной новости" value={tag} block onChange={setTag} options={(Object.keys(OFFICIAL_TAGS) as OfficialTag[]).map((k) => ({ value: k, label: OFFICIAL_TAGS[k] }))} />
         </label>
       ) : null}
+      <div className="set-block">
+        <span className="set-label">Обложка <span className="faint" style={{ fontWeight: 500 }}>— необязательно, видна в ленте и вверху публикации</span></span>
+        <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => { void pickCover(e.target.files?.[0]); e.target.value = ''; }} />
+        {cover ? (
+          <div className="ed-cover">
+            <img src={cover} alt="Обложка публикации" />
+            <div className="ed-cover-acts">
+              <button type="button" className="btn sm" onClick={() => coverInput.current?.click()} disabled={!!uploading}><I.refresh size={13} />Заменить</button>
+              <button type="button" className="btn sm" onClick={() => setCover(null)}><I.trash size={13} />Убрать</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="ed-cover-drop" aria-busy={uploading === 'cover'} disabled={!!uploading} onClick={() => coverInput.current?.click()}
+            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pickCover(e.dataTransfer.files[0]); }}>
+            <I.image size={22} /><b>{uploading === 'cover' ? 'Загружаем…' : 'Добавить обложку'}</b><span className="faint">Перетащи картинку сюда или нажми. Лучше всего — широкая, 16:9</span>
+          </button>
+        )}
+      </div>
       <label className="lbl"><span className="row" style={{ gap: 6 }}>Заголовок<span className="field-count">{title.length} / {NEWS_TITLE_MAX}</span></span>
         <input className="field" value={title} maxLength={NEWS_TITLE_MAX} placeholder={kind === 'review' ? 'Например: тихая история, которая не отпускает' : kind === 'official' ? 'Например: фильтры каталога теперь в окнах' : 'Например: вышел трейлер второго сезона'} onChange={(e) => setTitle(e.target.value)} autoFocus />
       </label>
@@ -249,9 +305,20 @@ export function NewsEditor({ post, kind: startKind = 'news', anime: startAnime, 
           </div>
         </div>
       ) : null}
-      <label className="lbl"><span className="row" style={{ gap: 6 }}>Текст<span className={'field-count' + (text.trim().length < min ? ' warn' : '')}>{text.length < min ? `ещё ${min - text.trim().length}` : `${text.length} / ${max}`}</span></span>
-        <textarea className="field" rows={kind === 'news' ? 6 : 12} value={text} maxLength={max} placeholder={kind === 'review' ? 'Сюжет, персонажи, рисовка, музыка — что понравилось и что нет. Спойлеры лучше не писать.' : 'Подробности. Спойлеры лучше не писать.'} onChange={(e) => setText(e.target.value)} style={{ minHeight: kind === 'news' ? 160 : 260 }} />
+      <label className="lbl"><span className="row" style={{ gap: 6 }}>Текст<span className={'field-count' + (textLen < min ? ' warn' : '')}>{textLen < min ? `ещё ${min - textLen}` : `${text.length} / ${max}`}</span></span>
+        <textarea ref={area} onPaste={onPaste} className="field" rows={kind === 'news' ? 6 : 12} value={text} maxLength={max} placeholder={kind === 'review' ? 'Сюжет, персонажи, рисовка, музыка — что понравилось и что нет. Спойлеры лучше не писать.' : 'Подробности. Спойлеры лучше не писать.'} onChange={(e) => setText(e.target.value)} style={{ minHeight: kind === 'news' ? 160 : 260 }} />
       </label>
+      <div className="ed-images">
+        <input ref={inlineInput} type="file" accept="image/*" hidden onChange={(e) => { void insertImage(e.target.files?.[0]); e.target.value = ''; }} />
+        <button type="button" className="btn ghost sm" aria-busy={uploading === 'inline'} disabled={!!uploading || inline.length >= POST_IMAGES_MAX} onClick={() => inlineInput.current?.click()}><I.image size={14} />Картинка в текст</button>
+        <span className="faint ed-images-hint">{inline.length ? `${inline.length} из ${POST_IMAGES_MAX}` : 'Встанет туда, где курсор. Можно вставить из буфера.'}</span>
+        {inline.map((k) => (
+          <span key={k} className="ed-thumb">
+            <img src={imgUrl(k)} alt="" />
+            <button type="button" aria-label="Убрать картинку из текста" onClick={() => removeImage(k)}><I.x size={11} /></button>
+          </span>
+        ))}
+      </div>
       {!post && kind !== 'official' ? (
         <div className="set-block">
           <span className="set-label">{kind === 'review' ? 'Тайтл (обязательно)' : 'Тайтл (необязательно)'}</span>

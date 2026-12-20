@@ -425,7 +425,7 @@ export function registerFun(router: Router<Ctx>) {
     needStats(x);
     const got = await secretsFor(env, x.p.user_id);
     // Условие секрета видит только его владелец: другим — лишь название открытого и «???» у закрытых
-    const items = SECRETS.map((s) => (got.has(s.id) ? { ...s, text: x.own ? s.text : 'Открыто. Условие знает только владелец', unlocked: true } : { id: s.id, title: '???', text: x.own ? 'Секрет: условие откроется вместе с достижением' : 'Ещё не открыто', emoji: '❔', unlocked: false }));
+    const items = SECRETS.map((s) => (got.has(s.id) ? { ...s, text: x.own ? s.text : 'Открыто. Условие знает только владелец', unlocked: true } : { id: s.id, title: '???', text: x.own ? 'Секрет: условие откроется вместе с достижением' : 'Ещё не открыто', unlocked: false }));
     return json({ items, unlocked: got.size, total: SECRETS.length });
   });
 
@@ -447,7 +447,7 @@ export function registerFun(router: Router<Ctx>) {
       if (!a || typeof a.title !== 'string') return [];
       const sid = typeof a.id === 'string' && a.id.startsWith('secret:') ? a.id.slice(7) : null;
       const s = sid ? SECRETS.find((x) => x.id === sid) : null;
-      return [{ id: r.id, title: a.title, tier: Number(a.tier) || 1, achId: String(a.id), secret: !!s, ...(s ? { emoji: s.emoji, text: s.text } : {}) }];
+      return [{ id: r.id, title: a.title, tier: Number(a.tier) || 1, achId: String(a.id), secret: !!s, ...(s ? { text: s.text } : {}) }];
     });
     return json({ items });
   });

@@ -89,13 +89,13 @@ export interface PollInput { question: string; options: string[] }
 
 // ---------- Челленджи ----------
 export type ChallengePeriod = 'month' | 'week';
-export interface ChallengeDef { key: string; title: string; text: string; goal: number; period: ChallengePeriod; icon: string }
+export interface ChallengeDef { key: string; title: string; text: string; goal: number; period: ChallengePeriod }
 export const CHALLENGES: ChallengeDef[] = [
-  { key: 'ep100', title: 'Сотня', text: '100 серий за месяц', goal: 100, period: 'month', icon: '💯' },
-  { key: 'done3', title: 'Финишер', text: 'Досмотреть 3 тайтла за месяц', goal: 3, period: 'month', icon: '🏁' },
-  { key: 'review1', title: 'Критик месяца', text: 'Написать рецензию за месяц', goal: 1, period: 'month', icon: '✍️' },
-  { key: 'genres5', title: 'Всеядный', text: '5 разных жанров за неделю', goal: 5, period: 'week', icon: '🎨' },
-  { key: 'streak7', title: 'Без пропусков', text: 'Смотреть каждый день 7 дней подряд', goal: 7, period: 'week', icon: '📅' },
+  { key: 'ep100', title: 'Сотня', text: '100 серий за месяц', goal: 100, period: 'month' },
+  { key: 'done3', title: 'Финишер', text: 'Досмотреть 3 тайтла за месяц', goal: 3, period: 'month' },
+  { key: 'review1', title: 'Критик месяца', text: 'Написать рецензию за месяц', goal: 1, period: 'month' },
+  { key: 'genres5', title: 'Всеядный', text: '5 разных жанров за неделю', goal: 5, period: 'week' },
+  { key: 'streak7', title: 'Без пропусков', text: 'Смотреть каждый день 7 дней подряд', goal: 7, period: 'week' },
 ];
 export interface ChallengeProgress extends ChallengeDef { periodKey: string; value: number; done: boolean; endsAt: number }
 export interface ChallengeAward { key: string; period: string; at: number }

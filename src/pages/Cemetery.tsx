@@ -8,6 +8,7 @@ import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/
 import { api } from '../lib/api';
 import { fmtDate, plural } from '../lib/format';
 import '../components/fun.css';
+import { FI } from '../components/funIcons';
 
 export default function Cemetery() {
   const r = useLoad(() => api.get<{ items: Grave[] }>('/api/cemetery'), []);
@@ -18,7 +19,7 @@ export default function Cemetery() {
       <p className="muted" style={{ margin: 0, maxWidth: 640 }}>Здесь покоятся брошенные тайтлы. Напиши каждому эпитафию — или воскреси, если захочется дать второй шанс.</p>
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Skeleton h={280} r={16} /> : null}
-      {r.data && !n ? <div className="card fun-panel" style={{ alignItems: 'center', textAlign: 'center' }}><span style={{ fontSize: 40 }} aria-hidden="true">🌱</span><b>Кладбище пустует</b><span className="muted">Ты не бросил ни одного тайтла. Уважение.</span></div> : null}
+      {r.data && !n ? <div className="card fun-panel" style={{ alignItems: 'center', textAlign: 'center' }}><span className="fun-empty-ico" aria-hidden="true"><FI.sprout size={30} /></span><b>Кладбище пустует</b><span className="muted">Ты не бросил ни одного тайтла. Уважение.</span></div> : null}
       {r.data && n ? <div className="graves">{r.data.items.map((g) => <GraveCard key={g.id} g={g} onChange={r.reload} />)}</div> : null}
     </main>
   );

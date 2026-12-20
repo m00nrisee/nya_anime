@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { plural } from '../lib/format';
 import { ErrorBox, Poster, Skeleton, useLoad } from './ui';
 import { BadgeArt, SECRET_GLYPH } from './badgeArt';
+import { FI, ViewerIcon } from './funIcons';
 import './fun.css';
 
 export function ViewerTab({ base, own }: { base: string; own: boolean }) {
@@ -31,7 +32,7 @@ function ViewerCard({ base, own }: { base: string; own: boolean }) {
   return (
     <section className={'card fun-panel viewer t-' + v.type}>
       <span className="faint fun-kicker">{own ? 'Кто ты как зритель' : 'Какой это зритель'}</span>
-      <div className="viewer-head"><span className="viewer-emoji" aria-hidden="true">{t.emoji}</span><h3>{t.title}</h3></div>
+      <div className="viewer-head"><span className="viewer-emoji" aria-hidden="true"><ViewerIcon type={v.type} size={30} /></span><h3>{t.title}</h3></div>
       <p className="muted" style={{ margin: 0 }}>{t.text}</p>
       {v.type !== 'mystery' ? (
         <div className="viewer-stats">
@@ -53,7 +54,7 @@ function ViewerCard({ base, own }: { base: string; own: boolean }) {
         </div>
       ) : null}
       {v.bets.total ? (
-        <p className="muted fun-note">🎯 Ставок на оценку: {v.bets.total}, в точку — {v.bets.exact}{v.bets.avgMiss != null ? `, промах в среднем ${v.bets.avgMiss.toFixed(1).replace('.', ',')}` : ''}{v.bets.tendency === 'over' ? '. Обычно ждёт большего' : v.bets.tendency === 'under' ? '. Обычно недооценивает' : ''}</p>
+        <p className="muted fun-note"><FI.bet size={14} /> Ставок на оценку: {v.bets.total}, в точку — {v.bets.exact}{v.bets.avgMiss != null ? `, промах в среднем ${v.bets.avgMiss.toFixed(1).replace('.', ',')}` : ''}{v.bets.tendency === 'over' ? '. Обычно ждёт большего' : v.bets.tendency === 'under' ? '. Обычно недооценивает' : ''}</p>
       ) : null}
     </section>
   );
@@ -155,7 +156,7 @@ export function SecretsCard({ base }: { base: string }) {
   if (!s) return null;
   return (
     <section className="card fun-panel secrets-panel">
-      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}><span className="fun-kicker secret-kicker">✦ Секретные достижения</span><b>{s.unlocked} / {s.total}</b></div>
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}><span className="fun-kicker secret-kicker"><FI.spark size={14} /> Секретные достижения</span><b>{s.unlocked} / {s.total}</b></div>
       <div className="secrets">
         {[...s.items].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((x) => (
           <div key={x.id} className={'secret' + (x.unlocked ? ' on' : '')} title={x.unlocked ? x.text : 'Условие скрыто — попробуй догадаться'}>

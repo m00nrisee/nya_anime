@@ -3,7 +3,8 @@ import { assertCanWrite, newbieLimit } from './moderation';
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type { NewsPost, NewsPage, OfficialTag, PostKind, ReviewsPage } from '../../shared/news';
-import { ARTICLE_MIN, bodyMax, NEWS_TITLE_MAX, OFFICIAL_TAGS, POST_KINDS, REVIEW_MIN } from '../../shared/news';
+import { ARTICLE_MIN, bodyMax, imageKeys, imgUrl, NEWS_TITLE_MAX, OFFICIAL_TAGS, POST_IMAGE_MAX_BYTES, POST_IMAGE_MAX_SIDE, POST_IMAGE_PATH, POST_IMAGES_MAX, POST_KINDS, REVIEW_MIN, stripImages } from '../../shared/news';
+import { checkImage, fromBase64, toBase64 } from './avatar';
 import { currentUser, requireUser } from './auth';
 import { limitAction } from './auth-limit';
 import { cleanBody, hasLink, LINK_AGE, toAuthor } from './community';
@@ -24,6 +25,8 @@ const SELECT = `SELECT n.*, p.handle, p.display_name, p.avatar, p.enabled, p.mod
 const VISIBLE = `n.state = 'visible' AND (n.kind = 'official' OR (p.enabled = 1 AND p.moderated = 0
   AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.user_id) OR (b.blocker_id = n.user_id AND b.target_id = ?1))))`;
 const OFFICIAL_AUTHOR = { handle: '', displayName: 'Команда Nya', avatar: null };
+const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const COVER_RE = /^\/api\/post-images\/([0-9a-f]{32})$/;
 const kindOf = (v: unknown): PostKind => (POST_KINDS.includes(v as PostKind) ? (v as PostKind) : 'news');
 
 function toPost(r: any, viewer: number, full: boolean): NewsPost | null {
@@ -32,10 +35,41 @@ function toPost(r: any, viewer: number, full: boolean): NewsPost | null {
   if (!author) return null;
   return {
     kind, score: kind === 'review' ? r.score ?? null : null, tag: kind === 'official' && r.tag in OFFICIAL_TAGS ? r.tag : null, pinned: !!r.pinned,
-    id: r.id, title: r.title, body: full || r.body.length <= 420 ? r.body : r.body.slice(0, 400).replace(/\s\S*$/, '') + '…', truncated: !full && r.body.length > 420,
+    id: r.id, title: r.title, ...bodyOf(r.body, full), cover: r.cover ?? (imageKeys(r.body)[0] ? imgUrl(imageKeys(r.body)[0]) : null), ownCover: !!r.cover,
     author, anime: r.anime_url ? { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster } : null,
     likes: r.likes, liked: !!r.liked, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
   };
+}
+
+/** В ленте — текст без картинок, обрезанный; на странице публикации — целиком. */
+function bodyOf(raw: string, full: boolean) {
+  if (full) return { body: raw, truncated: false };
+  const t = stripImages(raw);
+  const cut = t.length > 420;
+  return { body: cut ? t.slice(0, 400).replace(/\s\S*$/, '') + '…' : t, truncated: cut || t !== raw };
+}
+
+/** Картинки из текста и обложка должны быть загружены на сайт; привязываем их к публикации. */
+async function checkImages(env: Env, text: string, cover: unknown): Promise<string | null> {
+  const keys = imageKeys(text);
+  if (keys.length > POST_IMAGES_MAX) throw bad(`Не больше ${POST_IMAGES_MAX} картинок в одной публикации`);
+  let coverUrl: string | null = null;
+  if (cover !== undefined && cover !== null && cover !== '') {
+    const m = typeof cover === 'string' ? COVER_RE.exec(cover) : null;
+    if (!m) throw bad('Некорректная обложка');
+    keys.push(m[1]);
+    coverUrl = cover as string;
+  }
+  if (keys.length) {
+    const uniq = [...new Set(keys)];
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM post_images WHERE key IN (${uniq.map(() => '?').join(',')})`).bind(...uniq).first<{ n: number }>();
+    if ((r?.n ?? 0) !== uniq.length) throw bad('Картинка не найдена — загрузи её заново');
+  }
+  return coverUrl;
+}
+async function attachImages(env: Env, postId: number, text: string, cover: string | null) {
+  const keys = [...new Set([...imageKeys(text), ...(cover ? [cover.slice(POST_IMAGE_PATH.length)] : [])])];
+  if (keys.length) await env.DB.prepare(`UPDATE post_images SET post_id = ?1 WHERE post_id IS NULL AND key IN (${keys.map((_, i) => '?' + (i + 2)).join(',')})`).bind(postId, ...keys).run();
 }
 
 async function author(env: Env, userId: number) {
@@ -52,7 +86,7 @@ async function validate(env: Env, userId: number, raw: { title?: unknown; body?:
   const min = kind === 'review' ? REVIEW_MIN : kind === 'article' ? ARTICLE_MIN : 10;
   const title = cleanBody(raw.title, NEWS_TITLE_MAX), text = cleanBody(raw.body, max);
   if (!title || title.length < 3) throw bad(`Заголовок: от 3 до ${NEWS_TITLE_MAX} символов`);
-  if (!text || text.length < min) throw bad(kind === 'review' ? `Рецензия: от ${REVIEW_MIN} символов — пара предложений о впечатлениях` : kind === 'article' ? `Статья: от ${ARTICLE_MIN} символов` : `Текст: от 10 до ${max} символов`);
+  if (!text || stripImages(text).length < min) throw bad(kind === 'review' ? `Рецензия: от ${REVIEW_MIN} символов — пара предложений о впечатлениях` : kind === 'article' ? `Статья: от ${ARTICLE_MIN} символов` : `Текст: от 10 до ${max} символов`);
   if (hasLink(title + ' ' + text)) {
     const u = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(userId).first<{ created_at: number }>();
     if (now() - (u?.created_at ?? now()) < LINK_AGE) throw bad('Ссылки можно добавлять через 3 дня после регистрации');
@@ -124,12 +158,13 @@ export function registerPostRoutes(router: Router<Ctx>) {
 
   router.post('/api/news', async (req, { env }) => {
     const u = await requireUser(req, env);
-    const b = await body<{ title?: unknown; body?: unknown; animeId?: unknown; kind?: unknown; score?: unknown; tag?: unknown }>(req, 96 * 1024);
+    const b = await body<{ title?: unknown; body?: unknown; animeId?: unknown; kind?: unknown; score?: unknown; tag?: unknown; cover?: unknown }>(req, 96 * 1024);
     const kind = kindOf(b.kind);
     if (kind === 'official') {
       if (u.role !== 'admin') throw new HttpError(403, 'Официальные новости публикует только модерация');
     } else await author(env, u.id);
     const { title, text } = await validate(env, u.id, b, kind);
+    const cover = await checkImages(env, text, b.cover);
     let score: number | null = null, tag: OfficialTag | null = null;
     if (kind === 'review') {
       if (typeof b.score !== 'number' || !Number.isInteger(b.score) || b.score < 1 || b.score > 10) throw bad('Поставь оценку от 1 до 10');
@@ -156,9 +191,10 @@ export function registerPostRoutes(router: Router<Ctx>) {
       if (!a) throw bad('Тайтл не найден');
       anime = { id: a.id, url: a.url, title: a.title, poster: a.poster };
     }
-    const r = await env.DB.prepare('INSERT INTO posts (user_id, title, body, anime_id, anime_url, anime_title, anime_poster, created_at, kind, score, tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(u.id, title, text, anime?.id ?? null, anime?.url ?? null, anime?.title ?? null, anime?.poster ?? null, now(), kind, score, tag).run();
+    const r = await env.DB.prepare('INSERT INTO posts (user_id, title, body, anime_id, anime_url, anime_title, anime_poster, created_at, kind, score, tag, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(u.id, title, text, anime?.id ?? null, anime?.url ?? null, anime?.title ?? null, anime?.poster ?? null, now(), kind, score, tag, cover).run();
     const id = Number(r.meta.last_row_id);
+    await attachImages(env, id, text, cover);
     if (kind === 'official') {
       const row = await env.DB.prepare(`${SELECT} WHERE n.id = ?2`).bind(u.id, id).first<any>();
       return json({ post: toPost(row, u.id, true) });
@@ -174,16 +210,19 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     const pid = validId(id);
     if (!pid) throw notFound();
-    const own = await env.DB.prepare("SELECT user_id, kind, score, tag FROM posts WHERE id = ? AND state = 'visible'").bind(pid).first<{ user_id: number; kind: string; score: number | null; tag: string | null }>();
+    const own = await env.DB.prepare("SELECT user_id, kind, score, tag, cover FROM posts WHERE id = ? AND state = 'visible'").bind(pid).first<{ user_id: number; kind: string; score: number | null; tag: string | null; cover: string | null }>();
     // Официальную новость правит любой администратор, остальные — только автор
     if (!own || !(own.user_id === u.id || (own.kind === 'official' && u.role === 'admin'))) throw notFound('Публикация не найдена');
     await limitAction(env, 'news:edit:' + u.id, 30, 3600, 'Слишком много правок, попробуй позже');
     const kind = kindOf(own.kind);
-    const b = await body<{ title?: unknown; body?: unknown; score?: unknown; tag?: unknown }>(req, 96 * 1024);
+    const b = await body<{ title?: unknown; body?: unknown; score?: unknown; tag?: unknown; cover?: unknown }>(req, 96 * 1024);
     const { title, text } = await validate(env, u.id, b, kind);
+    // cover не передан — обложка остаётся прежней; null или пустая строка — убрать
+    const cover = b.cover === undefined ? (await checkImages(env, text, null), own.cover) : await checkImages(env, text, b.cover);
     const score = kind === 'review' && typeof b.score === 'number' && Number.isInteger(b.score) && b.score >= 1 && b.score <= 10 ? b.score : own.score;
     const tag = kind === 'official' && typeof b.tag === 'string' && b.tag in OFFICIAL_TAGS ? b.tag : own.tag;
-    await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ?, score = ?, tag = ? WHERE id = ?').bind(title, text, now(), score, tag, pid).run();
+    await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ?, score = ?, tag = ?, cover = ? WHERE id = ?').bind(title, text, now(), score, tag, cover, pid).run();
+    await attachImages(env, pid, text, cover);
     const row = await env.DB.prepare(`${SELECT} WHERE n.id = ?2`).bind(u.id, pid).first<any>();
     return json({ post: toPost(row, u.id, true) });
   });
@@ -200,6 +239,28 @@ export function registerPostRoutes(router: Router<Ctx>) {
     else if (u.role === 'admin') await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(pid).run();
     else throw new HttpError(403, 'Можно удалить только свою новость');
     return json({ ok: true });
+  });
+
+  /** Загрузка картинки для публикации: обложка или вставка в текст. Тело — сами байты (WebP/JPEG/PNG). */
+  router.post('/api/post-images', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    if (u.role !== 'admin') await author(env, u.id);
+    const declared = Number(req.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > POST_IMAGE_MAX_BYTES) throw new HttpError(413, `Картинка слишком большая: до ${POST_IMAGE_MAX_BYTES / 1024} КБ после сжатия`);
+    await limitAction(env, 'postimg:' + u.id, 40, 86400, 'Не больше 40 картинок в день');
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    const c = checkImage(bytes, POST_IMAGE_MAX_BYTES, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_SIDE);
+    if (!c.ok) throw bad(c.error);
+    const key = randomKey();
+    await env.DB.prepare('INSERT INTO post_images (key, user_id, mime, data, size, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(key, u.id, c.info.mime, toBase64(bytes), bytes.length, c.info.width, c.info.height, now()).run();
+    return json({ key, url: imgUrl(key), width: c.info.width, height: c.info.height });
+  });
+  router.get('/api/post-images/:key', async (_req, { env }, { key }) => {
+    if (!/^[0-9a-f]{32}$/.test(key)) throw notFound('Нет такой картинки');
+    const r = await env.DB.prepare('SELECT mime, data FROM post_images WHERE key = ?').bind(key).first<{ mime: string; data: string }>();
+    if (!r) throw notFound('Нет такой картинки');
+    return new Response(fromBase64(r.data), { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'x-content-type-options': 'nosniff' } });
   });
 
   router.post('/api/news/:id/like', async (req, { env }, { id }) => {

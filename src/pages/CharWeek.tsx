@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { plural } from '../lib/format';
 import '../components/fun.css';
+import { FI } from '../components/funIcons';
 
 const left = (t: number) => {
   const s = Math.max(0, t - Date.now() / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
@@ -41,7 +42,7 @@ export default function CharWeek() {
             <ol className="cw-top">
               {p.top.map((c, i) => (
                 <li key={c.anime.id + ':' + c.charId} className={p.mine?.charId === c.charId && p.mine.animeId === c.anime.id ? 'mine' : ''}>
-                  <span className="cw-n">{i === 0 ? '👑' : i + 1}</span>
+                  <span className="cw-n">{i === 0 ? <FI.crown size={18} /> : i + 1}</span>
                   <img src={c.image} alt="" loading="lazy" />
                   <div className="col grow" style={{ minWidth: 0, gap: 4 }}>
                     <b className="ellipsis">{c.name}</b>

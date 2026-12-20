@@ -2,6 +2,7 @@
 // поэтому для страниц тайтлов, профилей, публикаций, коллекций и франшиз сервер сам
 // вписывает название, описание и картинку в index.html.
 import type { Env } from '../env';
+import { imageKeys, imgUrl, stripImages } from '../../shared/news';
 import { getAnime } from './yani';
 import franchises from '../data/franchises.json';
 
@@ -58,9 +59,10 @@ export async function metaFor(env: Env, url: URL): Promise<PageMeta | null> {
   if (kind === 'news') {
     const id = Number(key);
     if (!Number.isSafeInteger(id) || id <= 0) return null;
-    const p = await env.DB.prepare("SELECT p.title, p.body, p.anime_poster FROM posts p JOIN social_profiles s ON s.user_id = p.user_id WHERE p.id = ? AND p.state = 'visible' AND s.moderated = 0").bind(id).first<{ title: string; body: string; anime_poster: string | null }>();
+    const p = await env.DB.prepare("SELECT p.title, p.body, p.anime_poster, p.cover FROM posts p JOIN social_profiles s ON s.user_id = p.user_id WHERE p.id = ? AND p.state = 'visible' AND s.moderated = 0").bind(id).first<{ title: string; body: string; anime_poster: string | null; cover: string | null }>();
     if (!p) return null;
-    return { title: p.title, description: clip(p.body), image: img(url.origin, p.anime_poster), type: 'article' };
+    const first = imageKeys(p.body)[0];
+    return { title: p.title, description: clip(stripImages(p.body)), image: img(url.origin, p.cover ?? (first ? imgUrl(first) : p.anime_poster)), type: 'article' };
   }
   if (kind === 'c') {
     const id = Number(key);

@@ -694,3 +694,6 @@ html[data-theme='light'] .streak-badge.hot { color: #a8420d; }
 .season-lead-i > b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 13px; flex-shrink: 0; }
 .season-lead-i .faint { font-size: 12px; white-space: nowrap; }
 .pcard .chip.badge svg { margin-right: 3px; vertical-align: -1px; }
+
+/* Подзаголовок сразу под заголовком страницы — ближе к нему, а не через двойной отступ */
+main.col > .page-head + p.muted { margin-top: -14px !important; }

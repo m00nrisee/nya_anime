@@ -10,6 +10,7 @@ import { fmtDate, plural } from '../lib/format';
 import { Avatar } from './Avatar';
 import { I, Modal, useLoad, useToast } from './ui';
 import { Fold } from './layout';
+import { FI } from './funIcons';
 import './fun.css';
 
 type Char = { id: number; title: string; poster: string; main: boolean };
@@ -52,7 +53,7 @@ function BetCard({ a, entry }: { a: AnimeFull; entry: Entry | null }) {
   if (b.locked && b.guess != null && b.score != null) {
     const miss = b.score - b.guess;
     return (
-      <FunCard icon="🎯" title="Ожидание и реальность">
+      <FunCard icon={<FI.bet size={18} />} title="Ожидание и реальность">
         <div className="bet-vs">
           <div><span className="faint">ждал</span><b>{b.guess}</b></div>
           <span className="bet-arrow" aria-hidden="true">→</span>
@@ -63,7 +64,7 @@ function BetCard({ a, entry }: { a: AnimeFull; entry: Entry | null }) {
     );
   }
   return (
-    <FunCard icon="🎯" title="Ставка на оценку" hint={b.guess ? 'можно поменять до оценки' : 'угадай до просмотра'}>
+    <FunCard icon={<FI.bet size={18} />} title="Ставка на оценку" hint={b.guess ? 'можно поменять до оценки' : 'угадай до просмотра'}>
       <div className="bet-row" role="radiogroup" aria-label="Какую оценку поставишь">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <button key={n} role="radio" aria-checked={b.guess === n} className={'bet-n' + (b.guess === n ? ' on' : '')} onClick={() => put(b.guess === n ? null : n)}>{n}</button>
@@ -90,7 +91,7 @@ function CapsuleCard({ a, entry }: { a: AnimeFull; entry: Entry | null }) {
   if (!p) return null;
   const sealed = p.items.filter((c) => !c.openedAt), opened = p.items.filter((c) => c.openedAt);
   return (
-    <FunCard id="t-capsule" icon="⏳" title="Капсула времени" hint={sealed.length ? `${sealed.length} ${plural(sealed.length, 'запечатана', 'запечатаны', 'запечатано')}` : undefined}>
+    <FunCard id="t-capsule" icon={<FI.hourglass size={18} />} title="Капсула времени" hint={sealed.length ? `${sealed.length} ${plural(sealed.length, 'запечатана', 'запечатаны', 'запечатано')}` : undefined}>
       {opened.map((c) => (
         <div key={c.id} className="capsule open">
           <span className="faint">Ты написал после {c.episode ? c.episode + '-й серии' : 'начала'}, {fmtDate(c.createdAt)}</span>
@@ -123,7 +124,7 @@ export function RaceView({ r, onAct }: { r: Race; onAct?: (id: number, action: s
   const side = (s: Race['me'], me: boolean) => (
     <div className={'race-side' + (me ? ' me' : '')}>
       <div className="row" style={{ gap: 8, minWidth: 0 }}><Avatar a={s} size={26} /><b className="ellipsis">{me ? 'Ты' : s.displayName}</b><span className="faint" style={{ marginLeft: 'auto' }}>{s.pct}%</span></div>
-      <div className="race-bar"><i style={{ width: Math.min(100, s.pct / 0.9) + '%' }} /><span className="race-flag" aria-hidden="true">🏁</span></div>
+      <div className="race-bar"><i style={{ width: Math.min(100, s.pct / 0.9) + '%' }} /><span className="race-flag" aria-hidden="true"><FI.finish size={14} /></span></div>
       <span className="faint" style={{ fontSize: 12 }}>{hm(s.sec)} в плеере</span>
     </div>
   );
@@ -136,7 +137,7 @@ export function RaceView({ r, onAct }: { r: Race; onAct?: (id: number, action: s
           ? <><span>{r.rival.displayName} зовёт тебя на гонку</span>{onAct ? <><button className="btn sm" onClick={() => onAct(r.id, 'accept')}>Принять</button><button className="btn sm ghost" onClick={() => onAct(r.id, 'decline')}>Отказаться</button></> : null}</>
           : <><span className="muted">Ждём, когда {r.rival.displayName} примет вызов</span>{onAct ? <button className="btn sm ghost" onClick={() => onAct(r.id, 'cancel')}>Отменить</button> : null}</>) : null}
         {r.state === 'active' ? <><span className="muted">Финиш — 90% времени всех серий, просмотренного в плеере</span>{onAct ? <button className="btn sm ghost" onClick={() => onAct(r.id, 'cancel')}>Сдаться</button> : null}</> : null}
-        {r.state === 'done' ? <b className={r.won ? 'race-won' : 'race-lost'}>{r.won ? '🏆 Ты победил!' : `${r.rival.displayName} финишировал первым`}</b> : null}
+        {r.state === 'done' ? <b className={r.won ? 'race-won' : 'race-lost'}>{r.won ? <><FI.cup size={15} /> Ты победил!</> : `${r.rival.displayName} финишировал первым`}</b> : null}
       </div>
     </div>
   );
@@ -153,7 +154,7 @@ function RaceCard({ a }: { a: AnimeFull }) {
   const live = items.filter((x) => x.state === 'pending' || x.state === 'active');
   const last = items.find((x) => x.state === 'done');
   return (
-    <FunCard id="t-race" icon="🏁" title="Гонка с другом" hint={live.length ? undefined : 'кто быстрее досмотрит'}>
+    <FunCard id="t-race" icon={<FI.finish size={18} />} title="Гонка с другом" hint={live.length ? undefined : 'кто быстрее досмотрит'}>
       {live.map((x) => <RaceView key={x.id} r={x} onAct={act} />)}
       {!live.length && last ? <RaceView r={last} /> : null}
       {!live.length && !last ? <p className="muted fun-note">Считаем реальное время в плеере, а не отмеченные серии: перемотка не поможет.</p> : null}
@@ -195,13 +196,13 @@ function FavCharCard({ a }: { a: AnimeFull }) {
   if (!p) return null;
   const mine = p.top.find((c) => c.charId === p.mine);
   return (
-    <FunCard icon="💘" title="Любимый персонаж" hint={p.total ? `${p.total} ${plural(p.total, 'голос', 'голоса', 'голосов')}` : undefined}>
+    <FunCard icon={<FI.heartArrow size={18} />} title="Любимый персонаж" hint={p.total ? `${p.total} ${plural(p.total, 'голос', 'голоса', 'голосов')}` : undefined}>
       {p.top.length ? (
         <div className="fav-top">
           {p.top.slice(0, 5).map((c, i) => (
             <figure key={c.charId} className={c.charId === p.mine ? 'mine' : ''}>
               <img src={c.image} alt="" loading="lazy" />
-              {i === 0 ? <span className="fav-crown" aria-hidden="true">👑</span> : null}
+              {i === 0 ? <span className="fav-crown" aria-hidden="true"><FI.crown size={16} /></span> : null}
               <figcaption><b className="ellipsis">{c.name}</b><span className="faint">{c.votes}</span></figcaption>
             </figure>
           ))}

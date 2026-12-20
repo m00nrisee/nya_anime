@@ -4,6 +4,7 @@ import { MOMENT_EMOJI, MOMENT_LABEL, fmtTimecode, parseTimecode } from '../../sh
 import { api } from '../lib/api';
 import { seekTo, usePlayerTime } from '../lib/seek';
 import { I, useLoad, useToast } from './ui';
+import { MomentIcon } from './funIcons';
 
 /** Реакции зрителей к моментам серии: «здесь все плакали». Клик — открыть плеер на этом месте. */
 export function EpisodeMoments({ animeId, episode, canReact }: { animeId: number; episode: number; canReact: boolean; animeUrl?: string }) {
@@ -37,7 +38,7 @@ export function EpisodeMoments({ animeId, episode, canReact }: { animeId: number
         <div className="moments-add">
           <label className="c2-chip c2-tc"><I.clock size={14} /><input autoFocus value={time} onChange={(e) => setTime(e.target.value.replace(/[^\d:]/g, '').slice(0, 8))} placeholder="мм:сс" inputMode="numeric" aria-label="Время в серии" /></label>
           {player && player.episode === episode ? <button type="button" className="c2-chip" onClick={() => setTime(fmtTimecode(player.t))} title="Взять время из плеера">сейчас {fmtTimecode(player.t)}</button> : null}
-          {MOMENT_EMOJI.map((e) => <button key={e} className="moment-emo" disabled={busy} onClick={() => addAt(e)} title={MOMENT_LABEL[e]} aria-label={MOMENT_LABEL[e]}>{e}</button>)}
+          {MOMENT_EMOJI.map((e) => <button key={e} className="moment-emo" disabled={busy} onClick={() => addAt(e)} title={MOMENT_LABEL[e]} aria-label={MOMENT_LABEL[e]}><MomentIcon e={e} size={19} /></button>)}
         </div>
       ) : null}
       {items.length ? (
@@ -45,7 +46,7 @@ export function EpisodeMoments({ animeId, episode, canReact }: { animeId: number
           {items.map((m) => (
             <span key={m.sec} className={'moment' + (m.mine ? ' mine' : '')}>
               <button className="moment-go" onClick={() => seekTo(episode, m.sec)} title={`${MOMENT_LABEL[m.top]} — открыть плеер на ${fmtTimecode(m.sec)}`}>
-                <span className="moment-e">{m.top}</span>{fmtTimecode(m.sec)}<span className="faint">×{m.total}</span>
+                <span className="moment-e"><MomentIcon e={m.top} size={15} /></span>{fmtTimecode(m.sec)}<span className="faint">×{m.total}</span>
               </button>
               {m.mine ? <button className="moment-x" disabled={busy} onClick={() => react(null, m.sec)} aria-label="Убрать мою реакцию" title="Убрать мою реакцию"><I.x size={11} /></button> : null}
             </span>

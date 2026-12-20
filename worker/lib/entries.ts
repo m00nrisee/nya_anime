@@ -1,3 +1,4 @@
+import { openCapsules } from './capsules';
 import type { Env } from '../env';
 import type { AnimeFull, Entry, Status } from '../../shared/types';
 import { now } from './http';
@@ -106,6 +107,13 @@ export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, '
     )
     .run();
   await logEntryChange(env, userId, a, prev, { status, episode, score, favorite: !!favorite }, t);
+  // Студии и оценка сайта — для аниме-паспорта и «Кто ты как зритель» (есть только у полной карточки тайтла)
+  const full = a as { studios?: unknown; rating?: unknown };
+  const studios = Array.isArray(full.studios) ? JSON.stringify(full.studios.filter((x) => typeof x === 'string').slice(0, 5)) : null;
+  const rating = typeof full.rating === 'number' && full.rating > 0 && full.rating <= 10 ? full.rating : null;
+  if (studios || rating !== null) await env.DB.prepare('UPDATE entries SET studios = COALESCE(?, studios), site_rating = COALESCE(?, site_rating) WHERE user_id = ? AND anime_id = ?').bind(studios, rating, userId, a.id).run().catch(() => undefined);
+  // Досмотрел — капсулы времени этого тайтла открываются
+  if (status === 'completed' && prev?.status !== 'completed') await openCapsules(env, userId, a.id).catch(() => 0);
   // Включена отправка в Shikimori — ставим запись в очередь (только если поменялось то, что знает Shikimori)
   if (!prev || prev.status !== status || prev.episode !== episode || prev.score !== score) {
     await env.DB.prepare(`INSERT INTO shiki_push (user_id, anime_id, at) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM shiki_links WHERE user_id = ?1 AND push = 1)

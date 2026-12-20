@@ -57,6 +57,9 @@ const Journal = lazy(() => import('./pages/Journal'));
 const Status = lazy(() => import('./pages/Status'));
 const Onboarding = lazy(() => import('./components/Onboarding'));
 const HoverCards = lazy(() => import('./components/MiniProfile'));
+const Celebration = lazy(() => import('./components/Celebration'));
+const Cemetery = lazy(() => import('./pages/Cemetery'));
+const CharWeek = lazy(() => import('./pages/CharWeek'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
@@ -109,6 +112,7 @@ export default function App() {
       <Hotkeys />
       <WelcomeGate />
       <Suspense fallback={null}><HoverCards /></Suspense>
+      <Suspense fallback={null}><Celebration /></Suspense>
       <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
@@ -126,6 +130,8 @@ export default function App() {
           <Route path="/rooms" element={<Rooms />} />
           <Route path="/rooms/:code" element={<RoomPage />} />
           <Route path="/challenges" element={<Private><Challenges /></Private>} />
+          <Route path="/cemetery" element={<Private><Cemetery /></Private>} />
+          <Route path="/charweek" element={<CharWeek />} />
           <Route path="/tierlists" element={<TierLists />} />
           <Route path="/tierlists/new" element={<Private><TierListEditor /></Private>} />
           <Route path="/tierlists/:id" element={<TierListView />} />

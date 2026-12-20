@@ -389,3 +389,14 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
   background: color-mix(in srgb, var(--accent) 10%, var(--line)); }
 .moment.talk:hover { background: color-mix(in srgb, var(--accent) 20%, var(--line)); }
 .moment.talk svg { color: var(--accent); }
+
+/* Меню у последнего комментария открывается вверх, если внизу не хватает места */
+.c2-menu.up .pop-menu { top: auto; bottom: 34px; }
+/* Панель редактора с выбором серии: всё в одну строку — подсказки прячем, «Спойлер» только значком */
+.c2-tools.crowded { gap: 6px; flex-wrap: nowrap; }
+.c2-tools.crowded .c2-hint, .c2-tools.crowded .c2-tc-hint, .c2-tools.crowded .c2-chip-t { display: none; }
+.c2-tools.crowded .c2-chip { padding: 0 9px; }
+.c2-tools.crowded label.c2-chip { padding: 0 0 0 6px; border-color: transparent; gap: 4px; }
+.c2-tools.crowded .c2-ep-sel { max-width: 170px; height: 30px; padding: 0 26px 0 10px; }
+.c2-tools.crowded > .btn { flex: none; }
+@media (max-width: 560px) { .c2-tools.crowded { flex-wrap: wrap; } }

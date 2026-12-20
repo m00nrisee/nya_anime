@@ -20,6 +20,7 @@ import { WatchTogetherButton } from '../components/WatchTogether';
 import { RecommendButton } from '../components/FriendRecs';
 import { ShareButton } from '../components/ShareCard';
 import { Comments } from '../components/Comments';
+import { FunTitle } from '../components/FunTitle';
 import { usePrefs } from '../lib/prefs';
 import { isExtra } from '../lib/filters';
 import { episodeRange, guideTimeline } from '../lib/guideTimeline';
@@ -140,6 +141,7 @@ export default function Title() {
   const nav = [
     { id: 't-top', label: 'О тайтле', icon: <I.info size={15} /> },
     ...(showWatch?[{id:'t-watch',label:'Смотреть', icon: <I.play size={15} />}]:[]),
+    ...(user ? [{ id: 't-fun', label: 'Для себя и друзей', icon: <I.sparkle size={15} /> }] : []),
     ...(!single ? [{ id: 't-guide', label: 'Серии', icon: <I.list size={15} /> }] : []),
     ...(a.viewingOrder.length > 1 ? [{ id: 't-order', label: 'Порядок просмотра', count: a.viewingOrder.length, icon: <I.layers size={15} /> }] : []),
     { id: 't-reviews', label: 'Рецензии', icon: <I.star size={15} /> },
@@ -195,6 +197,7 @@ export default function Title() {
 
         <div className="title-details">
           <div className="col" style={{ gap: 28, minWidth: 0 }}>
+            <FunTitle key={'f' + a.id} a={a} entry={entry} />
             <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
             {!single && total > 1 ? <Fold id="t-eprate" store="t-eprate" title="Оценки серий" icon={<I.chart size={17} />} hint="какие серии зрителям понравились"><EpisodeRatings key={'e' + a.id} animeId={a.id} episodes={a.episodes?.aired || total} progress={entry ? (entry.status === 'completed' ? Math.max(ep, total) : ep) : null} /></Fold> : null}
             <Fold id="t-reviews" store="t-reviews" title="Рецензии" icon={<I.star size={17} />} hint="мнения зрителей"><TitleReviews key={'r' + a.id} anime={{ id: a.id, title: a.title, poster: a.poster }} /></Fold>

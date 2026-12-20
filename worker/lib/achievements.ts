@@ -3,6 +3,7 @@ import type { Env } from '../env';
 import { ACH_VERSION, dayRuns, evaluate, type AchievementMetrics, type AchievementSummary } from '../../shared/achievements';
 import { tzOffset } from '../../shared/timezone';
 import { pushNotice } from './notices';
+import { checkSecrets } from './fun';
 
 const DAY = 86400;
 const MOVIE = /п\/ф|фильм|movie/i;
@@ -101,6 +102,8 @@ export async function checkAchievements(env: Env, userId: number) {
   // Пороги сменились — запоминаем новое состояние молча, без лавины уведомлений
   if (prev && prev._v !== ACH_VERSION) prev = null;
   await env.DB.prepare('UPDATE users SET ach_state = ?, ach_checked_at = ? WHERE id = ?').bind(JSON.stringify(now), t, userId).run();
+  // Секретные достижения проверяются с той же частотой
+  await checkSecrets(env, userId).catch(() => undefined);
   if (!prev) return;
   for (const i of s.items) {
     if (i.tier > (prev[i.id] ?? 0)) await pushNotice(env, { userId, kind: 'achievement', data: { achievement: { id: i.id, title: i.title, tier: i.tier } }, dedupe: `achievement:${i.id}:${i.tier}` });

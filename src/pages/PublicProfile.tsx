@@ -15,6 +15,7 @@ import { NewsCard } from './News';
 import type { NewsPage } from '../../shared/news';
 import type { CollectionSummary } from '../../shared/platform';
 import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievements';
+import { SecretsCard, ViewerTab } from '../components/FunProfile';
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
 import { BrandIcon } from '../components/BrandIcon';
@@ -25,7 +26,7 @@ import { PersonCard } from './People';
 import './social.css';
 
 const REASONS: Record<ReportReason, string> = { spam: 'Спам', offensive: 'Оскорбительный контент', impersonation: 'Выдаёт себя за другого', other: 'Другое' };
-type Tab = 'overview' | 'lists' | 'news' | 'collections' | 'badges' | 'comments' | 'tops' | 'friends';
+type Tab = 'overview' | 'viewer' | 'lists' | 'news' | 'collections' | 'badges' | 'comments' | 'tops' | 'friends';
 
 export default function PublicProfile() {
   const { handle } = useParams();
@@ -88,7 +89,7 @@ function ProfileBody({ handle }: { handle: string }) {
   const tabs: [Tab, string, number | null][] = [
     ...(hasOverview ? [['overview', 'Обзор', null] as [Tab, string, null]] : []),
     ...(lists ? [['lists', 'Списки', listTotal] as [Tab, string, number]] : []),
-    ...(ach ? [['badges', 'Достижения', ach.unlocked] as [Tab, string, number]] : []),
+    ...(ach ? [['viewer', 'Зритель', null] as [Tab, string, null], ['badges', 'Достижения', ach.unlocked] as [Tab, string, number]] : []),
     ['news', 'Новости', x?.posts ?? null],
     ['collections', 'Коллекции', x?.collections ?? null],
     ['comments', 'Комментарии', x?.comments ?? null],
@@ -204,7 +205,8 @@ function ProfileBody({ handle }: { handle: string }) {
       {current === 'overview' && x?.listsHidden ? <div className="locked-note"><I.lock size={16} />Списки скрыты настройками приватности{!user ? ' — возможно, они видны после входа' : ''}</div> : null}
       {current === 'overview' ? <Overview ov={ov} lists={lists ?? null} ach={ach} onTab={(t) => go(t)()} /> : null}
       {current === 'lists' && lists ? <Lists lists={lists} prefs={x!.listPrefs ?? DEFAULT_LIST_PREFS} /> : null}
-      {current === 'badges' && ach ? <AchievementGrid s={ach} /> : null}
+      {current === 'badges' && ach ? <div className="col" style={{ gap: 18 }}><AchievementGrid s={ach} /><SecretsCard base={base} /></div> : null}
+      {current === 'viewer' && ach ? <ViewerTab base={base} own={p.viewer.own} /> : null}
       {current === 'comments' ? <ProfileComments base={base} /> : null}
       {current === 'tops' ? <div className="col" style={{ gap: 16 }}>{p.tops.map((top, i) => (
         <div key={i} className="card col" style={{ padding: 18, gap: 12 }}>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Comment, CommentPage, CommentReason, CommentThread, CommenterState } from '../../shared/community';
 import { COMMENT_MAX, COMMENT_REASON_LABEL } from '../../shared/community';
@@ -189,10 +189,10 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send(); if (e.key === 'Escape' && onCancel) onCancel(); }} />
         {gif ? <GifChip gif={gif} onRemove={() => setGif(null)} /> : null}
-        <div className="c2-tools">
+        <div className={'c2-tools' + (timestamp !== null && !episode && !ctx.single ? ' crowded' : '')}>
           <ComposeExtras inputRef={ref} value={text} onChange={setText} onGif={setGif} />
           <button type="button" className={'c2-chip' + (spoiler ? ' on' : '')} aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)} title="Текст будет скрыт под размытием">
-            <I.eyeOff size={14} />Спойлер
+            <I.eyeOff size={14} /><span className="c2-chip-t">Спойлер</span>
           </button>
           {canInsertTime && player && playerTime != null ? (
             <button type="button" className="c2-chip" onClick={insertTime} title={`Вставить время · серия ${player.episode}`}>
@@ -317,6 +317,16 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
   const toast = useToast();
   const confirm = useConfirm();
   const ref = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState(false);
+  // Меню у последнего комментария не помещается внизу страницы (.page обрезает) — открываем вверх
+  useLayoutEffect(() => {
+    if (!menu) { setUp(false); return; }
+    const m = ref.current?.querySelector('.pop-menu') as HTMLElement | null;
+    if (!m) return;
+    const r = m.getBoundingClientRect(), page = ref.current?.closest('.page')?.getBoundingClientRect();
+    const limit = Math.min(window.innerHeight, page ? page.bottom : Infinity) - 8;
+    if (!up && r.bottom > limit) setUp(true);
+  }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(null);
@@ -390,7 +400,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
             </button>
             {me.state === 'ok' && c.state === 'visible' ? <button className="c2-act" onClick={onReply}><I.reply size={15} />Ответить</button> : null}
             {logged ? (
-              <div className="c2-menu" ref={ref}>
+              <div className={'c2-menu' + (up ? ' up' : '')} ref={ref}>
                 <button className="c2-act icon" aria-label="Ещё действия" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(menu ? null : 'main')}><I.more size={15} /></button>
                 {menu === 'main' ? (
                   <div className="pop-menu" role="menu">

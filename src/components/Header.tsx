@@ -19,10 +19,10 @@ export const SECTIONS: Section[] = [
   { key: 'week', label: 'Расписание', tabs: [{ to: '/calendar', label: 'Расписание' }, { to: '/reports', label: 'Сводка недели', priv: true }] },
   { key: 'mine', label: 'Мой список', tabs: [
     { to: '/tracker', label: 'Трекер', priv: true }, { to: '/plan', label: 'План', priv: true }, { to: '/collections', label: 'Подборки', priv: true, also: ['/tops'] },
-    { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] }, { to: '/challenges', label: 'Челленджи', priv: true },
+    { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] }, { to: '/challenges', label: 'Челленджи', priv: true }, { to: '/cemetery', label: 'Кладбище', priv: true },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
-    { to: '/community', label: 'Обсуждения' }, { to: '/rooms', label: 'Комнаты' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/clubs', label: 'Клубы' }, { to: '/tierlists', label: 'Тир-листы' }, { to: '/messages', label: 'Сообщения', priv: true },
+    { to: '/community', label: 'Обсуждения' }, { to: '/rooms', label: 'Комнаты' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/clubs', label: 'Клубы' }, { to: '/tierlists', label: 'Тир-листы' }, { to: '/charweek', label: 'Персонаж недели' }, { to: '/messages', label: 'Сообщения', priv: true },
   ], also: ['/notifications', '/rooms/'] },
 ];
 export const tabActive = (t: Tab, path: string) =>

@@ -91,10 +91,17 @@ export function registerFriendsPlus(router: Router<Ctx>) {
     const animeId = validId(id);
     if (!animeId) throw bad('Некорректный тайтл');
     await limitAction(env, 'chars:' + u.id, 120, 3600, 'Слишком часто — подожди немного');
+    return json({ items: await animeCharacters(exec, animeId) });
+  });
+}
+
+/** Персонажи тайтла с Shikimori (кэш на сутки). Используют тир-листы, любимый персонаж и персонаж недели. */
+export async function animeCharacters(exec: { waitUntil(p: Promise<unknown>): void }, animeId: number) {
+  {
     const a = await getAnime(animeId).catch(() => null);
     if (!a) throw notFound('Тайтл не найден');
     const sid = Number(a.shikimoriId || a.malId || 0);
-    if (!sid) return json({ items: [] });
+    if (!sid) return [];
     const cache = (globalThis as any).caches?.default as Cache | undefined;
     const ck = new Request('https://chars-cache.nya/' + sid);
     let raw: unknown = null;
@@ -106,6 +113,6 @@ export function registerFriendsPlus(router: Router<Ctx>) {
       raw = await res.json().catch(() => null);
       if (cache) exec.waitUntil(cache.put(ck, new Response(JSON.stringify(raw), { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => undefined));
     }
-    return json({ items: parseRoles(raw, a.url) });
-  });
+    return parseRoles(raw, a.url);
+  }
 }

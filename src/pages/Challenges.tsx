@@ -5,6 +5,10 @@ import { ErrorBox, I, Skeleton, useLoad } from '../components/ui';
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
 import '../components/community.css';
+import type { Race } from '../../shared/fun';
+import { RaceView } from '../components/FunTitle';
+import { Link } from 'react-router-dom';
+import { useToast } from '../components/ui';
 
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const periodLabel = (p: string) => (/^\d{4}-\d{2}$/.test(p) ? `${MONTHS[Number(p.slice(5)) - 1]} ${p.slice(0, 4)}` : p.replace(/^(\d{4})-W(\d+)$/, '$2-я неделя $1'));
@@ -40,6 +44,7 @@ export default function Challenges() {
           ))}
         </div>
       ) : null}
+      <Races />
       {r.data?.awards.length ? (
         <section className="col" style={{ gap: 12 }}>
           <h2 className="h3" style={{ margin: 0 }}>Полученные значки</h2>
@@ -52,5 +57,28 @@ export default function Challenges() {
         </section>
       ) : null}
     </main>
+  );
+}
+
+/** Гонки с друзьями по тайтлам: идущие, ожидающие ответа и последние завершённые. */
+function Races() {
+  const toast = useToast();
+  const r = useLoad(() => api.get<{ items: Race[] }>('/api/races'), []);
+  const act = async (id: number, action: string) => { try { await api.post(`/api/races/${id}/${action}`); r.reload(); } catch (e: any) { toast(e.message); } };
+  const items = r.data?.items ?? [];
+  return (
+    <section id="races" className="col anchor" style={{ gap: 12 }}>
+      <h2 className="h3" style={{ margin: 0 }}>🏁 Гонки с друзьями</h2>
+      {!r.data ? <Skeleton h={90} r={14} /> : !items.length ? <p className="muted" style={{ margin: 0 }}>Открой страницу тайтла и нажми «Вызвать друга» — победит тот, кто первым досмотрит по времени в плеере.</p> : (
+        <div className="race-list">
+          {items.map((x) => (
+            <div key={x.id} className="card fun-panel" style={{ gap: 10 }}>
+              <Link to={'/anime/' + x.anime.url + '#t-race'} className="row" style={{ gap: 10, minWidth: 0 }}><b className="ellipsis">{x.anime.title}</b></Link>
+              <RaceView r={x} onAct={act} />
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

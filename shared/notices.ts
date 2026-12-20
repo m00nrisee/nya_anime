@@ -2,8 +2,8 @@
 import type { Author } from './community';
 
 /** follow — заявка в друзья, friend — заявку приняли. */
-export type NoticeKind = 'reply' | 'like' | 'follow' | 'friend' | 'post_like' | 'episode' | 'achievement' | 'news' | 'stale' | 'rec' | 'room_invite';
-export const NOTICE_KINDS: NoticeKind[] = ['reply', 'like', 'follow', 'friend', 'post_like', 'news', 'episode', 'achievement', 'stale', 'rec', 'room_invite'];
+export type NoticeKind = 'reply' | 'like' | 'follow' | 'friend' | 'post_like' | 'episode' | 'achievement' | 'news' | 'stale' | 'rec' | 'room_invite' | 'race' | 'capsule';
+export const NOTICE_KINDS: NoticeKind[] = ['reply', 'like', 'follow', 'friend', 'post_like', 'news', 'episode', 'achievement', 'stale', 'rec', 'room_invite', 'race', 'capsule'];
 export const NOTICE_LABEL: Record<NoticeKind, string> = {
   reply: 'Ответы на комментарии',
   like: 'Лайки комментариев',
@@ -16,6 +16,8 @@ export const NOTICE_LABEL: Record<NoticeKind, string> = {
   stale: 'Напоминания о заброшенных тайтлах',
   rec: 'Советы друзей посмотреть тайтл',
   room_invite: 'Приглашения на совместный просмотр',
+  race: 'Гонки с друзьями',
+  capsule: 'Открытые капсулы времени',
 };
 
 export interface NotifyPrefs {
@@ -28,7 +30,7 @@ export interface NotifyPrefs {
   quiet: { on: boolean; from: number; to: number };
 }
 export const DEFAULT_NOTIFY: NotifyPrefs = {
-  types: { reply: true, like: true, follow: true, friend: true, post_like: true, news: true, episode: true, achievement: true, stale: true, rec: true, room_invite: true },
+  types: { reply: true, like: true, follow: true, friend: true, post_like: true, news: true, episode: true, achievement: true, stale: true, rec: true, room_invite: true, race: true, capsule: true },
   popup: true,
   browser: false,
   quiet: { on: false, from: 23, to: 8 },
@@ -75,7 +77,7 @@ export interface Notice {
   post: { id: number; title: string } | null;
   anime: { url: string; title: string; poster: string | null } | null;
   /** Номер серии, достижение и прочее по типу. */
-  data: { roomCode?: string; episode?: number; count?: number; note?: string; achievement?: { id: string; title: string; tier: number } };
+  data: { roomCode?: string; action?: "invite" | "start" | "done"; won?: boolean; episode?: number; count?: number; note?: string; achievement?: { id: string; title: string; tier: number } };
   /** Для заявки в друзья: принята ли она уже. */
   state?: 'pending' | 'friends' | null;
   at: number;

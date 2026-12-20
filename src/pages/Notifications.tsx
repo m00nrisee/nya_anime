@@ -14,9 +14,9 @@ type Group = 'all' | 'talk' | 'friends' | 'episodes' | 'achievements';
 const GROUPS: [Group, string, NoticeKind[]][] = [
   ['all', 'Все', []],
   ['talk', 'Общение', ['reply', 'like', 'post_like']],
-  ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec', 'room_invite']],
+  ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec', 'room_invite', 'race']],
   ['episodes', 'Серии', ['episode', 'stale']],
-  ['achievements', 'Достижения', ['achievement']],
+  ['achievements', 'Достижения', ['achievement', 'capsule']],
 ];
 
 /** У каждого типа свой цвет и значок — чтобы различать с первого взгляда. */
@@ -32,6 +32,8 @@ const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => Re
   stale: { cls: 'k-episode', icon: (p) => <I.clock {...p} /> },
   room_invite: { cls: 'k-follow', icon: (p) => <I.users {...p} /> },
   rec: { cls: 'k-follow', icon: (p) => <I.sparkle {...p} /> },
+  race: { cls: 'k-follow', icon: (p) => <I.flame {...p} /> },
+  capsule: { cls: 'k-ach', icon: (p) => <I.clock {...p} /> },
 };
 
 function text(n: Notice): React.ReactNode {
@@ -45,12 +47,14 @@ function text(n: Notice): React.ReactNode {
     case 'episode': return <>вышла <b>{n.data.episode}-я серия</b></>;
     case 'achievement': return <>новое достижение: <b>{n.data.achievement?.title}</b></>;
     case 'room_invite': return 'приглашает посмотреть вместе';
+    case 'race': return n.data.action === 'invite' ? 'вызывает тебя на гонку по тайтлу' : n.data.action === 'start' ? 'принял(а) вызов — гонка началась!' : n.data.won ? <><b>Ты выиграл гонку!</b> Первым досмотрел тайтл</> : 'первым(ой) досмотрел(а) тайтл — гонка окончена';
+    case 'capsule': return <>капсула времени открыта — посмотри, что ты думал в начале</>;
     case 'rec': return <>советует посмотреть{n.data.note ? <> — «{n.data.note}»</> : null}</>;
     case 'stale': return (n.data.count ?? 1) > 1 ? <>и ещё {(n.data.count ?? 1) - 1} — давно без новых серий. <b>Продолжишь?</b></> : <>давно без новых серий. <b>Продолжишь?</b></>;
   }
 }
 const linkOf = (n: Notice) =>
-  n.kind === 'room_invite' && n.data.roomCode ? '/rooms/' + n.data.roomCode : n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
+  n.kind === 'room_invite' && n.data.roomCode ? '/rooms/' + n.data.roomCode : (n.kind === 'race' || n.kind === 'capsule') && n.anime ? '/anime/' + n.anime.url + (n.kind === 'race' ? '#t-race' : '#t-capsule') : n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
 
 function dayLabel(t: number) {
   const d = new Date(t * 1000), now = new Date();

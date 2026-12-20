@@ -370,3 +370,7 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
 .ch-badge b { color: var(--accent-soft); font-size: 12px; }
 .ch-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .ch-log li { display: flex; gap: 8px; }
+
+.room-invite-list{display:flex;flex-direction:column;gap:8px;max-height:min(50vh,420px);overflow:auto}
+.room-invite-row{display:flex;align-items:center;gap:10px;padding:10px 8px;border-bottom:1px solid var(--border)}
+.room-invite-row>.btn{flex-shrink:0}

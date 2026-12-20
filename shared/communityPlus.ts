@@ -32,6 +32,7 @@ export interface MomentsPage { episode: number; items: Moment[] }
 export interface RoomState { episode: number; playing: boolean; position: number; stateAt: number }
 export interface RoomPause { byMe: boolean; canResume: boolean; requested: boolean; requestByMe: boolean }
 export interface RoomMember { author: Author | null; host: boolean; online: boolean }
+export interface RoomInviteFriend { author: Author; invited: boolean; inRoom: boolean }
 export interface RoomMessage { id: number; author: Author | null; body: string; at: number; mine: boolean }
 export interface Room {
   code: string;

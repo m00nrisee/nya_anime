@@ -3,7 +3,7 @@
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type {
-  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Moment, MomentEmoji, Poll, PollInput, Room, RoomPause, RoomState, TierList, TierListCard,
+  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Moment, MomentEmoji, Poll, PollInput, Room, RoomPause, RoomState, RoomInviteFriend, TierList, TierListCard,
 } from '../../shared/communityPlus';
 import {
   CHALLENGES, CLUB_ABOUT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX, MOMENT_EMOJI, MOMENT_STEP, POLL_OPTION_MAX, POLL_QUESTION_MAX, ROOM_MSG_MAX, TIER_LIMITS,
@@ -252,6 +252,52 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     const result = await env.DB.prepare('UPDATE watch_rooms SET resume_request_by = ? WHERE id = ? AND state_at = ? AND playing = 0 AND resume_request_by IS NULL AND closed_at IS NULL').bind(u.id, r.id, r.state_at).run();
     if (!result.meta.changes) throw new HttpError(409, 'Состояние комнаты изменилось');
     return json({ pause: pauseOf({ ...r, resume_request_by: u.id }, u.id) });
+  });
+
+  // Only mutual friends may receive invitations. Deduplication is per room and recipient.
+  router.get('/api/rooms/:code/friends', async (req, { env }, { code }) => {
+    const u = await requireUser(req, env);
+    const r = await loadRoom(env, code);
+    await requireRoomMember(env, r, u.id);
+    const rows = await env.DB.prepare(`SELECT ${AUTHOR},
+      EXISTS (SELECT 1 FROM notices n WHERE n.user_id = p.user_id AND n.dedupe = ?3) AS invited,
+      EXISTS (SELECT 1 FROM watch_room_members m WHERE m.room_id = ?2 AND m.user_id = p.user_id AND m.seen_at > ?4) AS in_room
+      FROM social_follows f JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id
+      JOIN social_profiles p ON p.user_id = f.target_id
+      WHERE f.follower_id = ?1 AND p.enabled = 1 AND p.moderated = 0
+        AND NOT EXISTS (SELECT 1 FROM social_blocks s WHERE (s.blocker_id = ?1 AND s.target_id = p.user_id) OR (s.blocker_id = p.user_id AND s.target_id = ?1)
+          OR (s.blocker_id = ?5 AND s.target_id = p.user_id) OR (s.blocker_id = p.user_id AND s.target_id = ?5))
+      ORDER BY MAX(f.created_at, b.created_at) DESC LIMIT 300`).bind(u.id, r.id, 'room_invite:' + r.id, now() - 30, r.host_id).all<any>();
+    const items: RoomInviteFriend[] = rows.results.flatMap(row => { const author = toAuthor(row); return author ? [{ author, invited: !!row.invited, inRoom: !!row.in_room }] : []; });
+    return json({ items });
+  });
+
+  router.post('/api/rooms/:code/invite', async (req, { env }, { code }) => {
+    const { u } = await requireAuthor(req, env);
+    const r = await loadRoom(env, code);
+    await requireRoomMember(env, r, u.id);
+    const b = await body<{ handle?: unknown }>(req);
+    if (typeof b.handle !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(b.handle)) throw bad('Некорректный профиль');
+    await limitAction(env, 'room:invite:' + u.id, 20, 60, 'Слишком много приглашений');
+    const dedupe = 'room_invite:' + r.id;
+    const data = JSON.stringify({ roomCode: r.code, anime: { url: r.anime_url, title: r.anime_title, poster: r.anime_poster } });
+    // Atomic insert checks friendship, both block directions, membership, room lifetime and recipient preference.
+    const result = await env.DB.prepare(`INSERT OR IGNORE INTO notices (user_id, kind, actor_id, anime_id, data, dedupe, created_at)
+      SELECT p.user_id, 'room_invite', ?1, w.anime_id, ?4, ?5, ?6
+      FROM watch_rooms w JOIN social_profiles p ON p.handle = ?3 JOIN users target ON target.id = p.user_id
+      WHERE w.id = ?2 AND w.closed_at IS NULL AND w.created_at >= ?7
+        AND p.user_id <> ?1 AND p.enabled = 1 AND p.moderated = 0
+        AND EXISTS (SELECT 1 FROM watch_room_members m WHERE m.room_id = w.id AND m.user_id = ?1)
+        AND EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = ?1 AND f.target_id = p.user_id)
+        AND EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = p.user_id AND f.target_id = ?1)
+        AND NOT EXISTS (SELECT 1 FROM social_blocks s WHERE (s.blocker_id = ?1 AND s.target_id = p.user_id) OR (s.blocker_id = p.user_id AND s.target_id = ?1)
+          OR (s.blocker_id = w.host_id AND s.target_id = p.user_id) OR (s.blocker_id = p.user_id AND s.target_id = w.host_id)
+          OR (s.blocker_id = ?1 AND s.target_id = w.host_id) OR (s.blocker_id = w.host_id AND s.target_id = ?1))
+        AND NOT EXISTS (SELECT 1 FROM watch_room_members m WHERE m.room_id = w.id AND m.user_id = p.user_id AND m.seen_at > ?6 - 30)
+        AND COALESCE(json_extract(target.notify_prefs, '$.types.room_invite'), 1) = 1`)
+      .bind(u.id, r.id, b.handle, data, dedupe, now(), now() - ROOM_TTL).run();
+    if (!result.meta.changes) throw new HttpError(409, 'Приглашение уже отправлено или недоступно');
+    return json({ ok: true });
   });
 
   router.post('/api/rooms/:code/messages', async (req, { env }, { code }) => {

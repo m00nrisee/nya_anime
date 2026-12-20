@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Room } from '../../shared/communityPlus';
+import type { Room, RoomInviteFriend } from '../../shared/communityPlus';
 import { ROOM_MSG_MAX, fmtTimecode, roomPosition } from '../../shared/communityPlus';
 import { Avatar } from '../components/Avatar';
-import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
+import { ErrorBox, I, Modal, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { hhmm } from '../lib/format';
@@ -26,6 +26,7 @@ export default function RoomPage() {
   const skew = control.sync?.offset ?? 0;
   const load = control.reload;
   const [tick, setTick] = useState(0);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { const t = window.setInterval(() => setTick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs.length]);
@@ -63,7 +64,8 @@ export default function RoomPage() {
               <span className="faint">{room.closed ? 'просмотр окончен' : room.state.playing ? 'идёт' : 'пауза'}</span>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              {!room.closed ? <button className="btn ghost sm" onClick={invite}><I.copy size={14} />Пригласить</button> : null}
+              {!room.closed ? <button className="btn ghost sm" onClick={()=>setInviteOpen(true)}><I.users size={14} />Пригласить друзей</button> : null}
+              {!room.closed ? <button className="btn ghost sm" onClick={invite}><I.copy size={14} />Копировать ссылку</button> : null}
               {room.host && !room.closed ? <button className="btn ghost sm danger" onClick={close}>Закрыть комнату</button> : null}
             </div>
           </div>
@@ -77,6 +79,7 @@ export default function RoomPage() {
           ))}
         </div>
       </section>
+      {inviteOpen && !room.closed ? <RoomInviteDialog key={code} code={code} onClose={()=>setInviteOpen(false)} /> : null}
       <section className="room-chat card" aria-label="Чат комнаты">
         <div className="room-msgs" ref={list}>
           {msgs.length ? msgs.map((m) => (
@@ -93,6 +96,38 @@ export default function RoomPage() {
       </section>
     </main>
   );
+}
+
+function RoomInviteDialog({code,onClose}:{code:string;onClose:()=>void}) {
+  const r=useLoad(()=>api.get<{items:RoomInviteFriend[]}>(`/api/rooms/${encodeURIComponent(code)}/friends`),[code]);
+  const [query,setQuery]=useState(''),[busy,setBusy]=useState<string|null>(null);
+  const toast=useToast();
+  const invite=async(handle:string)=>{
+    if(busy)return;setBusy(handle);
+    try {
+      await api.post(`/api/rooms/${encodeURIComponent(code)}/invite`,{handle});
+      r.setData(d=>d&&{items:d.items.map(x=>x.author.handle===handle?{...x,invited:true}:x)});
+      toast({text:'Приглашение отправлено',kind:'success'});
+    }catch(e:any){toast({text:e.message,kind:'error'});r.reload();}
+    finally{setBusy(null);}
+  };
+  const q=query.trim().toLowerCase();
+  const list=r.data?.items.filter(x=>x.author.displayName.toLowerCase().includes(q)||x.author.handle.toLowerCase().includes(q))??[];
+  return <Modal title="Пригласить друзей" label="Пригласить друзей" onClose={onClose}>
+    <div className="col" style={{gap:12}}>
+      <input className="field" aria-label="Поиск друга" placeholder="Найти друга" value={query} onChange={e=>setQuery(e.target.value)} />
+      {r.error?<ErrorBox text={r.error} retry={r.reload}/>:null}
+      {r.loading&&!r.data?<Skeleton h={160} r={12}/>:null}
+      {r.data&&!list.length?<p className="muted">{q?'Никого не найдено':'У тебя пока нет друзей для приглашения'}</p>:null}
+      <div className="room-invite-list">
+        {list.map(({author,invited,inRoom})=><div className="room-invite-row" key={author.handle}>
+          <Avatar a={author} size={38}/>
+          <div className="col grow" style={{minWidth:0,gap:2}}><b className="ellipsis">{author.displayName}</b><small className="muted ellipsis">@{author.handle}</small></div>
+          <button className={'btn sm '+(invited||inRoom?'ghost':'primary')} disabled={!!busy||invited||inRoom} onClick={()=>void invite(author.handle)}>{inRoom?'В комнате':invited?'Отправлено':busy===author.handle?'Отправляем…':'Пригласить'}</button>
+        </div>)}
+      </div>
+    </div>
+  </Modal>;
 }
 
 function RoomInlinePlayer({ room, control }: { room: Room; control: PlayerRoomControl }) {

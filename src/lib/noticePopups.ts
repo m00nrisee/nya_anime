@@ -17,7 +17,7 @@ export async function saveNotifyPrefs(p: Partial<NotifyPrefs>) {
   return prefs;
 }
 
-export type Fresh = { id: number; kind: string; actor: string | null; handle: string | null; animeUrl: string | null; animeTitle: string | null; episode: number | null; achievement: string | null; post: { id: number; title: string } | null };
+export type Fresh = { id: number; kind: string; actor: string | null; handle: string | null; animeUrl: string | null; animeTitle: string | null; episode: number | null; achievement: string | null; roomCode?: string | null; post: { id: number; title: string } | null };
 
 /** Короткий текст и ссылка для всплывающего уведомления. */
 export function describeFresh(n: Fresh): { text: string; to: string } {
@@ -30,6 +30,7 @@ export function describeFresh(n: Fresh): { text: string; to: string } {
     case 'post_like': return { text: `${who}: нравится твоя новость${n.post ? ` «${n.post.title}»` : ''}`, to: n.post ? '/news/' + n.post.id : '/news' };
     case 'news': return { text: `${who} опубликовал(а) новость${n.post ? `: ${n.post.title}` : ''}`, to: n.post ? '/news/' + n.post.id : '/news' };
     case 'episode': return { text: `Вышла ${n.episode ?? 'новая'} серия: ${n.animeTitle ?? 'тайтл из списка'}`, to: n.animeUrl ? '/anime/' + n.animeUrl : '/calendar' };
+    case 'room_invite': return { text: `${who} приглашает смотреть вместе${n.animeTitle ? ': ' + n.animeTitle : ''}`, to: n.roomCode && /^[a-z0-9]{8}$/.test(n.roomCode) ? '/rooms/' + n.roomCode : '/notifications' };
     case 'achievement': return { text: `Новое достижение: ${n.achievement ?? ''}`, to: '/notifications' };
     default: return { text: 'Новое уведомление', to: '/notifications' };
   }

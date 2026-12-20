@@ -136,6 +136,36 @@ describe('сообщество+', () => {
     expect((await state(h.tok, { playing: true })).status).toBe(410);
   });
 
+  it('приглашения в комнату: только взаимные друзья, доставка в уведомления без повторов', async () => {
+    const h=user('host'), f=user('friend'), g=user('guest'), x=user('blocked'), y=user('disabled');
+    const follow=(a:number,b:number)=>D1.db.prepare('INSERT INTO social_follows (follower_id,target_id,created_at) VALUES (?,?,?)').run(a,b,NOW);
+    for(const u of [f,x,y]) { follow(h.id,u.id); follow(u.id,h.id); }
+    follow(h.id,g.id);
+    D1.db.prepare('INSERT INTO social_blocks (blocker_id,target_id,block_key,handle_at_block,name_at_block) VALUES (?,?,?,?,?)').run(x.id,h.id,'blocked-host','host','HOST');
+    D1.db.prepare('UPDATE users SET notify_prefs = ? WHERE id = ?').run(JSON.stringify({types:{room_invite:false}}),y.id);
+    const {code}=(await call('/api/rooms',{method:'POST',as:h.tok,body:{animeId:5,episode:2}})).data;
+    const path='/api/rooms/'+code;
+    const invite=(as:string,handle:string)=>call(path+'/invite',{as,method:'POST',body:{handle}});
+    expect((await call(path+'/friends',{as:g.tok})).status).toBe(403);
+    expect((await invite(g.tok,'host')).status).toBe(403);
+    const friends=(await call(path+'/friends',{as:h.tok})).data.items;
+    expect(friends.map((v:any)=>v.author.handle).sort()).toEqual(['disabled','friend']);
+    expect((await invite(h.tok,'guest')).status).toBe(409);
+    expect((await invite(h.tok,'blocked')).status).toBe(409);
+    expect((await invite(h.tok,'disabled')).status).toBe(409);
+    expect((await invite(h.tok,'friend')).status).toBe(200);
+    expect((await invite(h.tok,'friend')).status).toBe(409);
+    const notices=(await call('/api/notifications',{as:f.tok})).data.items;
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({kind:'room_invite',actor:{handle:'host'},data:{roomCode:code},anime:{title:'Тайтл 5'}});
+    expect((await call('/api/notifications/fresh',{as:f.tok})).data.items[0]).toMatchObject({kind:'room_invite',roomCode:code});
+    expect((await call(path+'/friends',{as:h.tok})).data.items.find((v:any)=>v.author.handle==='friend').invited).toBe(true);
+    await call(path,{as:f.tok});
+    expect((await call(path+'/friends',{as:h.tok})).data.items.find((v:any)=>v.author.handle==='friend').inRoom).toBe(true);
+    await call(path+'/close',{method:'POST',as:h.tok});
+    expect((await invite(h.tok,'friend')).status).toBe(410);
+  });
+
   it('клубы: создание, вступление, записи с опросом, права', async () => {
     const o = user('owner'), m = user('member'), fresh = user('fresh', { age: 3600 });
     expect((await call('/api/clubs', { method: 'POST', as: fresh.tok, body: { name: 'Новички' } })).status).toBe(403);

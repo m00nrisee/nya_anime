@@ -561,6 +561,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
       FROM notices n LEFT JOIN social_profiles p ON p.user_id = n.actor_id
       LEFT JOIN comments c ON c.id = n.comment_id LEFT JOIN posts po ON po.id = n.post_id
       WHERE n.user_id = ?1 AND (?2 = 0 OR n.id < ?2) AND (n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = ?1 AND b.target_id = n.actor_id))
+      AND (n.kind <> 'room_invite' OR NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_id = n.actor_id AND b.target_id = ?1))
       ORDER BY n.id DESC LIMIT 41`).bind(u.id, before).all<any>();
     const page = rows.results.slice(0, 40);
     const items: Notice[] = page.flatMap((r): Notice[] => {
@@ -575,7 +576,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
         comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null,
         post: r.po_id ? { id: r.po_id, title: r.po_title } : null,
         anime: data.anime && typeof data.anime.url === 'string' ? { url: data.anime.url, title: String(data.anime.title ?? ''), poster: typeof data.anime.poster === 'string' ? data.anime.poster : null } : null,
-        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, count: typeof data.count === 'number' ? data.count : undefined, note: typeof data.note === 'string' ? data.note.slice(0, 140) : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
+        data: { roomCode: r.kind === 'room_invite' && typeof data.roomCode === 'string' && /^[a-z0-9]{8}$/.test(data.roomCode) ? data.roomCode : undefined, episode: typeof data.episode === 'number' ? data.episode : undefined, count: typeof data.count === 'number' ? data.count : undefined, note: typeof data.note === 'string' ? data.note.slice(0, 140) : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
         state: r.kind === 'follow' ? (r.i_follow && r.they_follow ? 'friends' : r.they_follow ? 'pending' : null) : null,
       }];
     });
@@ -624,8 +625,10 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const since = intParam(url.searchParams.get('since'), 0, 0, 1e12);
     const rows = await env.DB.prepare(`SELECT n.id, n.kind, n.data, p.display_name, c.anime_url, po.id AS po_id, po.title AS po_title, p.handle
       FROM notices n LEFT JOIN social_profiles p ON p.user_id = n.actor_id LEFT JOIN comments c ON c.id = n.comment_id LEFT JOIN posts po ON po.id = n.post_id
-      WHERE n.user_id = ?1 AND n.seen = 0 AND n.id > ?2 ORDER BY n.id DESC LIMIT 5`).bind(u.id, since).all<any>();
-    return json({ items: rows.results.map((r) => { let d: any = {}; try { d = JSON.parse(r.data || '{}'); } catch { /* пусто */ } return { id: r.id, kind: r.kind, actor: r.display_name ?? null, handle: r.handle ?? null, animeUrl: r.anime_url ?? d.anime?.url ?? null, animeTitle: d.anime?.title ?? null, episode: d.episode ?? null, achievement: d.achievement?.title ?? null, post: r.po_id ? { id: r.po_id, title: r.po_title } : null }; }) });
+      WHERE n.user_id = ?1 AND n.seen = 0 AND n.id > ?2
+      AND (n.kind <> 'room_invite' OR (p.enabled = 1 AND p.moderated = 0 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.actor_id) OR (b.blocker_id = n.actor_id AND b.target_id = ?1))))
+      ORDER BY n.id DESC LIMIT 5`).bind(u.id, since).all<any>();
+    return json({ items: rows.results.map((r) => { let d: any = {}; try { d = JSON.parse(r.data || '{}'); } catch { /* пусто */ } return { id: r.id, kind: r.kind, actor: r.display_name ?? null, handle: r.handle ?? null, animeUrl: r.anime_url ?? d.anime?.url ?? null, animeTitle: d.anime?.title ?? null, episode: d.episode ?? null, achievement: d.achievement?.title ?? null, roomCode: r.kind === 'room_invite' && typeof d.roomCode === 'string' && /^[a-z0-9]{8}$/.test(d.roomCode) ? d.roomCode : null, post: r.po_id ? { id: r.po_id, title: r.po_title } : null }; }) });
   });
 
   // ---------- Модерация ----------

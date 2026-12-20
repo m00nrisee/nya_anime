@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,ApiError} from './api';
+import {useRoomSound} from './roomSound';
 import {roomPosition,type Room,type RoomState,type RoomPause,type RoomMessage} from '../../shared/communityPlus';
 export type RoomSync={room:Room;offset:number;revision:number};
 type Patch=Partial<Pick<RoomState,'episode'|'playing'|'position'>>;
@@ -42,7 +43,8 @@ export function usePlayerRoom(code:string|null,animeId:number|null,onEpisode?:(e
   }catch(e){if(g===generation.current){setNotice(e instanceof ApiError&&e.status===403?'Продолжить может участник, поставивший на паузу':e instanceof ApiError&&e.status===410?'Комната закрыта':'Состояние комнаты изменилось, обновляем');}}
   finally{if(g===generation.current){working.current=false;setBusy(false);refresh.current();}}
  }
- return {sync,notice,publish:(patch:Patch)=>modify(patch),requestResume:()=>modify(null),messages,busy,reload:()=>refresh.current()};
+ const sound=useRoomSound(code,sync?.room);
+ return {sync,notice,sound,publish:(patch:Patch)=>modify(patch),requestResume:()=>modify(null),messages,busy,reload:()=>refresh.current()};
 }
 export type PlayerRoomControl=ReturnType<typeof usePlayerRoom>;
 export const syncedPosition=(s:RoomSync)=>roomPosition(s.room.state,Date.now()+s.offset);

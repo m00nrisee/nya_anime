@@ -14,7 +14,7 @@ type Group = 'all' | 'talk' | 'friends' | 'episodes' | 'achievements';
 const GROUPS: [Group, string, NoticeKind[]][] = [
   ['all', 'Все', []],
   ['talk', 'Общение', ['reply', 'like', 'post_like']],
-  ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec']],
+  ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec', 'room_invite']],
   ['episodes', 'Серии', ['episode', 'stale']],
   ['achievements', 'Достижения', ['achievement']],
 ];
@@ -30,6 +30,7 @@ const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => Re
   episode: { cls: 'k-episode', icon: (p) => <I.play {...p} /> },
   achievement: { cls: 'k-ach', icon: (p) => <I.trophy {...p} /> },
   stale: { cls: 'k-episode', icon: (p) => <I.clock {...p} /> },
+  room_invite: { cls: 'k-follow', icon: (p) => <I.users {...p} /> },
   rec: { cls: 'k-follow', icon: (p) => <I.sparkle {...p} /> },
 };
 
@@ -43,12 +44,13 @@ function text(n: Notice): React.ReactNode {
     case 'news': return 'опубликовал(а) новость';
     case 'episode': return <>вышла <b>{n.data.episode}-я серия</b></>;
     case 'achievement': return <>новое достижение: <b>{n.data.achievement?.title}</b></>;
+    case 'room_invite': return 'приглашает посмотреть вместе';
     case 'rec': return <>советует посмотреть{n.data.note ? <> — «{n.data.note}»</> : null}</>;
     case 'stale': return (n.data.count ?? 1) > 1 ? <>и ещё {(n.data.count ?? 1) - 1} — давно без новых серий. <b>Продолжишь?</b></> : <>давно без новых серий. <b>Продолжишь?</b></>;
   }
 }
 const linkOf = (n: Notice) =>
-  n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
+  n.kind === 'room_invite' && n.data.roomCode ? '/rooms/' + n.data.roomCode : n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
 
 function dayLabel(t: number) {
   const d = new Date(t * 1000), now = new Date();
@@ -151,7 +153,7 @@ export default function Notifications() {
                       </div>
                     ) : null}
                   </div>
-                  {n.kind === 'reply' ? <Link className="btn ghost sm hide-phone" to={link}>Ответить</Link> : n.kind === 'episode' ? <Link className="btn ghost sm hide-phone" to={link}><I.play size={12} />Открыть</Link> : null}
+                  {n.kind === 'room_invite' && n.data.roomCode ? <Link className="btn primary sm" to={link}>Войти в комнату</Link> : n.kind === 'reply' ? <Link className="btn ghost sm hide-phone" to={link}>Ответить</Link> : n.kind === 'episode' ? <Link className="btn ghost sm hide-phone" to={link}><I.play size={12} />Открыть</Link> : null}
                   <button className="icon-btn sm ghost nt-x" aria-label="Удалить уведомление" title="Удалить" onClick={() => drop(n.id)}><I.x size={13} /></button>
                   {!n.seen ? <span className="nt-unread" aria-label="Новое" /> : null}
                 </article>

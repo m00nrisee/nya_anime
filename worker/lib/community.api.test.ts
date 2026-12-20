@@ -236,7 +236,7 @@ describe('profile extras', () => {
     expect(p.data.extra.bio).toBe('Люблю сёнэн');
     expect((await call('/api/friends', { as: a })).data.incoming.map((x: any) => x.handle)).toEqual(['bob']);
     await call('/api/social/profiles/bob/follow', { method: 'POST', as: a, body: {} });
-    expect((await call('/api/social/profiles/alice/friends')).data.items).toEqual([{ handle: 'bob', displayName: 'BOB', avatar: null }]);
+    expect((await call('/api/social/profiles/alice/friends')).data.items).toEqual([{ handle: 'bob', displayName: 'BOB', avatar: null, banner: null }]);
     expect((await call('/api/social/profiles/alice')).data.extra.friends).toBe(1);
     const n = await call('/api/notifications', { as: b });
     expect(n.data.items.map((x: any) => x.kind)).toContain('friend');

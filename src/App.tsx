@@ -56,6 +56,7 @@ const History = lazy(() => import('./pages/History'));
 const Journal = lazy(() => import('./pages/Journal'));
 const Status = lazy(() => import('./pages/Status'));
 const Onboarding = lazy(() => import('./components/Onboarding'));
+const HoverCards = lazy(() => import('./components/MiniProfile'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
@@ -107,6 +108,7 @@ export default function App() {
       <ToTop />
       <Hotkeys />
       <WelcomeGate />
+      <Suspense fallback={null}><HoverCards /></Suspense>
       <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>

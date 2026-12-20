@@ -18,6 +18,23 @@ export function parseTimecode(v: string): number | null {
   return sec <= 6 * 3600 ? sec : null;
 }
 
+/** Таймкод, найденный в тексте комментария: позиция в строке и секунды. */
+export interface TcMatch { start: number; end: number; sec: number }
+const TC_IN_TEXT = /(?<![\d:.,])(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)(?![\d:])/g;
+/** «20:12», «1:02:03» в тексте → таймкоды серии. Время длиннее серии (например, «23:40» при серии 24 мин) — не таймкод. */
+export function findTimecodes(text: string, maxSec: number): TcMatch[] {
+  const cap = maxSec > 0 ? maxSec + 30 : 3600;
+  const out: TcMatch[] = [];
+  for (const m of text.matchAll(TC_IN_TEXT)) {
+    const h = m[1] ? Number(m[1]) : 0, mi = Number(m[2]), s = Number(m[3]);
+    if (m[1] && mi > 59) continue;
+    const sec = h * 3600 + mi * 60 + s;
+    if (!sec || sec > cap) continue;
+    out.push({ start: m.index!, end: m.index! + m[0].length, sec });
+  }
+  return out;
+}
+
 // ---------- Реакции к моменту серии ----------
 export const MOMENT_EMOJI = ['😭', '😂', '🔥', '😱', '❤️', '🤯'] as const;
 export type MomentEmoji = (typeof MOMENT_EMOJI)[number];
@@ -25,7 +42,9 @@ export const MOMENT_LABEL: Record<MomentEmoji, string> = { '😭': 'здесь �
 /** Секунды округляются до 10, чтобы реакции разных зрителей собирались в один момент. */
 export const MOMENT_STEP = 10;
 export interface Moment { sec: number; total: number; top: MomentEmoji; counts: Partial<Record<MomentEmoji, number>>; mine: MomentEmoji | null }
-export interface MomentsPage { episode: number; items: Moment[] }
+/** Обсуждаемый момент: сколько комментариев к серии упоминают это время (шаг MOMENT_STEP). */
+export interface TalkMoment { sec: number; n: number }
+export interface MomentsPage { episode: number; items: Moment[]; talk?: TalkMoment[] }
 
 // ---------- Совместный просмотр ----------
 /** Состояние плеера комнаты. position — секунды на момент stateAt (мс); если playing, текущая позиция = position + (now − stateAt)/1000. */

@@ -7,6 +7,7 @@ import type { SocialMe, SocialSettings } from '../../shared/social';
 import type { Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
 import { AvatarField, BannerField } from '../components/AvatarEditor';
+import { MiniCardSettings } from './SettingsMiniCard';
 import { Checkbox, RadioCards, Select, Toggle, useConfirm } from '../components/ds';
 import { PageHead, SectionNav } from '../components/layout';
 import { TimezoneSelect } from '../components/TimezoneSelect';
@@ -55,6 +56,7 @@ export default function ProfileSettings() {
   const off = locked || !f.enabled;
   const nav = [
     { id: 'p-main', icon: <I.user size={15} />, label: 'Профиль' },
+    { id: 'p-card', icon: <I.users size={15} />, label: 'Мини-профиль' },
     { id: 'p-links', icon: <I.external size={15} />, label: 'Ссылки' },
     { id: 'p-time', icon: <I.clock size={15} />, label: 'Часовой пояс' },
     { id: 'p-lists', icon: <I.list size={15} />, label: 'Списки' },
@@ -94,6 +96,7 @@ export default function ProfileSettings() {
             {isNew ? <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={locked} aria-busy={busy}>Создать профиль</button> : null}
           </form>
 
+          <MiniCardSettings profile={r.data.profile} head={<SetHead icon={<I.users size={17} />} title="Мини-профиль" sub="Карточка, которая появляется, когда наводят на твоё имя в комментариях, ленте и сообщениях" />} />
 
           <section id="p-links" className="anchor set-card">
             <SetHead icon={<I.external size={17} />} title="Ссылки" sub="Покажутся иконками в профиле. Скрытые ссылки сохраняются, но никто их не видит." />

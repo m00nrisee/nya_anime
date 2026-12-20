@@ -439,11 +439,11 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
   /** Друзья — взаимные подписки (заявка в одну сторону — ещё не дружба). */
   router.get('/api/social/profiles/:handle/friends', async (_req, { env }, { handle }) => {
     const p = await visibleProfile(env, handle);
-    const rows = await env.DB.prepare(`SELECT s.handle, s.display_name, s.avatar, s.enabled, s.moderated FROM social_follows f
+    const rows = await env.DB.prepare(`SELECT s.handle, s.display_name, s.avatar, s.banner, s.badge, s.enabled, s.moderated FROM social_follows f
       JOIN social_follows b ON b.follower_id = f.target_id AND b.target_id = f.follower_id
       JOIN social_profiles s ON s.user_id = f.target_id
       WHERE f.follower_id = ? AND s.enabled = 1 AND s.moderated = 0 ORDER BY MAX(f.created_at, b.created_at) DESC LIMIT 300`).bind(p.user_id).all<any>();
-    return json({ items: rows.results.map(toAuthor).filter(Boolean) });
+    return json({ items: rows.results.flatMap((r) => { const a = toAuthor(r); return a ? [{ ...a, banner: r.banner ?? null }] : []; }) });
   });
 
   // ---------- Личные сообщения ----------

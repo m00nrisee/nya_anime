@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 // Переход к моменту серии в плеере на странице тайтла.
 // Контракт с плеером (интерфейс плеера ведёт ChatGPT):
 //  1) адрес страницы получает ?ep=<серия>&t=<секунды> и якорь #t-watch;
@@ -17,4 +18,15 @@ export function seekTo(episode: number, t: number) {
   history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   window.dispatchEvent(new CustomEvent<SeekDetail>('nya:seek', { detail: { episode, t: Math.max(0, Math.floor(t)) } }));
   document.getElementById('t-watch')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Последнее время плеера на странице (плеер шлёт 'nya:player-time' примерно раз в 5 с). */
+export function usePlayerTime(): SeekDetail | null {
+  const [v, setV] = useState<SeekDetail | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<SeekDetail>).detail; if (d && Number.isFinite(d.t) && Number.isFinite(d.episode)) setV({ episode: d.episode, t: Math.floor(d.t) }); };
+    window.addEventListener('nya:player-time', on);
+    return () => window.removeEventListener('nya:player-time', on);
+  }, []);
+  return v;
 }

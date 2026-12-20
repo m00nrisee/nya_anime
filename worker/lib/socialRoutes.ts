@@ -63,9 +63,9 @@ export function registerSocialRoutes(router:Router<Ctx>){
   if(q.length===1)return json({items:[],nextCursor:null});
   // Курсор — псевдоним последнего профиля предыдущей страницы (сортировка по псевдониму)
   const after=publicHandle(url.searchParams.get('after')??'')??'';
-  const r=await env.DB.prepare('SELECT handle,display_name,avatar FROM social_profiles WHERE enabled=1 AND moderated=0 AND user_id<>?4 AND handle>?2 AND (?1=\'\' OR instr(COALESCE(search_name,lower(handle)),?1)>0) ORDER BY handle LIMIT ?3').bind(q,after,DISCOVER_PAGE+1,me).all<Row>();
+  const r=await env.DB.prepare('SELECT handle,display_name,avatar,banner FROM social_profiles WHERE enabled=1 AND moderated=0 AND user_id<>?4 AND handle>?2 AND (?1=\'\' OR instr(COALESCE(search_name,lower(handle)),?1)>0) ORDER BY handle LIMIT ?3').bind(q,after,DISCOVER_PAGE+1,me).all<Row>();
   const page=r.results.slice(0,DISCOVER_PAGE);
-  return json({items:page.map(x=>({...identity(x),avatar:x.avatar??null})),nextCursor:r.results.length>DISCOVER_PAGE?page[page.length-1].handle:null});
+  return json({items:page.map(x=>({...identity(x),avatar:x.avatar??null,banner:x.banner??null})),nextCursor:r.results.length>DISCOVER_PAGE?page[page.length-1].handle:null});
  });
  router.get('/api/social/profiles/:handle',async(req,{env},{handle})=>{
   const p=await visible(env,handle),u=await currentUser(req,env);
@@ -114,11 +114,11 @@ export function registerSocialRoutes(router:Router<Ctx>){
  /** Мои друзья и заявки: входящие (меня добавили, я — нет) и исходящие. */
  router.get('/api/friends',async(req,{env})=>{
   const u=await requireUser(req,env);
-  const q=(sql:string)=>env.DB.prepare(sql).bind(u.id).all<any>().then(r=>r.results.map(x=>({...identity(x),avatar:x.avatar??null,since:x.since})));
+  const q=(sql:string)=>env.DB.prepare(sql).bind(u.id).all<any>().then(r=>r.results.map(x=>({...identity(x),avatar:x.avatar??null,banner:x.banner??null,since:x.since})));
   const [friends,incoming,outgoing]=await Promise.all([
-   q('SELECT s.handle,s.display_name,s.avatar,MAX(f.created_at,b.created_at) AS since FROM social_follows f JOIN social_follows b ON b.follower_id=f.target_id AND b.target_id=f.follower_id JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 ORDER BY since DESC LIMIT 500'),
-   q('SELECT s.handle,s.display_name,s.avatar,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.follower_id WHERE f.target_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=?1 AND b.target_id=f.follower_id) AND NOT EXISTS(SELECT 1 FROM social_blocks k WHERE k.blocker_id=?1 AND k.target_id=f.follower_id) ORDER BY since DESC LIMIT 200'),
-   q('SELECT s.handle,s.display_name,s.avatar,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=f.target_id AND b.target_id=?1) ORDER BY since DESC LIMIT 200'),
+   q('SELECT s.handle,s.display_name,s.avatar,s.banner,MAX(f.created_at,b.created_at) AS since FROM social_follows f JOIN social_follows b ON b.follower_id=f.target_id AND b.target_id=f.follower_id JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 ORDER BY since DESC LIMIT 500'),
+   q('SELECT s.handle,s.display_name,s.avatar,s.banner,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.follower_id WHERE f.target_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=?1 AND b.target_id=f.follower_id) AND NOT EXISTS(SELECT 1 FROM social_blocks k WHERE k.blocker_id=?1 AND k.target_id=f.follower_id) ORDER BY since DESC LIMIT 200'),
+   q('SELECT s.handle,s.display_name,s.avatar,s.banner,f.created_at AS since FROM social_follows f JOIN social_profiles s ON s.user_id=f.target_id WHERE f.follower_id=?1 AND s.enabled=1 AND s.moderated=0 AND NOT EXISTS(SELECT 1 FROM social_follows b WHERE b.follower_id=f.target_id AND b.target_id=?1) ORDER BY since DESC LIMIT 200'),
   ]);
   return json({friends,incoming,outgoing});
  });

@@ -12,5 +12,5 @@ export type TasteComparison={state:'insufficient'|'available';band?:'low'|'mediu
 export type ReportReason='spam'|'offensive'|'impersonation'|'other';
 export interface SocialReport {id:number;handle:string;displayName:string;reason:ReportReason;state:'open'|'dismissed'|'hidden';moderated:boolean}
 
-export interface FriendItem extends SocialIdentity {avatar:string|null;since:number}
+export interface FriendItem extends SocialIdentity {avatar:string|null;banner?:string|null;since:number}
 export interface FriendsPage {friends:FriendItem[];incoming:FriendItem[];outgoing:FriendItem[]}

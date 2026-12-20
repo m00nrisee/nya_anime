@@ -416,7 +416,7 @@ function ProfileComments({ base }: { base: string }) {
 }
 
 function People({ url, empty }: { url: string; empty: string }) {
-  const r = useLoad(() => api.get<{ items: Author[] }>(url), [url]);
+  const r = useLoad(() => api.get<{ items: (Author & { banner?: string | null })[] }>(url), [url]);
   if (r.error) return <ErrorBox text={r.error} retry={r.reload} />;
   if (!r.data) return <Skeleton h={120} r={14} />;
   if (!r.data.items.length) return <div className="empty">{empty}</div>;

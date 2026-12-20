@@ -77,6 +77,15 @@ describe('сообщество+', () => {
     expect((await call('/api/anime/5/moments?episode=3')).data.items[0].total).toBe(1);
   });
 
+  it('обсуждаемые моменты: время из комментариев к серии, по шагу момента', async () => {
+    const a = user('alice'), b = user('bob');
+    await call('/api/anime/5/comments', { method: 'POST', as: a.tok, body: { body: 'на 20:12 мурашки', episode: 3, timecode: 1212 } });
+    await call('/api/anime/5/comments', { method: 'POST', as: b.tok, body: { body: '20:15 вот это поворот', episode: 3, timecode: 1215 } });
+    await call('/api/anime/5/comments', { method: 'POST', as: b.tok, body: { body: 'другая серия', episode: 4, timecode: 60 } });
+    const m = (await call('/api/anime/5/moments?episode=3')).data;
+    expect(m.talk).toEqual([{ sec: 1210, n: 2 }]);
+  });
+
   it('комната: хост управляет, гость читает и пишет в чат', async () => {
     const h = user('host'), g = user('guest'), np = user('noprof', { profile: false });
     expect((await call('/api/rooms', { method: 'POST', as: np.tok, body: { animeId: 5, episode: 2 } })).status).toBe(403);

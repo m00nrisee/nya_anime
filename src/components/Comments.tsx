@@ -11,21 +11,27 @@ import { useConfirm } from './ds';
 import { ErrorBox, I, Skeleton, useLoad, useToast } from './ui';
 import './community.css';
 import { cleanText } from '../lib/filters';
-import { fmtTimecode, parseTimecode } from '../../shared/communityPlus';
-import { seekTo } from '../lib/seek';
+import { findTimecodes, fmtTimecode } from '../../shared/communityPlus';
+import { seekTo, usePlayerTime } from '../lib/seek';
 import { EpisodeMoments } from './Moments';
-import { ComposeExtras, GifChip, MsgBody, takeGif, withGif } from './Compose';
+import { ComposeExtras, GifChip, MsgBody, takeGif, withGif, type TcLinks } from './Compose';
 import { gifLabel, type GifItem } from '../../shared/gif';
 
 type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
 
 /** Обсуждение серий: сколько серий посмотрено (для скрытия спойлеров) и переход к ветке серии. */
-const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void }>({ progress: null });
+const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void; maxSec: number; single: boolean }>({ progress: null, maxSec: 0, single: false });
 const tcLabel = (c: Comment) => (c.timecode != null && c.episode ? fmtTimecode(c.timecode) : null);
+/** Таймкоды в тексте становятся ссылками, если понятно, к какой серии они относятся. */
+function useTcLinks(c: Comment): TcLinks | undefined {
+  const ep = useContext(EpCtx);
+  const episode = c.episode ?? (ep.single ? 1 : null);
+  return episode ? { max: ep.maxSec, seek: (sec) => seekTo(episode, sec) } : undefined;
+}
 
 /** Обсуждение тайтла: читать может любой, писать — с открытым профилем. episodes — сколько серий вышло, progress — сколько посмотрено. */
-export function Comments({ animeId, episodes = 0, progress = null, animeUrl }: { animeId: number; episodes?: number; progress?: number | null; animeUrl?: string }) {
+export function Comments({ animeId, episodes = 0, progress = null, animeUrl, durationSec = 0, single = false }: { animeId: number; episodes?: number; progress?: number | null; animeUrl?: string; durationSec?: number; single?: boolean }) {
   const [sort, setSort] = useState<Sort>('new');
   const [episode, setEpisode] = useState<number | null>(null);
   const epq = episode ? `&episode=${episode}` : '';
@@ -47,7 +53,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl }: {
   const maxEp = Math.min(5000, Math.max(episodes, episode ?? 0, ...counts.keys()));
   const pick = (n: number | null) => { setEpisode(n); document.getElementById('comments')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   return (
-    <EpCtx.Provider value={{ progress, pick: maxEp > 1 ? pick : undefined }}>
+    <EpCtx.Provider value={{ progress, pick: maxEp > 1 ? pick : undefined, maxSec: durationSec, single }}>
     <section className="c2" id="comments" aria-label="Обсуждение">
       <header className="c2-top">
         <h2 className="h2">Обсуждение</h2>
@@ -114,16 +120,27 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   const [spoiler, setSpoiler] = useState(edit?.spoiler ?? false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(!!(autoFocus || edit || parentId));
-  const [tc, setTc] = useState('');
-  const withTc = !!episode && !parentId && !edit;
+  const ctx = useContext(EpCtx);
+  const withTc = !!(episode || ctx.single) && !parentId && !edit;
+  const found = withTc ? findTimecodes(text, ctx.maxSec) : [];
+  const player = usePlayerTime();
   const toast = useToast();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const insertTime = () => {
+    if (!player) return;
+    const el = ref.current, at = el ? el.selectionStart : text.length, end = el ? el.selectionEnd : at;
+    const before = text.slice(0, at), tail = text.slice(end);
+    const piece = (before && !/\s$/.test(before) ? ' ' : '') + fmtTimecode(player.t) + (tail && !/^\s/.test(tail) ? ' ' : ' ');
+    const next = (before + piece + tail).slice(0, COMMENT_MAX);
+    setText(next);
+    requestAnimationFrame(() => { el?.focus(); const p = Math.min(next.length, before.length + piece.length); el?.setSelectionRange(p, p); });
+  };
   useEffect(() => { if (autoFocus || (open && !edit && !parentId)) ref.current?.focus(); }, [autoFocus, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     if ((!text.trim() && !gif) || busy) return;
     const body = withGif(text, gif);
-    const timecode = withTc && tc.trim() ? parseTimecode(tc) : null;
-    if (withTc && tc.trim() && timecode === null) return toast({ text: 'Время серии — в виде 12:34', kind: 'error' });
+    // Первый таймкод из текста привязывает комментарий к моменту серии (для «Обсуждаемых моментов»)
+    const timecode = found.length ? found[0].sec : null;
     setBusy(true);
     try {
       const r = edit
@@ -132,7 +149,6 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
       onPosted(r.comment);
       setText('');
       setGif(null);
-      setTc('');
       setSpoiler(false);
       if (!parentId && !edit) setOpen(false);
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
@@ -159,11 +175,12 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
           <button type="button" className={'c2-chip' + (spoiler ? ' on' : '')} aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)} title="Текст будет скрыт под размытием">
             <I.eyeOff size={14} />Спойлер
           </button>
-          {withTc ? (
-            <label className="c2-chip c2-tc" title="Момент серии, к которому относится комментарий">
-              <I.clock size={14} /><input value={tc} onChange={(e) => setTc(e.target.value.replace(/[^\d:]/g, '').slice(0, 8))} placeholder="мм:сс" inputMode="numeric" aria-label="Время в серии, например 12:34" />
-            </label>
+          {player ? (
+            <button type="button" className="c2-chip" onClick={insertTime} title="Вставить время, на котором сейчас плеер">
+              <I.clock size={14} />{fmtTimecode(player.t)}
+            </button>
           ) : null}
+          {found.length ? <span className="c2-tc-hint hide-phone" title="Время в тексте станет ссылкой на момент серии"><I.play size={10} />{found.length === 1 ? 'момент ' + fmtTimecode(found[0].sec) : found.length + ' ' + plural(found.length, 'момент', 'момента', 'моментов')}</span> : withTc && !player ? <span className="c2-tc-hint faint hide-phone" title="Напиши время, например 20:12 — оно станет ссылкой на момент серии">20:12 → ссылка на момент</span> : null}
           <span className="grow" />
           {left < 300 ? <span className={'c2-left' + (left < 50 ? ' low' : '')}>{left}</span> : <span className="c2-hint hide-phone"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>}
           {onCancel || (!edit && !parentId) ? <button type="button" className="btn ghost sm" onClick={() => { if (onCancel) onCancel(); else { setOpen(false); setText(''); } }}>Отмена</button> : null}
@@ -304,6 +321,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
     try { await navigator.clipboard.writeText(location.origin + location.pathname + '#comments'); toast({ text: 'Ссылка на обсуждение скопирована', kind: 'success' }); } catch { toast('Не удалось скопировать'); }
   };
   const ep = useContext(EpCtx);
+  const tcLinks = useTcLinks(c);
   const gone = c.state === 'deleted' || (c.state === 'hidden' && !c.body);
   const ahead = c.episode != null && ep.progress != null && c.episode > ep.progress;
   const blur = (c.spoiler || ahead) && !reveal && !c.mine;
@@ -322,7 +340,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
           {c.replyTo && !c.quote ? <span className="c2-to"><I.reply size={11} />{c.replyTo.displayName}</span> : null}
           {!small && c.likes >= 10 ? <span className="c2-badge hot"><I.flame size={11} />в центре внимания</span> : null}
           {c.episode && !c.parentId ? (ep.pick ? <button type="button" className="c2-badge ep" onClick={() => ep.pick!(c.episode!)} title="Открыть обсуждение этой серии">Серия {c.episode}</button> : <span className="c2-badge ep">Серия {c.episode}</span>) : null}
-          {tcLabel(c) ? <button type="button" className="c2-badge tc" onClick={() => seekTo(c.episode!, c.timecode!)} title="Открыть плеер на этом моменте"><I.clock size={11} />{tcLabel(c)}</button> : null}
+          {tcLabel(c) && !findTimecodes(c.body, ep.maxSec).length ? <button type="button" className="c2-badge tc" onClick={() => seekTo(c.episode!, c.timecode!)} title="Открыть плеер на этом моменте"><I.clock size={11} />{tcLabel(c)}</button> : null}
           <span className="c2-when" title={exact(c.createdAt)}>{ago(c.createdAt)}{c.editedAt ? ' · изменён' : ''}</span>
         </div>
         {c.quote ? <QuoteChip q={c.quote} to={c.replyTo?.displayName} /> : null}
@@ -333,7 +351,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         ) : (
           <div className={'c2-body' + (blur ? ' blur' : '')}>
             {c.state === 'hidden' ? <span className="c2-flag"><I.eyeOff size={12} />скрыт модератором — видишь как админ</span> : null}
-            {c.body.length > 700 && !open ? <p onClick={() => blur && setReveal(true)}>{cleanText(gifLabel(c.body).slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></p> : <MsgBody text={c.body} onClick={() => blur && setReveal(true)} />}
+            {c.body.length > 700 && !open ? <p onClick={() => blur && setReveal(true)}>{cleanText(gifLabel(c.body).slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></p> : <MsgBody text={c.body} onClick={() => blur && setReveal(true)} tc={blur ? undefined : tcLinks} />}
             {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />{ahead && !c.spoiler ? `Про ${c.episode}-ю серию — ты её ещё не смотрел. Показать?` : 'Спойлер — нажми, чтобы прочитать'}</span></button> : null}
           </div>
         )}

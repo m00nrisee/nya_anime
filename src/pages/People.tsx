@@ -9,13 +9,16 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, plural } from '../lib/format';
 import './social.css';
+import '../components/miniprofile.css';
 
-type Dir = { items: (SocialIdentity & { avatar?: string | null })[]; nextCursor?: string | null };
+type Dir = { items: (SocialIdentity & { avatar?: string | null; banner?: string | null })[]; nextCursor?: string | null };
 type Tab = 'friends' | 'requests' | 'find' | 'taste';
 
-export function PersonCard({ p, note, children }: { p: SocialIdentity & { avatar?: string | null }; note?: string; children?: React.ReactNode }) {
+export function PersonCard({ p, note, children }: { p: SocialIdentity & { avatar?: string | null; banner?: string | null }; note?: string; children?: React.ReactNode }) {
+  // Баннер — как в мини-профиле; всплывающая карточка здесь не нужна (data-nocard)
   return (
-    <div className="card lift row social-person">
+    <div className="card lift row social-person has-banner" data-nocard="">
+      <span className="sp-banner" aria-hidden="true">{p.banner ? <img src={p.banner} alt="" loading="lazy" decoding="async" /> : null}</span>
       <Link to={'/u/' + p.handle} className="row grow" style={{ gap: 12, minWidth: 0 }}>
         <Avatar a={{ displayName: p.displayName, avatar: p.avatar ?? null }} size={44} />
         <span className="grow col" style={{ minWidth: 0, gap: 2 }}>

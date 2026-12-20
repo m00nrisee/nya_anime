@@ -161,7 +161,12 @@ export function registerCommunityPlus(router: Router<Ctx>) {
       by.set(r.sec, m);
     }
     const items = [...by.values()].sort((a, b) => b.total - a.total).slice(0, 40).sort((a, b) => a.sec - b.sec);
-    return json({ episode: ep, items });
+    // Обсуждаемые моменты: время, которое чаще всего упоминают в комментариях к серии
+    const talk = (await env.DB.prepare(`SELECT CAST(c.timecode / ?3 AS INTEGER) * ?3 AS sec, COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id
+      WHERE c.anime_id = ?1 AND c.episode = ?2 AND c.parent_id IS NULL AND c.timecode IS NOT NULL AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0
+      GROUP BY 1 ORDER BY n DESC, sec LIMIT 12`).bind(aid, ep, MOMENT_STEP).all<{ sec: number; n: number }>()).results
+      .map((r) => ({ sec: r.sec, n: r.n })).sort((a, b) => a.sec - b.sec);
+    return json({ episode: ep, items, talk });
   });
 
   router.put('/api/anime/:id/moments', async (req, { env }, { id }) => {

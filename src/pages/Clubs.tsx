@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Club, ClubCard, ClubPost, PollInput } from '../../shared/communityPlus';
 import { CLUB_ABOUT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX } from '../../shared/communityPlus';
@@ -11,6 +11,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, plural } from '../lib/format';
 import { cleanText } from '../lib/filters';
+import { ComposeExtras, GifChip, MsgBody, withGif } from '../components/Compose';
+import type { GifItem } from '../../shared/gif';
 import '../components/community.css';
 
 /** Клубы по интересам: список, поиск, «мои». */
@@ -150,25 +152,29 @@ export function ClubPage() {
 
 function ClubComposer({ slug, onPosted }: { slug: string; onPosted: () => void }) {
   const [text, setText] = useState('');
+  const [gif, setGif] = useState<GifItem | null>(null);
   const [poll, setPoll] = useState<PollInput | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const ref = useRef<HTMLTextAreaElement>(null);
   const send = async () => {
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !gif) || busy) return;
     if (!pollReady(poll)) return toast({ text: 'В опросе нужен вопрос и хотя бы два варианта', kind: 'error' });
     setBusy(true);
-    try { await api.post(`/api/clubs/${slug}/posts`, { body: text, poll: pollPayload(poll) }); setText(''); setPoll(null); onPosted(); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
+    try { await api.post(`/api/clubs/${slug}/posts`, { body: withGif(text, gif), poll: pollPayload(poll) }); setText(''); setGif(null); setPoll(null); onPosted(); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
   };
   return (
     <form className="c2-editor" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <div className="c2-editor-box">
-        <textarea value={text} rows={3} maxLength={CLUB_POST_MAX} placeholder="Написать в клуб" aria-label="Текст записи" onChange={(e) => setText(e.target.value)}
+        <textarea ref={ref} value={text} rows={3} maxLength={CLUB_POST_MAX} placeholder="Написать в клуб" aria-label="Текст записи" onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send(); }} />
+        {gif ? <GifChip gif={gif} onRemove={() => setGif(null)} /> : null}
         {poll ? <PollFields value={poll} onChange={setPoll} /> : null}
         <div className="c2-tools">
+          <ComposeExtras inputRef={ref} value={text} onChange={setText} onGif={setGif} />
           {!poll ? <PollFields value={null} onChange={setPoll} /> : null}
           <span className="grow" />
-          <button className="btn primary sm" disabled={!text.trim()} aria-busy={busy}><I.send size={14} />Опубликовать</button>
+          <button className="btn primary sm" disabled={!text.trim() && !gif} aria-busy={busy}><I.send size={14} />Опубликовать</button>
         </div>
       </div>
     </form>
@@ -194,7 +200,7 @@ function ClubPostCard({ p, slug, canModerate, onChange }: { p: ClubPost; slug: s
         <span className="grow" />
         {p.mine || canModerate ? <button className="c2-act icon" onClick={remove} aria-label="Удалить запись" title="Удалить запись"><I.trash size={15} /></button> : null}
       </header>
-      <p className="news-body">{cleanText(p.body)}</p>
+      <MsgBody className="news-body" text={p.body} />
       {p.poll ? <PollBlock poll={p.poll} onChange={(poll) => onChange({ ...p, poll })} /> : null}
     </article>
   );

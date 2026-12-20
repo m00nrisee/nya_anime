@@ -123,13 +123,15 @@ export const DEFAULT_TIERS = [
 export const TIER_LIMITS = { title: 80, tiers: 8, label: 12, items: 120 };
 export interface TierItem { id: number; url: string; title: string; poster: string | null }
 export interface Tier { label: string; color: string; items: TierItem[] }
-export interface TierListData { tiers: Tier[] }
+export type TierKind = 'anime' | 'characters';
+export interface TierListData { tiers: Tier[]; kind?: TierKind }
 export interface TierList { id: number; title: string; author: Author | null; data: TierListData; createdAt: number; updatedAt: number; mine: boolean; count: number }
-export interface TierListCard { id: number; title: string; author: Author | null; count: number; covers: string[]; updatedAt: number }
+export interface TierListCard { id: number; title: string; author: Author | null; count: number; covers: string[]; updatedAt: number; kind?: TierKind }
 
 /** Проверка и очистка тир-листа от клиента; бросает Error с понятным текстом. */
 export function cleanTierList(raw: unknown): TierListData {
-  const r = raw as { tiers?: unknown };
+  const r = raw as { tiers?: unknown; kind?: unknown };
+  const kind: TierKind = r?.kind === 'characters' ? 'characters' : 'anime';
   if (!r || !Array.isArray(r.tiers) || r.tiers.length < 1 || r.tiers.length > TIER_LIMITS.tiers) throw new Error(`Уровней: от 1 до ${TIER_LIMITS.tiers}`);
   const seen = new Set<number>();
   let total = 0;
@@ -141,12 +143,12 @@ export function cleanTierList(raw: unknown): TierListData {
     for (const x of Array.isArray(t?.items) ? t.items : []) {
       if (!x || !Number.isSafeInteger(x.id) || x.id < 1 || seen.has(x.id)) continue;
       if (typeof x.url !== 'string' || !/^[a-z0-9-]{1,120}$/.test(x.url) || typeof x.title !== 'string') continue;
-      const poster = typeof x.poster === 'string' && /^https:\/\/[a-z0-9.-]+\.(yani\.tv|yummy-ani\.me)\//i.test(x.poster) && x.poster.length <= 300 ? x.poster : null;
+      const poster = typeof x.poster === 'string' && x.poster.length <= 300 && (/^https:\/\/[a-z0-9.-]+\.(yani\.tv|yummy-ani\.me)\//i.test(x.poster) || /^https:\/\/shikimori\.(io|one)\/system\/characters\/original\/\d+\.(jpg|jpeg|png|webp)$/.test(x.poster)) ? x.poster : null;
       seen.add(x.id);
       items.push({ id: x.id, url: x.url, title: x.title.trim().slice(0, 200), poster });
-      if (++total > TIER_LIMITS.items) throw new Error(`Не больше ${TIER_LIMITS.items} тайтлов в одном тир-листе`);
+      if (++total > TIER_LIMITS.items) throw new Error(`Не больше ${TIER_LIMITS.items} ${kind === 'characters' ? 'персонажей' : 'тайтлов'} в одном тир-листе`);
     }
     return { label, color, items };
   });
-  return { tiers };
+  return kind === 'characters' ? { tiers, kind } : { tiers };
 }

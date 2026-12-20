@@ -28,3 +28,52 @@
 .wd-code { display: flex; gap: 8px; align-items: center; }
 .wd-code code { flex: 1; min-width: 0; font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--surf-2); white-space: nowrap; overflow: auto; }
 .mod-line { padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+
+/* Эмодзи и GIF в сообщениях */
+.cx { position: relative; display: inline-flex; gap: 2px; align-items: center; flex: none; }
+.cx-btn { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 17px; line-height: 1; cursor: pointer; filter: grayscale(.6); transition: background .15s, filter .15s; }
+.cx-btn.gif { font-size: 11px; font-weight: 800; letter-spacing: .04em; border: 1.5px solid currentColor; height: 22px; min-width: 30px; border-radius: 6px; margin: 0 4px; filter: none; }
+.cx-btn:hover, .cx-btn.on { background: var(--surf-2); filter: none; color: var(--text); }
+.cx-pop { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 60; width: 344px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; border: 1px solid var(--pop-border); background: var(--pop-bg); box-shadow: var(--pop-shadow); animation: pop-in var(--t-mid) var(--ease); transform-origin: bottom left; }
+.c2-editor-box:has(.cx-pop), .club-compose:has(.cx-pop) { overflow: visible; }
+.cx-pop.wide { width: 380px; }
+.cx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding-bottom: 6px; overflow-x: auto; }
+.cx-tabs button { flex: none; width: 34px; height: 32px; border: 0; border-radius: 8px; background: none; font-size: 18px; cursor: pointer; opacity: .65; }
+.cx-tabs button[aria-selected='true'] { background: var(--surf-2); opacity: 1; }
+.cx-emoji { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 232px; overflow-y: auto; }
+.cx-emoji button { aspect-ratio: 1; border: 0; border-radius: 8px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.cx-emoji button:hover, .cx-emoji button:focus-visible { background: var(--surf-2); }
+.cx-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 38px; border-radius: 10px; background: var(--surf-2); color: var(--faint); }
+.cx-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.cx-gifs { columns: 2; column-gap: 6px; max-height: 300px; overflow-y: auto; }
+.cx-gif { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--surf-2); cursor: pointer; break-inside: avoid; }
+.cx-gif img { display: block; width: 100%; height: auto; }
+.cx-gif:focus-visible { outline: 2px solid var(--accent); }
+.cx-empty { margin: 6px 0; font-size: 13px; color: var(--faint); text-align: center; }
+.cx-more { align-self: center; }
+.cx-credit { align-self: flex-end; font-size: 11px; color: var(--faint); }
+@media (max-width: 640px) {
+  .cx-pop, .cx-pop.wide { position: fixed; left: 8px; right: 8px; bottom: 76px; width: auto; max-width: none; }
+  .cx-emoji { grid-template-columns: repeat(8, 1fr); }
+}
+.msg-rich { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-gif-off { display: inline-block; padding: 6px 10px; border-radius: 8px; background: var(--surf-2); color: var(--faint); font-size: 13px; }
+.msg-gif { display: block; max-width: min(100%, 260px); height: auto; border-radius: 10px; background: var(--surf-2); }
+.msg-big-emoji { font-size: 34px; line-height: 1.2; }
+.gif-chip { position: relative; display: inline-block; align-self: flex-start; margin: 6px 0 0; }
+.gif-chip img { display: block; height: 84px; width: auto; border-radius: 10px; }
+.gif-chip-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgb(0 0 0 / 65%); color: #fff; cursor: pointer; }
+.m2-input .cx { align-self: center; margin-left: -8px; }
+.room-input .cx { align-self: center; }
+
+/* Советы друзей */
+.rec-friends { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; }
+.rec-friend { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; min-width: 0; }
+.rec-friend.on { border-color: var(--accent); background: var(--accent-bg); }
+.rec-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.rec-card { display: flex; gap: 14px; padding: 12px; border-radius: var(--r-card, 14px); border: 1px solid var(--border); background: var(--card); min-width: 0; }
+.rec-poster { flex: 0 0 92px; }
+.rec-poster img, .rec-poster .poster { width: 92px; aspect-ratio: 2 / 3; height: auto; border-radius: 10px; object-fit: cover; }
+.rec-title { font-weight: 700; color: var(--text); line-height: 1.25; }
+.rec-note { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

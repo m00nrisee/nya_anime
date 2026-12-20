@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { I, Poster, ErrorBox, Skeleton, useLoad, useToast } from '../components/ui';
 import { MONTH_GEN, plural, tash } from '../lib/format';
 import '../components/personal.css';
+import { ShareButton } from '../components/ShareCard';
 import { Select } from '../components/ds';
 
 const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
@@ -63,7 +64,10 @@ function Story({ d }: { d: WrappedResult }) {
   ].filter((x): x is string[] => !!x);
   return (
     <>
-      <SectionNav items={nav} side={<button className="btn primary sm" onClick={share}><I.copy size={14} />Поделиться</button>} />
+      <SectionNav items={nav} side={<div className="row" style={{ gap: 8 }}><ShareButton kind="wrapped" year={d.year} persona={d.persona?.title ?? null} main={main?.title ?? null} genre={d.genres[0]?.name ?? null}
+        posters={(top.length ? top : main ? [main] : []).filter((t) => t.poster).slice(0, 5).map((t) => t.poster)}
+        stats={[{ label: plural(d.episodes, 'серия', 'серии', 'серий'), value: num(d.episodes) }, { label: 'часов', value: num(hours) }, { label: plural(d.titles, 'тайтл', 'тайтла', 'тайтлов'), value: num(d.titles) }, { label: 'досмотрено', value: num(d.completed) }]} />
+        <button className="btn primary sm" onClick={share}><I.copy size={14} />Текстом</button></div>} />
 
       <section id="w-intro" className="anchor w-slide w-intro">
         <div className="w-collage" aria-hidden="true">{top.filter((t) => t.poster).slice(0, 5).map((t) => <img key={t.animeId} src={t.poster!} alt="" />)}</div>

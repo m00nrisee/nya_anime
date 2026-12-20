@@ -17,6 +17,7 @@ import type { SkipFillersResult } from '../../shared/platform';
 import { countdown, eps, fmtDate, hhmm, plural } from '../lib/format';
 import { Fold, PCard, SecHead, Rating, SectionNav } from '../components/layout';
 import { WatchTogetherButton } from '../components/WatchTogether';
+import { RecommendButton } from '../components/FriendRecs';
 import { ShareButton } from '../components/ShareCard';
 import { Comments } from '../components/Comments';
 import { usePrefs } from '../lib/prefs';
@@ -176,6 +177,7 @@ export default function Title() {
               </button>
               {user ? <CollectionPicker animeId={a.id} title={a.title} /> : null}
               {entry?.status === 'completed' ? <ShareButton kind="done" title={a.title} poster={a.poster} score={entry.score} episodes={total || null} label="Поделиться" /> : null}
+              {user ? <RecommendButton animeId={a.id} title={a.title} /> : null}
               {showWatch ? <WatchTogetherButton animeId={a.id} episode={Math.max(1, Math.min(entry && !single ? ep + 1 : 1, total || 9999))} /> : null}
               {entry ? (
                 <button className="icon-btn" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления о сериях включены' : 'Уведомления о сериях выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>

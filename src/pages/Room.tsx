@@ -9,6 +9,8 @@ import { useAuth } from '../lib/auth';
 import { hhmm } from '../lib/format';
 import { seekHref } from '../lib/seek';
 import '../components/community.css';
+import { ComposeExtras, MsgBody, withGif } from '../components/Compose';
+import type { GifItem } from '../../shared/gif';
 
 const POLL_MS = 3000;
 
@@ -109,7 +111,7 @@ export default function RoomPage() {
               <Avatar a={m.author} size={26} />
               <div className="col" style={{ gap: 2, minWidth: 0 }}>
                 <span className="faint" style={{ fontSize: 12 }}>{m.author?.displayName ?? 'Профиль закрыт'} · {hhmm(m.at)}</span>
-                <span className="room-text">{m.body}</span>
+                <MsgBody as="span" className="room-text" text={m.body} />
               </div>
             </div>
           )) : <div className="c2-empty" style={{ margin: 'auto' }}><I.chat size={22} /><span>Сообщений пока нет — поздоровайся</span></div>}
@@ -147,14 +149,17 @@ function ChatBox({ code, onSent }: { code: string; onSent: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const send = async () => {
-    if (!text.trim() || busy) return;
+  const input = useRef<HTMLInputElement>(null);
+  const send = async (gif?: GifItem) => {
+    const body = withGif(text, gif ?? null).trim();
+    if (!body || busy) return;
     setBusy(true);
-    try { await api.post(`/api/rooms/${code}/messages`, { body: text }); setText(''); onSent(); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
+    try { await api.post(`/api/rooms/${code}/messages`, { body }); setText(''); onSent(); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
   };
   return (
     <form className="room-input" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <input className="field" value={text} maxLength={ROOM_MSG_MAX} onChange={(e) => setText(e.target.value)} placeholder="Сообщение в комнату" aria-label="Сообщение" />
+      <ComposeExtras inputRef={input} value={text} onChange={setText} onGif={(g) => void send(g)} />
+      <input ref={input} className="field" value={text} maxLength={ROOM_MSG_MAX} onChange={(e) => setText(e.target.value)} placeholder="Сообщение в комнату" aria-label="Сообщение" />
       <button className="btn primary sm" disabled={!text.trim()} aria-busy={busy} aria-label="Отправить"><I.send size={14} /></button>
     </form>
   );

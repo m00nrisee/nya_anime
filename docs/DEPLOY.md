@@ -52,6 +52,15 @@ npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put ANTHROPIC_API_KEY
 ```
 
+5b. Необязательно: GIF в комментариях и сообщениях (Tenor). В Google Cloud Console создай проект,
+   включи «Tenor API», создай API-ключ (лучше ограничить его только Tenor API) и сохрани:
+
+```bash
+npx wrangler secret put TENOR_API_KEY
+```
+
+   Без ключа кнопка GIF показывает «GIF пока не подключены на сервере», остальное работает.
+
 5a. Аватарка бота: в @BotFather отправь `/setuserpic`, выбери бота и пришли картинку
    `public/bot-avatar.png` из папки проекта.
 

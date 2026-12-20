@@ -13,6 +13,7 @@ import { PCard, SecHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { setWelcome, welcomePending } from '../lib/welcome';
+import { FriendRecs } from '../components/FriendRecs';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
 import { readStrictSpoilers } from '../lib/spoilerSettings';
@@ -72,7 +73,7 @@ function MyHome() {
     ) : null,
     top: <TopRow />,
     personal: <PersonalHome />,
-    friends: <FriendsWatching />,
+    friends: <><FriendRecs /><FriendsWatching /></>,
   };
 
   return (

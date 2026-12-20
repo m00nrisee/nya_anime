@@ -8,7 +8,8 @@ import { ErrorBox, I, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { ago, dayIndex, fmtDate, hhmm } from '../lib/format';
 import '../components/community.css';
-import { cleanText } from '../lib/filters';
+import { ComposeExtras, MsgBody, previewText, withGif } from '../components/Compose';
+import type { GifItem } from '../../shared/gif';
 
 /** Обновлять, пока вкладка открыта: сообщения приходят без перезагрузки страницы. */
 function usePoll(fn: () => void, ms: number) {
@@ -63,7 +64,7 @@ export default function Messages() {
                     <span className="m2-time">{ago(t.lastAt)}</span>
                   </span>
                   <span className="row" style={{ gap: 6 }}>
-                    <span className="grow ellipsis m2-preview">{t.last ? (t.last.deleted ? <i>Сообщение удалено</i> : <>{t.last.mine ? <span className="faint">Вы: </span> : null}{cleanText(t.last.body)}</>) : ''}</span>
+                    <span className="grow ellipsis m2-preview">{t.last ? (t.last.deleted ? <i>Сообщение удалено</i> : <>{t.last.mine ? <span className="faint">Вы: </span> : null}{previewText(t.last.body)}</>) : ''}</span>
                     {t.unread ? <b className="m2-badge">{t.unread > 99 ? '99+' : t.unread}</b> : null}
                   </span>
                 </span>
@@ -112,8 +113,8 @@ function Conversation({ handle, onSent }: { handle: string; onSent: () => void }
     return () => window.removeEventListener('mousedown', c);
   }, [menu]);
   const toBottom = () => { if (box.current) box.current.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }); };
-  const send = async () => {
-    const body = text.trim();
+  const send = async (gif?: GifItem) => {
+    const body = withGif(text, gif ?? null).trim();
     if (!body || busy) return;
     setBusy(true);
     try {
@@ -184,7 +185,7 @@ function Conversation({ handle, onSent }: { handle: string; onSent: () => void }
               {newDay ? <span className="m2-day"><span>{dayTitle(m.at)}</span></span> : null}
               <div className={'m2-msg' + (m.mine ? ' mine' : '') + (joinUp ? ' up' : '') + (joinDown ? ' down' : '')}>
                 <div className={'m2-bubble' + (m.deleted ? ' gone' : '')}>
-                  {m.deleted ? <><I.eyeOff size={13} />Сообщение удалено</> : cleanText(m.body)}
+                  {m.deleted ? <><I.eyeOff size={13} />Сообщение удалено</> : <MsgBody as="span" className="m2-text" text={m.body} />}
                   <span className="m2-stamp" title={`${fmtDate(m.at)}, ${hhmm(m.at)}`}>{hhmm(m.at)}</span>
                 </div>
                 {!m.deleted ? (
@@ -204,6 +205,7 @@ function Conversation({ handle, onSent }: { handle: string; onSent: () => void }
       {c.canSend ? (
         <form className="m2-compose" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <div className="m2-input">
+            <ComposeExtras inputRef={input} value={text} onChange={setText} onGif={(g) => void send(g)} />
             <textarea ref={input} rows={1} maxLength={MESSAGE_MAX} value={text} placeholder="Сообщение" aria-label="Текст сообщения"
               onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
             {left < 200 ? <span className={'c2-left' + (left < 30 ? ' low' : '')}>{left}</span> : null}

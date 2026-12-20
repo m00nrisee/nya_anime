@@ -2,6 +2,8 @@
 import type { Author, DmPolicy, ListPrefs, ListsAudience, ProfileLinks } from '../../shared/community';
 import { isAudience, validLinks, validListPrefs } from '../../shared/community';
 import { assertClean } from './moderation';
+import { HttpError } from './http';
+import { GIF_MAX, gifCount, gifLabel } from '../../shared/gif';
 
 const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
@@ -11,17 +13,18 @@ export function cleanBody(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
   const s = v.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(BIDI, '').replace(CONTROL, '').replace(/[ \u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   if (s.length < 1 || s.length > max) return null;
-  assertClean(s);
+  if (gifCount(s) > GIF_MAX) throw new HttpError(400, `Не больше ${GIF_MAX} GIF в одном сообщении`);
+  assertClean(gifLabel(s));
   return s;
 }
 
 /** Похоже на ссылку: новым аккаунтам ссылки запрещены (защита от спама). */
-export const hasLink = (s: string) => /(https?:\/\/|www\.|t\.me\/|\b[a-z0-9-]{2,}\.(ru|com|net|org|me|io|tv|xyz|top|cc|link|site|online|app|gg|su|uk)\b)/i.test(s);
+export const hasLink = (s: string) => /(https?:\/\/|www\.|t\.me\/|\b[a-z0-9-]{2,}\.(ru|com|net|org|me|io|tv|xyz|top|cc|link|site|online|app|gg|su|uk)\b)/i.test(gifLabel(s));
 
 export const LINK_AGE = 3 * 86400;
 
 export const excerpt = (s: string, n = 120) => {
-  const one = s.replace(/\s+/g, ' ').trim();
+  const one = gifLabel(s).replace(/\s+/g, ' ').trim();
   return one.length > n ? one.slice(0, n - 1).trimEnd() + '…' : one;
 };
 

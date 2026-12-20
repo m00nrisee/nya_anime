@@ -14,7 +14,7 @@ type Group = 'all' | 'talk' | 'friends' | 'episodes' | 'achievements';
 const GROUPS: [Group, string, NoticeKind[]][] = [
   ['all', 'Все', []],
   ['talk', 'Общение', ['reply', 'like', 'post_like']],
-  ['friends', 'Друзья', ['follow', 'friend', 'news']],
+  ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec']],
   ['episodes', 'Серии', ['episode', 'stale']],
   ['achievements', 'Достижения', ['achievement']],
 ];
@@ -30,6 +30,7 @@ const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => Re
   episode: { cls: 'k-episode', icon: (p) => <I.play {...p} /> },
   achievement: { cls: 'k-ach', icon: (p) => <I.trophy {...p} /> },
   stale: { cls: 'k-episode', icon: (p) => <I.clock {...p} /> },
+  rec: { cls: 'k-follow', icon: (p) => <I.sparkle {...p} /> },
 };
 
 function text(n: Notice): React.ReactNode {
@@ -42,6 +43,7 @@ function text(n: Notice): React.ReactNode {
     case 'news': return 'опубликовал(а) новость';
     case 'episode': return <>вышла <b>{n.data.episode}-я серия</b></>;
     case 'achievement': return <>новое достижение: <b>{n.data.achievement?.title}</b></>;
+    case 'rec': return <>советует посмотреть{n.data.note ? <> — «{n.data.note}»</> : null}</>;
     case 'stale': return (n.data.count ?? 1) > 1 ? <>и ещё {(n.data.count ?? 1) - 1} — давно без новых серий. <b>Продолжишь?</b></> : <>давно без новых серий. <b>Продолжишь?</b></>;
   }
 }

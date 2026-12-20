@@ -7,7 +7,8 @@ import { I, Modal, useToast } from './ui';
 type Props =
   | { kind: 'done'; title: string; poster: string | null; score?: number | null; episodes?: number | null; user?: string | null }
   | { kind: 'profile'; name: string; handle: string; stats: { label: string; value: string }[]; posters: (string | null)[] }
-  | { kind: 'tierlist'; tierlist: TierList };
+  | { kind: 'tierlist'; tierlist: TierList }
+  | { kind: 'wrapped'; year: number; persona?: string | null; stats: { label: string; value: string }[]; posters: (string | null)[]; main?: string | null; genre?: string | null };
 
 const W = 1080, H = 1350;
 const BG = '#17141f', ACCENT = '#ff5a6e', TEXT = '#f4f1fa', FAINT = '#a59fb3';
@@ -91,6 +92,23 @@ export async function drawCard(p: Props): Promise<Blob> {
       ctx.fillStyle = TEXT; ctx.font = `800 84px ${FONT}`; ctx.fillText(s.value, x, y + 80);
       ctx.fillStyle = FAINT; ctx.font = `500 32px ${FONT}`; ctx.fillText(s.label, x, y + 128);
     });
+  } else if (p.kind === 'wrapped') {
+    ctx.fillStyle = ACCENT; ctx.font = `700 36px ${FONT}`; ctx.fillText('Мои итоги года', 72, 130);
+    ctx.fillStyle = TEXT; ctx.font = `800 200px ${FONT}`; ctx.fillText(String(p.year), 64, 310);
+    if (p.persona) { ctx.fillStyle = FAINT; ctx.font = `600 38px ${FONT}`; wrap(ctx, 'Я — ' + p.persona, 72, 372, W - 144, 46, 1); }
+    const ims = await Promise.all(p.posters.slice(0, 5).map((x) => loadImg(fix(x))));
+    const n = Math.max(1, ims.length), gap = 14, pw = Math.floor((W - 144 - gap * (n - 1)) / Math.max(n, 4));
+    ims.forEach((im, i) => cover(ctx, im, 72 + i * (pw + gap), 420, pw, Math.round(pw * 1.5), 18));
+    const sy = 420 + Math.round(pw * 1.5) + 50;
+    p.stats.slice(0, 4).forEach((s, i) => {
+      const x = 72 + (i % 2) * 480, y = sy + Math.floor(i / 2) * 150;
+      ctx.fillStyle = TEXT; ctx.font = `800 72px ${FONT}`; ctx.fillText(s.value, x, y + 66);
+      ctx.fillStyle = FAINT; ctx.font = `500 30px ${FONT}`; ctx.fillText(s.label, x, y + 108);
+    });
+    let y = sy + 350;
+    ctx.font = `600 32px ${FONT}`;
+    if (p.main) { ctx.fillStyle = FAINT; ctx.fillText('Тайтл года', 72, y); ctx.fillStyle = TEXT; ctx.font = `700 40px ${FONT}`; y = wrap(ctx, p.main, 72, y + 50, W - 144, 48, 1); ctx.font = `600 32px ${FONT}`; }
+    if (p.genre && y < H - 170) { ctx.fillStyle = FAINT; ctx.fillText('Жанр года: ', 72, y + 14); ctx.fillStyle = ACCENT; ctx.fillText(p.genre, 72 + ctx.measureText('Жанр года: ').width, y + 14); }
   } else {
     const t = p.tierlist;
     ctx.fillStyle = TEXT; ctx.font = `800 60px ${FONT}`;

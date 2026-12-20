@@ -9,7 +9,8 @@ import { useConfirm } from '../components/ds';
 import { ErrorBox, I, Skeleton, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { fmtDate, hhmm } from '../lib/format';
-import { cleanText } from '../lib/filters';
+import { ComposeExtras, MsgBody, previewText, withGif } from '../components/Compose';
+import type { GifItem } from '../../shared/gif';
 
 type Page = { items: ChatMessage[]; hasMore: boolean; me: CommenterState };
 const POLL = 8000;
@@ -79,8 +80,8 @@ export function GlobalChat() {
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setOlder(false); }
   };
 
-  const send = async () => {
-    const body = text.trim();
+  const send = async (gif?: GifItem) => {
+    const body = withGif(text, gif ?? null).trim();
     if (!body || busy) return;
     setBusy(true);
     try {
@@ -135,7 +136,7 @@ export function GlobalChat() {
                     <span className={'c2-quote-text' + (m.reply.text ? '' : ' muted')}>{m.reply.text ?? 'Сообщение удалено'}</span>
                   </button>
                 ) : null}
-                {m.state === 'deleted' ? <p className="gmsg-body gone"><I.eyeOff size={13} />Сообщение удалено</p> : <p className="gmsg-body">{cleanText(m.body)}</p>}
+                {m.state === 'deleted' ? <p className="gmsg-body gone"><I.eyeOff size={13} />Сообщение удалено</p> : <MsgBody className="gmsg-body" text={m.body} />}
               </div>
               {m.state === 'visible' ? (
                 <div className="gmsg-acts">
@@ -150,12 +151,13 @@ export function GlobalChat() {
       {me.state === 'ok' ? (
         <form className="gchat-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           {reply ? (
-            <div className="gchat-reply"><I.reply size={13} />Ответ для <b>{reply.author?.displayName ?? 'участника'}</b><span className="faint">{reply.body.slice(0, 60)}</span>
+            <div className="gchat-reply"><I.reply size={13} />Ответ для <b>{reply.author?.displayName ?? 'участника'}</b><span className="faint">{previewText(reply.body).slice(0, 60)}</span>
               <button type="button" className="icon-btn ghost sm" aria-label="Не отвечать" onClick={() => setReply(null)}><I.x size={14} /></button>
             </div>
           ) : null}
           <div className="gchat-row">
             <Avatar a={me.author} size={34} />
+            <ComposeExtras inputRef={input} value={text} onChange={setText} onGif={(g) => void send(g)} />
             <textarea ref={input} className="field" rows={1} value={text} maxLength={CHAT_MAX} placeholder="Написать в общий чат" aria-label="Сообщение в общий чат"
               onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
             <button className="btn primary" disabled={!text.trim()} aria-busy={busy} aria-label="Отправить"><I.send size={16} /></button>

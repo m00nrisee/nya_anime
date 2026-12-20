@@ -449,7 +449,7 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     const items: TierListCard[] = page.map((r) => {
       const d = parseTl(r.data);
       const covers = d.tiers.flatMap((x: any) => x.items).map((x: any) => x.poster).filter(Boolean).slice(0, 4);
-      return { id: r.id, title: r.title, author: toAuthor(r), count: tlCount(d), covers, updatedAt: r.updated_at };
+      return { id: r.id, title: r.title, author: toAuthor(r), count: tlCount(d), covers, kind: d.kind === 'characters' ? 'characters' : 'anime', updatedAt: r.updated_at };
     });
     return json({ items, nextCursor: rows.length > 24 ? page[page.length - 1].id : null });
   });

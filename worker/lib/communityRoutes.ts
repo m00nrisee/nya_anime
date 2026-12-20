@@ -11,6 +11,7 @@ import { checkAchievements } from './achievements';
 import { touchSession } from './securityRoutes';
 import { CHAT_MAX, COMMENT_MAX, MESSAGE_MAX } from '../../shared/community';
 import { assertCanWrite, logMod, newbieLimit } from './moderation';
+import { gifLabel } from '../../shared/gif';
 import { currentUser, requireUser, type UserRow } from './auth';
 import { limitAction } from './auth-limit';
 import { bad, body, HttpError, intParam, json, notFound, now, type Router } from './http';
@@ -88,7 +89,7 @@ function toQuote(r: CommentRow): Comment['quote'] {
   if (!r.q_id) return null;
   if (r.q_state !== 'visible' || r.q_body == null) return { id: r.q_id, text: null, spoiler: false };
   if (r.q_spoiler) return { id: r.q_id, text: null, spoiler: true };
-  const t = r.q_body.replace(/\s+/g, ' ').trim();
+  const t = gifLabel(r.q_body).replace(/\s+/g, ' ').trim();
   return { id: r.q_id, text: t.length > 120 ? t.slice(0, 117).trimEnd() + '…' : t, spoiler: false };
 }
 function toComment(r: CommentRow, viewer: number, admin: boolean, withAnime = false): Comment {
@@ -574,7 +575,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
         comment: r.c_id ? { id: r.c_id, excerpt: excerpt(r.c_body, 140), anime: { url: r.anime_url, title: r.anime_title } } : null,
         post: r.po_id ? { id: r.po_id, title: r.po_title } : null,
         anime: data.anime && typeof data.anime.url === 'string' ? { url: data.anime.url, title: String(data.anime.title ?? ''), poster: typeof data.anime.poster === 'string' ? data.anime.poster : null } : null,
-        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, count: typeof data.count === 'number' ? data.count : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
+        data: { episode: typeof data.episode === 'number' ? data.episode : undefined, count: typeof data.count === 'number' ? data.count : undefined, note: typeof data.note === 'string' ? data.note.slice(0, 140) : undefined, achievement: data.achievement && typeof data.achievement.title === 'string' ? data.achievement : undefined },
         state: r.kind === 'follow' ? (r.i_follow && r.they_follow ? 'friends' : r.they_follow ? 'pending' : null) : null,
       }];
     });

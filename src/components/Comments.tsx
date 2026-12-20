@@ -14,6 +14,8 @@ import { cleanText } from '../lib/filters';
 import { fmtTimecode, parseTimecode } from '../../shared/communityPlus';
 import { seekTo } from '../lib/seek';
 import { EpisodeMoments } from './Moments';
+import { ComposeExtras, GifChip, MsgBody, takeGif, withGif } from './Compose';
+import { gifLabel, type GifItem } from '../../shared/gif';
 
 type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
@@ -106,7 +108,9 @@ function Composer({ me, animeId, episode, onPosted, onProfile, parentId, onCance
 }
 
 function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, author, edit, replyTo }: { animeId: number; episode?: number | null; parentId?: number; onPosted: (c: Comment) => void; onCancel?: () => void; autoFocus?: boolean; author?: CommenterState['author']; edit?: Comment; replyTo?: string }) {
-  const [text, setText] = useState(edit?.body ?? '');
+  const draft = takeGif(edit?.body ?? '');
+  const [text, setText] = useState(draft.text);
+  const [gif, setGif] = useState<GifItem | null>(draft.gif);
   const [spoiler, setSpoiler] = useState(edit?.spoiler ?? false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(!!(autoFocus || edit || parentId));
@@ -116,16 +120,18 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (autoFocus || (open && !edit && !parentId)) ref.current?.focus(); }, [autoFocus, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !gif) || busy) return;
+    const body = withGif(text, gif);
     const timecode = withTc && tc.trim() ? parseTimecode(tc) : null;
     if (withTc && tc.trim() && timecode === null) return toast({ text: 'Время серии — в виде 12:34', kind: 'error' });
     setBusy(true);
     try {
       const r = edit
-        ? await api.put<{ comment: Comment }>(`/api/comments/${edit.id}`, { body: text, spoiler })
-        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body: text, spoiler, parentId, ...(episode && !parentId ? { episode, timecode } : {}) });
+        ? await api.put<{ comment: Comment }>(`/api/comments/${edit.id}`, { body, spoiler })
+        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body, spoiler, parentId, ...(episode && !parentId ? { episode, timecode } : {}) });
       onPosted(r.comment);
       setText('');
+      setGif(null);
       setTc('');
       setSpoiler(false);
       if (!parentId && !edit) setOpen(false);
@@ -147,7 +153,9 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
         <textarea ref={ref} value={text} maxLength={COMMENT_MAX} rows={parentId ? 2 : 3} placeholder={parentId ? 'Твой ответ' : episode ? `Что думаешь о ${episode}-й серии? Про следующие — под спойлер` : 'Что думаешь о тайтле? Без спойлеров — или отметь их'} aria-label="Текст комментария"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send(); if (e.key === 'Escape' && onCancel) onCancel(); }} />
+        {gif ? <GifChip gif={gif} onRemove={() => setGif(null)} /> : null}
         <div className="c2-tools">
+          <ComposeExtras inputRef={ref} value={text} onChange={setText} onGif={setGif} />
           <button type="button" className={'c2-chip' + (spoiler ? ' on' : '')} aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)} title="Текст будет скрыт под размытием">
             <I.eyeOff size={14} />Спойлер
           </button>
@@ -159,7 +167,7 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
           <span className="grow" />
           {left < 300 ? <span className={'c2-left' + (left < 50 ? ' low' : '')}>{left}</span> : <span className="c2-hint hide-phone"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>}
           {onCancel || (!edit && !parentId) ? <button type="button" className="btn ghost sm" onClick={() => { if (onCancel) onCancel(); else { setOpen(false); setText(''); } }}>Отмена</button> : null}
-          <button className="btn primary sm" disabled={!text.trim()} aria-busy={busy}><I.send size={14} />{edit ? 'Сохранить' : parentId ? 'Ответить' : 'Отправить'}</button>
+          <button className="btn primary sm" disabled={!text.trim() && !gif} aria-busy={busy}><I.send size={14} />{edit ? 'Сохранить' : parentId ? 'Ответить' : 'Отправить'}</button>
         </div>
       </div>
     </form>
@@ -325,7 +333,7 @@ function CommentView({ c, me, small, op, fresh, hasReplies, onChange, onReply }:
         ) : (
           <div className={'c2-body' + (blur ? ' blur' : '')}>
             {c.state === 'hidden' ? <span className="c2-flag"><I.eyeOff size={12} />скрыт модератором — видишь как админ</span> : null}
-            <p onClick={() => blur && setReveal(true)}>{c.body.length > 700 && !open ? <>{cleanText(c.body.slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></> : cleanText(c.body)}</p>
+            {c.body.length > 700 && !open ? <p onClick={() => blur && setReveal(true)}>{cleanText(gifLabel(c.body).slice(0, 600))}… <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Читать дальше</button></p> : <MsgBody text={c.body} onClick={() => blur && setReveal(true)} />}
             {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />{ahead && !c.spoiler ? `Про ${c.episode}-ю серию — ты её ещё не смотрел. Показать?` : 'Спойлер — нажми, чтобы прочитать'}</span></button> : null}
           </div>
         )}
@@ -374,7 +382,7 @@ export function FeedComment({ c }: { c: Comment }) {
         </div>
         {c.anime ? <Link className="c2-anime" to={'/anime/' + c.anime.url + '#comments'}><I.chat size={12} />{c.anime.title}{c.episode ? ` · серия ${c.episode}` : ''}</Link> : null}
         <div className={'c2-body' + (blur ? ' blur' : '')}>
-          <p onClick={() => blur && setReveal(true)}>{cleanText(c.body.length > 400 ? c.body.slice(0, 380) + '…' : c.body)}</p>
+          {c.body.length > 400 ? <p onClick={() => blur && setReveal(true)}>{cleanText(gifLabel(c.body).slice(0, 380) + '…')}</p> : <MsgBody text={c.body} onClick={() => blur && setReveal(true)} />}
           {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />Спойлер — нажми, чтобы прочитать</span></button> : null}
         </div>
         {c.likes ? <div className="c2-acts"><span className="c2-act static"><I.heart size={15} />{c.likes}</span></div> : null}

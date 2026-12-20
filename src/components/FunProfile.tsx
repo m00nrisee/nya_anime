@@ -5,6 +5,7 @@ import { VIEWER_TYPES } from '../../shared/fun';
 import { api } from '../lib/api';
 import { plural } from '../lib/format';
 import { ErrorBox, Poster, Skeleton, useLoad } from './ui';
+import { BadgeArt, SECRET_GLYPH } from './badgeArt';
 import './fun.css';
 
 export function ViewerTab({ base, own }: { base: string; own: boolean }) {
@@ -158,7 +159,7 @@ export function SecretsCard({ base }: { base: string }) {
       <div className="secrets">
         {s.items.map((x) => (
           <div key={x.id} className={'secret' + (x.unlocked ? ' on' : '')} title={x.unlocked ? x.text : 'Условие скрыто — попробуй догадаться'}>
-            <span className="secret-emoji" aria-hidden="true">{x.unlocked ? x.emoji : '❔'}</span>
+            <BadgeArt glyph={SECRET_GLYPH[x.id]} tier={x.unlocked ? 6 : 0} secret size={56} label={x.unlocked ? x.title : 'Секрет не открыт'} />
             <b>{x.title}</b>
             <span className="faint">{x.unlocked ? x.text : 'Условие скрыто'}</span>
           </div>

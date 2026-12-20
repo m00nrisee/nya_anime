@@ -6,6 +6,8 @@ import { TIER_NAME, type Tier } from '../../shared/achievements';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Badge } from './Achievements';
+import { BadgeArt, SECRET_GLYPH } from './badgeArt';
+import type { SecretId } from '../../shared/fun';
 import './fun.css';
 
 const CONFETTI = ['#ff5a6e', '#ffc94d', '#2fd58a', '#5aa9ff', '#9c73ff', '#ff8a98'];
@@ -53,7 +55,7 @@ export default function Celebration() {
         <div className="celebrate-glow" aria-hidden="true" />
         <span className="celebrate-kicker">{cur.secret ? 'Секретное достижение' : 'Новое достижение'}</span>
         <div className="celebrate-badge">
-          {cur.secret ? <span className="celebrate-emoji" aria-hidden="true">{cur.emoji}</span> : <Badge a={{ id: cur.achId as never, tier, title: cur.title }} size={128} />}
+          {cur.secret ? <BadgeArt glyph={SECRET_GLYPH[cur.achId.replace('secret:', '') as SecretId] ?? null} tier={6} secret size={128} label={cur.title} /> : <Badge a={{ id: cur.achId as never, tier, title: cur.title }} size={128} />}
         </div>
         <h2 id="celebrate-t">{cur.title}</h2>
         <p className="celebrate-sub">{cur.secret ? cur.text : `Ступень «${TIER_NAME[tier]}» — так держать!`}</p>

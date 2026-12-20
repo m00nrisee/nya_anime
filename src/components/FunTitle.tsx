@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth';
 import { fmtDate, plural } from '../lib/format';
 import { Avatar } from './Avatar';
 import { I, Modal, useLoad, useToast } from './ui';
+import { Fold } from './layout';
 import './fun.css';
 
 type Char = { id: number; title: string; poster: string; main: boolean };
@@ -18,12 +19,14 @@ export function FunTitle({ a, entry }: { a: AnimeFull; entry: Entry | null }) {
   const { user } = useAuth();
   if (!user) return null;
   return (
-    <section id="t-fun" className="anchor fun-grid" aria-label="Для себя и друзей">
-      <BetCard a={a} entry={entry} />
-      <CapsuleCard a={a} entry={entry} />
-      <RaceCard a={a} />
-      <FavCharCard a={a} />
-    </section>
+    <Fold id="t-fun" store="t-fun" also={['t-capsule', 't-race']} title="Для себя и друзей" icon={<I.sparkle size={17} />} hint="ставка, капсула времени, гонка, любимый персонаж">
+      <div className="fun-grid">
+        <BetCard a={a} entry={entry} />
+        <CapsuleCard a={a} entry={entry} />
+        <RaceCard a={a} />
+        <FavCharCard a={a} />
+      </div>
+    </Fold>
   );
 }
 

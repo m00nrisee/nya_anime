@@ -368,6 +368,12 @@ main.wrap > a.link:first-child { display: inline-block; margin-top: 24px; }
 .ach-tier.t6 { background: linear-gradient(90deg, #ff7d9240, #9a5cf040); color: #ffd6f0; }
 .ach-steps { flex-wrap: wrap; }
 .ach-shine { animation: ach-shine 3.2s ease-in-out infinite; }
+.ach-badge.legend { filter: drop-shadow(0 0 6px #ff7d9266); }
+.ach-badge.is-secret:not(.locked) { filter: drop-shadow(0 0 7px #9c73ff73); }
+.ach-twinkle path { transform-box: fill-box; transform-origin: center; animation: ach-twinkle 2.6s ease-in-out infinite; }
+.ach-twinkle path:nth-child(2) { animation-delay: 1.3s; }
+@keyframes ach-twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ach-twinkle path { animation: none; } }
 @keyframes ach-shine { 0%, 100% { stroke-opacity: 0.15; } 50% { stroke-opacity: 0.8; } }
 .ach-bar { flex: 1; height: 6px; border-radius: 99px; background: rgb(var(--ink) / 7.1%); overflow: hidden; min-width: 40px; }
 .ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #ff9aa8); }

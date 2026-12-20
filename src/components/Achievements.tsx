@@ -1,9 +1,10 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
+import { BadgeArt } from './badgeArt';
 import type { Achievement, AchievementId, AchievementSummary, Tier } from '../../shared/achievements';
 import { ACHIEVEMENTS, GROUP_LABEL, TIER_NAME } from '../../shared/achievements';
 
 /** Рисунок внутри значка (сетка 24×24). */
-const GLYPH: Record<AchievementId, React.ReactNode> = {
+export const GLYPH: Record<AchievementId, React.ReactNode> = {
   finisher: <path d="M5 12.5l4.2 4.2L19 7" />,
   episodes: <><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M4 10h16M4 14h16M9 6v12M15 6v12" /></>,
   longrun: <path d="M3 19l6-10 4 6 3-4 5 8z" />,
@@ -35,37 +36,9 @@ const GLYPH: Record<AchievementId, React.ReactNode> = {
   mentor: <><path d="M3.5 5h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 3v-3H3.5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M18 9h2.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H20v3l-3-3h-5" /></>,
 };
 
-const TIER_COLORS: Record<Tier, [string, string, string]> = {
-  0: ['#3a3446', '#2a2533', '#5d566b'],
-  1: ['#f0a877', '#8a4a26', '#ffd2b0'],
-  2: ['#f2f5fb', '#7e889b', '#ffffff'],
-  3: ['#ffe07a', '#b36f12', '#fff2c2'],
-  4: ['#7ff0e0', '#16807a', '#d2fff8'],
-  5: ['#8fd0ff', '#3b3fd8', '#e0f1ff'],
-  6: ['#ff7d92', '#7b2fd6', '#ffd6f0'],
-};
-
-/** Значок: шестигранник с градиентом ступени, рисунок и точки ступеней снизу. */
+/** Значок достижения: рисунок в стиле сайта (см. badgeArt.tsx), ступень — цветом и отметками. */
 export function Badge({ a, size = 64 }: { a: Pick<Achievement, 'id' | 'tier' | 'title'>; size?: number }) {
-  const uid = useId().replace(/:/g, '');
-  const [c1, c2, c3] = TIER_COLORS[a.tier];
-  const locked = a.tier === 0;
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`${a.title}: ${TIER_NAME[a.tier].toLowerCase()}`} className={'ach-badge' + (locked ? ' locked' : '')}>
-      <defs>
-        <linearGradient id={'g' + uid} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c1} /><stop offset="1" stopColor={c2} /></linearGradient>
-        <linearGradient id={'s' + uid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" stopOpacity={locked ? 0.05 : 0.45} /><stop offset="0.5" stopColor="#ffffff" stopOpacity="0" /></linearGradient>
-      </defs>
-      <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill={`url(#g${uid})`} stroke={c3} strokeOpacity={locked ? 0.25 : 0.7} strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M32 9l20 11.6v23L32 55.4 12 43.6v-23z" fill="#00000030" />
-      <path d="M32 3l25 14.5v14C42 27 22 27 7 31.5v-14z" fill={`url(#s${uid})`} />
-      <g transform="translate(18 16) scale(1.17)" fill="none" stroke={locked ? '#7d758c' : '#fff'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ filter: locked ? undefined : 'drop-shadow(0 1px 1px #0006)' }}>
-        {GLYPH[a.id]}
-      </g>
-      {[0, 1, 2, 3, 4, 5].map((i) => <circle key={i} cx={19.5 + i * 5} cy="50.5" r="1.6" fill={i < a.tier ? '#fff' : '#ffffff30'} />)}
-      {a.tier === 6 ? <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.8" className="ach-shine" /> : null}
-    </svg>
-  );
+  return <BadgeArt glyph={GLYPH[a.id]} tier={a.tier} size={size} label={`${a.title}: ${TIER_NAME[a.tier].toLowerCase()}`} />;
 }
 
 type Filter = 'all' | 'open' | 'progress' | 'locked';

@@ -120,11 +120,12 @@ const goTo = (id: string) => (e: React.MouseEvent) => {
  * Сворачиваемый блок страницы: по умолчанию закрыт, пользователь открывает сам.
  * Выбор запоминается (store), блок открывается и при переходе к нему из навигации.
  */
-export function Fold({ id, title, icon, hint, store, children }: { id: string; title: string; icon?: ReactNode; hint?: ReactNode; store?: string; children: ReactNode }) {
+/** also — якоря внутри блока (#t-race): переход по такой ссылке тоже раскрывает блок. */
+export function Fold({ id, title, icon, hint, store, also, children }: { id: string; title: string; icon?: ReactNode; hint?: ReactNode; store?: string; also?: string[]; children: ReactNode }) {
   const key = store ? 'fold.' + store : '';
-  const [open, setOpen] = useState(() => (typeof location !== 'undefined' && location.hash === '#' + id) || (!!key && localStorage.getItem(key) === '1'));
+  const [open, setOpen] = useState(() => (typeof location !== 'undefined' && (location.hash === '#' + id || !!also?.some((a) => location.hash === '#' + a))) || (!!key && localStorage.getItem(key) === '1'));
   useEffect(() => {
-    const f = (e: Event) => { if ((e as CustomEvent).detail === id) setOpen(true); };
+    const f = (e: Event) => { const d = (e as CustomEvent).detail; if (d === id || also?.includes(d)) setOpen(true); };
     window.addEventListener('nya:section', f);
     return () => window.removeEventListener('nya:section', f);
   }, [id]);

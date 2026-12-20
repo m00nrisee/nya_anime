@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {initialContentEvidence,observeRoomContent,roomContentReady,roomContentMatches,roomTransport} from '../roomPlaybackSync';
+import {initialContentEvidence,observeRoomContent,roomContentReady,roomContentMatches,roomTransport,nativeRoomPlay,nativeRoomSeek,isRoomSeekEcho} from '../roomPlaybackSync';
 import {newKodikSession} from '../kodikSession';
 const session={...newKodikSession({episode:1,season:1,trackId:'1',singleEpisode:true}),confirmed:true,duration:1440,playing:true};
 describe('room local interruptions',()=>{
@@ -47,5 +47,39 @@ describe('room local interruptions',()=>{
   e=observeRoomContent(e,{type:'time',seconds:15},session,8000);
   expect(roomContentReady(e,8000)).toBe(true);
   expect(roomContentMatches(e,session)).toBe(true);
+ });
+});
+
+const paused={state:{episode:1,playing:false,position:10,stateAt:100},pause:{byMe:true,canResume:true,requested:false,requestByMe:false},host:true,closed:false};
+const guest={...paused,host:false,pause:{...paused.pause,byMe:false,canResume:false}};
+describe('native fullscreen room controls',()=>{
+ it('starts and resumes only from confirmed native playback, never on a sync tick alone',()=>{
+  expect(nativeRoomPlay(paused,true,true)).toBe('resume');
+  expect(nativeRoomPlay(paused,false,true)).toBeNull();
+  expect(nativeRoomPlay(paused,true,false)).toBeNull();
+  expect(nativeRoomPlay({...paused,state:{...paused.state,playing:true}},true,true)).toBeNull();
+  expect(nativeRoomPlay({...paused,closed:true},true,true)).toBeNull();
+ });
+ it('requests continuation instead of allowing a guest to override another pause',()=>{
+  expect(nativeRoomPlay(guest,true,true)).toBe('request');
+  expect(nativeRoomPlay({...guest,pause:{...guest.pause,requested:true}},true,true)).toBe('pause');
+ });
+ it('never bypasses a pending ad/buffer wait even for a host',()=>{
+  expect(nativeRoomPlay({...paused,waiting:{count:2,byMe:true}},true,true)).toBe('recover');
+  expect(nativeRoomPlay({...paused,waiting:{count:1,byMe:false}},true,true)).toBe('request');
+  expect(nativeRoomPlay({...paused,waiting:{count:1,byMe:true}},false,true)).toBeNull();
+ });
+ it('publishes only host seeks on confirmed content and suppresses command echoes',()=>{
+  expect(nativeRoomSeek(paused,60,1440,true,false,false)).toBe('publish');
+  expect(nativeRoomSeek(guest,60,1440,true,false,false)).toBe('restore');
+  expect(nativeRoomSeek({...paused,waiting:{count:1,byMe:true}},60,1440,true,false,false)).toBeNull();
+  expect(nativeRoomSeek({...paused,waiting:{count:1,byMe:false}},60,1440,true,false,false)).toBe('restore');
+  expect(nativeRoomSeek(paused,60,1440,false,false,false)).toBeNull();
+  expect(nativeRoomSeek(paused,60,1440,true,true,false)).toBeNull();
+  expect(nativeRoomSeek(paused,60,1440,true,false,true)).toBeNull();
+  expect(nativeRoomSeek(paused,5000,1440,true,false,false)).toBeNull();
+  expect(isRoomSeekEcho({seconds:60,at:1000},60.6,2000)).toBe(true);
+  expect(isRoomSeekEcho({seconds:60,at:1000},90,2000)).toBe(false);
+  expect(isRoomSeekEcho({seconds:60,at:1000},60,4000)).toBe(false);
  });
 });

@@ -2,7 +2,7 @@ import type {KodikEvent} from './kodikMessages';
 import type {KodikSession} from './kodikSession';
 
 /** The documented iframe protocol has no reliable "user vs ad/buffering pause" flag.
- * Raw playback events are observations, not commands to the room. */
+ * Treat unclassified interruptions as waits; confirmed content can resume or seek. */
 export type ContentEvidence = {duration:number|null; last:{position:number;at:number}|null; stable:boolean};
 export const initialContentEvidence=(knownDuration?:number):ContentEvidence=>({duration:typeof knownDuration==='number'&&Number.isFinite(knownDuration)&&knownDuration>0?knownDuration:null,last:null,stable:false});
 
@@ -38,4 +38,25 @@ export function roomTransport(previousPlaying:boolean|undefined,playing:boolean,
 /** Do not interpret a terminal event from a different/unknown montage as a room episode ending. */
 export function roomContentMatches(e:ContentEvidence,s:KodikSession){
  return s.confirmed&&e.duration!==null&&s.duration!==null&&Math.abs(e.duration-s.duration)<=1;
+}
+
+/** Only confirmed episode playback (not a bare native "play" event) can
+ * start a paused room. A waiter must recover through the wait endpoint. */
+export function nativeRoomPlay(room:Pick<import('../../shared/communityPlus').Room,'state'|'pause'|'waiting'|'closed'>,ready:boolean,nativeIntent:boolean):'resume'|'request'|'recover'|'pause'|null {
+ if(room.closed||room.state.playing||!ready||!nativeIntent)return null;
+ if(room.waiting?.count)return room.waiting.byMe?'recover':room.pause.requested?'pause':'request';
+ return room.pause.canResume?'resume':room.pause.requested?'pause':'request';
+}
+
+export type RoomSeekEcho={seconds:number;at:number};
+export function isRoomSeekEcho(echo:RoomSeekEcho|null,seconds:number,at:number){
+ return !!echo&&at>=echo.at&&at-echo.at<=2500&&Math.abs(seconds-echo.seconds)<=1.1;
+}
+
+/** Native seeking is host-only, on a confirmed montage. The caller separates
+ * its own seek command acknowledgements and verified skip actions. */
+export function nativeRoomSeek(room:Pick<import('../../shared/communityPlus').Room,'state'|'pause'|'waiting'|'host'|'closed'>,seconds:number,duration:number|null,knownContent:boolean,echo:boolean,skipPending:boolean):'publish'|'restore'|null {
+ if(room.closed||!knownContent||echo||skipPending||duration===null||!Number.isFinite(seconds)||seconds<0||seconds>Math.min(duration,21600))return null;
+ if(room.waiting?.byMe)return null;
+ return !room.waiting?.count&&room.host&&(room.state.playing||room.pause.canResume)?'publish':'restore';
 }

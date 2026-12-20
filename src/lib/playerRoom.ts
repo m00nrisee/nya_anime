@@ -32,7 +32,7 @@ export function usePlayerRoom(code:string|null,animeId:number|null,onEpisode?:(e
   const snap=current.current;
   if(!code||!snap||snap.room.closed||working.current)return;
   const r=snap.room;
-  if(waiting===undefined&&(r.waiting?.count|| (patch===null?(r.state.playing||r.pause.canResume||r.pause.requested):(!r.state.playing&&!r.pause.canResume||!r.host&&(patch.playing===undefined||patch.playing===r.state.playing)))))return;
+  if(waiting===undefined&&(patch===null?(r.state.playing||r.pause.canResume||r.waiting?.byMe||r.pause.requested):(r.waiting?.count||!r.state.playing&&!r.pause.canResume||!r.host&&(patch.playing===undefined||patch.playing===r.state.playing))))return;
   revision.current++;working.current=true;setBusy(true);const g=generation.current;
   try{
    const path='/api/rooms/'+encodeURIComponent(code);

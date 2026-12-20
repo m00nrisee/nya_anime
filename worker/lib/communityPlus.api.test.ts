@@ -152,9 +152,15 @@ describe('сообщество+', () => {
     expect(first.data.waiting).toEqual({count:1,byMe:true});
     expect((await wait(o.tok,true,start.stateAt)).data.waiting).toEqual({count:2,byMe:true});
     expect((await state(h.tok,{playing:true})).status).toBe(409);
+    const request=(as:string)=>call(path+'/resume-request',{method:'POST',as,body:{expectedStateAt:first.data.state.stateAt}});
+    expect((await request(x.tok)).status).toBe(403);
+    expect((await request(g.tok)).status).toBe(409);
+    expect((await request(h.tok)).data.pause).toMatchObject({requested:true,requestByMe:true,canResume:false});
+    expect((await call(path,{as:o.tok})).data.pause).toMatchObject({requested:true,requestByMe:false,canResume:false});
+
     const current=first.data.state.stateAt;
     expect((await wait(g.tok,false,current)).data).toMatchObject({state:{playing:false},waiting:{count:1,byMe:false}});
-    expect((await wait(o.tok,false,current)).data).toMatchObject({state:{playing:true,position:60},waiting:{count:0,byMe:false}});
+    expect((await wait(o.tok,false,current)).data).toMatchObject({state:{playing:true,position:60},waiting:{count:0,byMe:false},pause:{requested:false}});
     expect((await wait(g.tok,true,start.stateAt)).status).toBe(409);
     const manual=await state(h.tok,{playing:false});
     expect((await wait(g.tok,true,manual.data.state.stateAt)).data).toMatchObject({state:{playing:false},waiting:{count:0}});

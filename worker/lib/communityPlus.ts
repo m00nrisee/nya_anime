@@ -79,13 +79,13 @@ const stateOf = (r: RoomRow): RoomState => ({ episode: r.episode, playing: !!r.p
 
 const pauseOf = (r: RoomRow, viewer: number): RoomPause => {
   const owner = r.pause_owner_id ?? r.host_id;
-  if (r.wait_from != null) return { byMe: false, canResume: false, requested: false, requestByMe: false };
+  if (r.wait_from != null) return { byMe: false, canResume: false, requested: r.resume_request_by != null, requestByMe: r.resume_request_by === viewer };
   return { byMe: !r.playing && owner === viewer, canResume: !r.playing && owner === viewer,
     requested: !r.playing && r.resume_request_by != null, requestByMe: !r.playing && r.resume_request_by === viewer };
 };
 // Release automatic pauses only after every current blocker has recovered or left.
 async function releaseRoomWait(env: Env, id: number) {
-  await env.DB.prepare(`UPDATE watch_rooms SET playing = 1, state_at = MAX(state_at + 1, ?), wait_from = NULL
+  await env.DB.prepare(`UPDATE watch_rooms SET playing = 1, state_at = MAX(state_at + 1, ?), wait_from = NULL, resume_request_by = NULL
     WHERE id = ? AND closed_at IS NULL AND wait_from IS NOT NULL AND NOT EXISTS
     (SELECT 1 FROM watch_room_members m WHERE m.room_id = watch_rooms.id AND m.waiting_for = watch_rooms.wait_from AND m.seen_at > ?)`)
     .bind(Date.now(), id, now() - 30).run();
@@ -297,10 +297,9 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     const r = await loadRoom(env, code);
     await requireRoomMember(env, r, u.id);
-    if (r.wait_from != null) throw new HttpError(409, 'Ожидание участников');
     const b = await body<{ expectedStateAt?: unknown }>(req);
     if (b.expectedStateAt !== undefined && b.expectedStateAt !== r.state_at) throw new HttpError(409, 'Состояние комнаты изменилось');
-    if (r.playing || (r.pause_owner_id ?? r.host_id) === u.id) throw new HttpError(409, 'Запрос не нужен');
+    if (r.playing || (r.wait_from != null ? (await waitingOf(env,r,u.id)).byMe : (r.pause_owner_id ?? r.host_id) === u.id)) throw new HttpError(409, 'Запрос не нужен');
     if (r.resume_request_by != null) return json({ pause: pauseOf(r, u.id) });
     await limitAction(env, 'room:resume-request:' + u.id, 12, 60, 'Слишком часто');
     const result = await env.DB.prepare('UPDATE watch_rooms SET resume_request_by = ? WHERE id = ? AND state_at = ? AND playing = 0 AND resume_request_by IS NULL AND closed_at IS NULL').bind(u.id, r.id, r.state_at).run();

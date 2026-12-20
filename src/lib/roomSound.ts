@@ -18,7 +18,7 @@ export function playRoomChime(ctx: AudioContext) {
 }
 
 export function roomNeedsChime(room: Room | null | undefined) {
-  return !!room && !room.closed && !room.state.playing && room.pause.byMe && room.pause.requested;
+  return !!room && !room.closed && !room.state.playing && (room.pause.byMe || !!room.waiting?.byMe) && room.pause.requested;
 }
 
 export function useRoomSound(code: string | null, room: Room | null | undefined) {

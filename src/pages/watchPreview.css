@@ -129,7 +129,7 @@
 .room-main{min-width:0}
 .watch-room-request{color:var(--accent);font-size:13px}
 
-.watch-room-lock{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#0003;cursor:default}
+.watch-room-lock{position:absolute;inset:0;z-index:4;display:grid;align-items:start;justify-items:center;padding-top:12px;background:transparent;pointer-events:none}
 .watch-room-lock span{padding:9px 15px;border-radius:24px;background:#17151de6;color:white;font-size:14px;font-weight:600}
 
 .watch-room-seek{display:flex;gap:6px;align-items:center}

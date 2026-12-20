@@ -10,5 +10,7 @@ describe('room resume request sound',()=>{
   expect(roomNeedsChime({...room,state:{...room.state,playing:true}})).toBe(false);
   expect(roomNeedsChime({...room,closed:true})).toBe(false);
   expect(roomNeedsChime(null)).toBe(false);
+  expect(roomNeedsChime({...room,pause:{...room.pause,byMe:false},waiting:{count:2,byMe:true}})).toBe(true);
+  expect(roomNeedsChime({...room,pause:{...room.pause,byMe:false},waiting:{count:2,byMe:false}})).toBe(false);
  });
 });

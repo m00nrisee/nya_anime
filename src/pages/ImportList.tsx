@@ -67,7 +67,7 @@ export default function ImportPage() {
   );
 }
 
-function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void }) {
+export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void }) {
   const [source, setSource] = useState<'shikimori' | 'mal' | 'anilist'>('shikimori');
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,7 +99,7 @@ function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void })
 }
 
 /** Массовый импорт: сопоставление пачками по 12 и добавление пачками по 25, с прогрессом. */
-function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () => void }) {
+export function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () => void }) {
   const toast = useToast();
   const [statuses, setStatuses] = useState<Status[]>(['watching', 'planned', 'completed', 'paused', 'dropped']);
   const [overwrite, setOverwrite] = useState(false);

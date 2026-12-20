@@ -1,5 +1,4 @@
 /* F-X: знакомство, горячие клавиши, состояние, модерация, виджет */
-.wl-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--r-card, 14px); border: 1px solid var(--accent); background: var(--accent-bg); font-size: 14px; }
 .hk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; }
 .hk-h { font-size: 13px; font-weight: 600; color: var(--faint); margin: 0 0 8px; }
 .hk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 14px; }

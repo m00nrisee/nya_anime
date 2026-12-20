@@ -12,7 +12,6 @@ import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/u
 import { PCard, SecHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { setWelcome, welcomePending } from '../lib/welcome';
 import { FriendRecs } from '../components/FriendRecs';
 import { epState, fullPoster, TONE, type SchedMap } from '../lib/entry';
 import { PersonalHome } from '../components/PersonalHome';
@@ -30,7 +29,6 @@ export default function Home() {
 const Sk6 = () => <div className="grid6">{Array.from({ length: 6 }, (_, k) => <Skeleton key={k} h={320} r={14} />)}</div>;
 
 function MyHome() {
-  const [welcome, setWelcomeShown] = useState(welcomePending);
   const entries = useLoad(() => api.get<{ items: Entry[] }>('/api/entries?status=watching'), []);
   const planned = useLoad(() => api.get<{ items: Entry[] }>('/api/entries?status=planned'), []);
   const sched = useLoad(() => api.get<Sched>('/api/schedule'), []);
@@ -80,13 +78,6 @@ function MyHome() {
     <div className="page">
       <Ambient src={list[0] ? fullPoster(list[0].poster) : null} />
       <main className="wrap col" style={{ gap: 40, paddingTop: 20, paddingBottom: 64 }}>
-        {welcome ? (
-          <div className="wl-banner" role="note">
-            <span className="grow"><b>Добро пожаловать!</b> Перенеси список и отметь просмотренное — так рекомендации станут точнее.</span>
-            <Link className="btn primary sm" to="/welcome">Начать знакомство</Link>
-            <button className="btn ghost sm" aria-label="Скрыть" onClick={() => { setWelcome('done'); setWelcomeShown(false); }}><I.x size={14} /></button>
-          </div>
-        ) : null}
         {entries.error ? <ErrorBox text={entries.error} retry={entries.reload} /> : null}
         {entries.loading && !entries.data ? <Skeleton h={380} r={20} /> : null}
         {entries.data && !list.length ? (

@@ -9,6 +9,7 @@ import { Hotkeys } from './components/Hotkeys';
 import { SiteFooter } from './components/SiteFooter';
 import { SectionLayout } from './components/SectionRail';
 import { useAuth } from './lib/auth';
+import { setWelcome, useWelcomePending } from './lib/welcome';
 import Home from './pages/Home';
 
 const WatchPreview = import.meta.env.DEV ? lazy(() => import('./pages/WatchPreview')) : null;
@@ -53,7 +54,7 @@ const Settings = lazy(() => import('./pages/Settings'));
 const History = lazy(() => import('./pages/History'));
 const Journal = lazy(() => import('./pages/Journal'));
 const Status = lazy(() => import('./pages/Status'));
-const Welcome = lazy(() => import('./pages/Welcome'));
+const Onboarding = lazy(() => import('./components/Onboarding'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
@@ -64,6 +65,20 @@ function Private({ children }: { children: React.ReactElement }) {
   if (!ready) return null;
   if (!user) return <Navigate to={'/login?next=' + encodeURIComponent(loc.pathname + loc.search)} replace />;
   return children;
+}
+
+/** Старая ссылка /welcome: снова открыть окно знакомства. */
+function StartWelcome() {
+  useEffect(() => { setWelcome('pending'); }, []);
+  return <Navigate to="/" replace />;
+}
+
+/** Окно знакомства после регистрации — поверх любой страницы, пока не пройдено или не пропущено. */
+function WelcomeGate() {
+  const { user } = useAuth();
+  const pending = useWelcomePending();
+  if (!user || !pending) return null;
+  return <Suspense fallback={null}><Onboarding /></Suspense>;
 }
 
 export default function App() {
@@ -90,6 +105,7 @@ export default function App() {
       <HolidayDecor />
       <ToTop />
       <Hotkeys />
+      <WelcomeGate />
       <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
@@ -98,7 +114,7 @@ export default function App() {
           {WatchPreview ? <Route path="/watch-preview/:id" element={<Private><WatchPreview /></Private>} /> : null}
           <Route path="/random" element={<Random />} />
           <Route path="/status" element={<Status />} />
-          <Route path="/welcome" element={<Private><Welcome /></Private>} />
+          <Route path="/welcome" element={<Private><StartWelcome /></Private>} />
           <Route path="/season" element={<Season />} />
           <Route path="/quiz" element={<Quiz />} />
           <Route path="/swipe" element={<Swipe />} />

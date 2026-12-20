@@ -42,7 +42,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
       if (reg) setWelcome('pending');
       if (r.pending) { setPending(r.email ?? email); return; }
       setUser(r.user!);
-      nav(reg && next === '/' ? '/welcome' : next, { replace: true });
+      nav(next, { replace: true });
     } catch (e: any) {
       setErr(e.message);
       setUnverified(!reg && e instanceof ApiError && e.status === 403);

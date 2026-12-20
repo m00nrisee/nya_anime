@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { ago, plural } from '../lib/format';
 import { SetCard } from './SettingsCard';
 
-type ShikiStatus = { configured: boolean; link: null | { nickname: string; auto: boolean; lastSyncAt: number | null; imported: number; pending: number; error: string | null } };
+type ShikiStatus = { configured: boolean; link: null | { nickname: string; auto: boolean; push?: boolean; pushPending?: number; lastSyncAt: number | null; imported: number; pending: number; error: string | null } };
 
 const BACK: Record<string, [string, 'success' | 'error']> = {
   linked: ['Shikimori привязан — переношу список', 'success'],
@@ -55,6 +55,7 @@ export function ShikimoriSettings() {
     try { s.setData(await api.del<ShikiStatus>('/api/shikimori')); toast('Shikimori отвязан'); } catch (e: any) { toast(e.message); }
   };
   const setAuto = async (auto: boolean) => { try { s.setData(await api.put<ShikiStatus>('/api/shikimori', { auto })); } catch (e: any) { toast(e.message); } };
+  const setPush = async (push: boolean) => { try { s.setData(await api.put<ShikiStatus>('/api/shikimori', { push })); } catch (e: any) { toast(e.message); } };
 
   return (
     <SetCard title="Shikimori" sub="Привяжи аккаунт — просмотренное там само появится в трекере" icon={<I.refresh size={17} />}>
@@ -84,6 +85,7 @@ export function ShikimoriSettings() {
           </div>
           {l.error ? <div className="notice-err"><I.alert size={15} />{l.error}{/привяжи/.test(l.error) ? <> · <a className="link" href="/api/shikimori/connect">Привязать заново</a></> : null}</div> : null}
           <Toggle on={l.auto} label="Автоматически" sub="Раз в несколько часов подтягиваем новые изменения. Если на Nya ты менял(а) тайтл позже — твоя запись важнее." onChange={setAuto} />
+          <Toggle on={!!l.push} label="Отправлять мои изменения в Shikimori" sub={`Статус, серии и оценка из трекера уйдут в твой список Shikimori. Удаления не отправляются.${l.pushPending ? ` Ждут отправки: ${l.pushPending}.` : ''}`} onChange={setPush} />
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="btn ghost sm" disabled={busy} onClick={() => void run(true)}>Перенести весь список заново</button>
             <button className="btn ghost sm danger" onClick={unlink}>Отвязать</button>

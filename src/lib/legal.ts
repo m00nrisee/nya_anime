@@ -8,4 +8,4 @@ export const LEGAL_TABS: [LegalKind, string][] = [
 ];
 /** Кому писать по вопросам сайта, нарушениям и правам. */
 export const OWNER_HANDLE = 'm00nrisee';
-export const UPDATED = '19 декабря 2026';
+export const UPDATED = '20 декабря 2026';

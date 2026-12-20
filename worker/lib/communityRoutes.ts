@@ -10,6 +10,7 @@ import { touchOnline } from './presence';
 import { checkAchievements } from './achievements';
 import { touchSession } from './securityRoutes';
 import { CHAT_MAX, COMMENT_MAX, MESSAGE_MAX } from '../../shared/community';
+import { assertCanWrite, logMod, newbieLimit } from './moderation';
 import { currentUser, requireUser, type UserRow } from './auth';
 import { limitAction } from './auth-limit';
 import { bad, body, HttpError, intParam, json, notFound, now, type Router } from './http';
@@ -48,6 +49,8 @@ async function requireAuthor(req: Request, env: Env) {
   const s = commenterState(u, p);
   if (s.state === 'moderated') throw new HttpError(403, 'Профиль скрыт модератором');
   if (s.state !== 'ok') throw new HttpError(403, 'Сначала создай открытый профиль с псевдонимом');
+  await assertCanWrite(env, u.id);
+  if (!isAdmin(u)) await newbieLimit(env, u.id, await accountAge(env, u.id));
   return { u, p: p! };
 }
 async function blockedEither(env: Env, a: number, b: number) {
@@ -680,6 +683,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
         env.DB.prepare("UPDATE post_reports SET state = 'resolved' WHERE post_id = ? AND state = 'open'").bind(rid),
       ]);
     } else throw notFound();
+    await logMod(env, u.id, `${type}:${b.action}`, `${type} #${rid}`);
     return json({ ok: true });
   });
 }

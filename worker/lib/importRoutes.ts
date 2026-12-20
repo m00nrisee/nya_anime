@@ -48,6 +48,46 @@ export function parseMal(raw: unknown): RemoteItem[] {
   return out;
 }
 
+/** AniList: CURRENT, REPEATING, PLANNING, COMPLETED, PAUSED, DROPPED. */
+export function anilistStatus(s: unknown): Status | null {
+  return s === 'CURRENT' || s === 'REPEATING' ? 'watching' : s === 'PLANNING' ? 'planned' : s === 'COMPLETED' ? 'completed' : s === 'PAUSED' ? 'paused' : s === 'DROPPED' ? 'dropped' : null;
+}
+
+/** Ответ AniList MediaListCollection → общий формат. Сопоставляем по MAL ID: без него запись пропускается. */
+export function parseAniList(raw: unknown): RemoteItem[] {
+  const lists = (raw as any)?.data?.MediaListCollection?.lists;
+  if (!Array.isArray(lists)) return [];
+  const out: RemoteItem[] = [], seen = new Set<number>();
+  for (const l of lists) for (const r of Array.isArray(l?.entries) ? l.entries : []) {
+    const status = anilistStatus(r?.status), id = int(r?.media?.idMal, 1e9);
+    if (!status || !id || seen.has(id)) continue;
+    seen.add(id);
+    const t = r.media?.title ?? {};
+    out.push({ externalId: id, title: text(t.romaji) || text(t.english), titleRu: null, status, episode: int(r.progress, 100000), score: Math.round(typeof r.score === 'number' ? r.score : 0) ? Math.max(1, Math.min(10, Math.round(r.score))) : null, total: int(r.media?.episodes, 100000) || null });
+  }
+  return out;
+}
+
+export const ANILIST_QUERY = 'query($name:String){MediaListCollection(userName:$name,type:ANIME){lists{entries{status progress score(format:POINT_10) media{idMal episodes title{romaji english}}}}}}';
+
+async function fetchAniList(nick: string) {
+  const res = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'NyaAnime (+https://nyani.uk)' },
+    body: JSON.stringify({ query: ANILIST_QUERY, variables: { name: nick } }),
+  });
+  if (res.status === 404) throw new HttpError(404, 'Пользователь не найден или список скрыт');
+  if (res.status === 429) throw new HttpError(429, 'AniList просит подождать — попробуй через минуту');
+  const j: any = await res.json().catch(() => null);
+  if (!res.ok || j?.errors?.length) {
+    const nf = Array.isArray(j?.errors) && j.errors.some((e: any) => e?.status === 404 || /not found/i.test(String(e?.message)));
+    if (nf) throw new HttpError(404, 'Пользователь не найден или список скрыт');
+    if (j?.errors?.some((e: any) => /private/i.test(String(e?.message)))) throw new HttpError(400, 'Список закрыт настройками приватности на AniList');
+    throw new HttpError(502, 'AniList не ответил, попробуй позже');
+  }
+  return j;
+}
+
 const NICK = /^[\p{L}\p{N}_ .\-]{2,40}$/u;
 
 async function fetchJson(url: string, headers: Record<string, string>) {
@@ -114,7 +154,9 @@ export function registerImportRoutes(router: Router<Ctx>) {
         items.push(...parseMal(j));
         next = typeof j?.paging?.next === 'string' && j.paging.next.startsWith('https://api.myanimelist.net/') ? j.paging.next : null;
       }
-    } else throw bad('Источник: shikimori или mal');
+    } else if (source === 'anilist') {
+      items = parseAniList(await fetchAniList(nick));
+    } else throw bad('Источник: shikimori, mal или anilist');
     if (!items.length) throw bad('Список пуст или скрыт');
     return json({ items, total: items.length });
   });

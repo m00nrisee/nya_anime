@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { logMod } from './moderation';
 import type { Ctx } from '../routes';
 import type { PublicProfile,SocialSettings,SocialMe,SocialReport } from '../../shared/social';
 import { currentUser,requireUser } from './auth';
@@ -163,6 +164,7 @@ export function registerSocialRoutes(router:Router<Ctx>){
   if(b.action==='hide')await env.DB.batch([env.DB.prepare('UPDATE social_profiles SET enabled=0,moderated=1 WHERE user_id=?').bind(row.target_id),env.DB.prepare('DELETE FROM social_public_tops WHERE user_id=?').bind(row.target_id),env.DB.prepare("UPDATE social_reports SET state='hidden' WHERE target_id=? AND state='open'").bind(row.target_id)]);
   else if(b.action==='restore')await env.DB.prepare('UPDATE social_profiles SET moderated=0,enabled=0 WHERE user_id=? AND moderated=1').bind(row.target_id).run();
   else await env.DB.prepare("UPDATE social_reports SET state='dismissed' WHERE id=? AND state='open'").bind(reportId).run();
+  await logMod(env,u.id,`profile:${b.action}`,`жалоба #${reportId}`);
   return json({ok:true});
  });
 }

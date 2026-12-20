@@ -20,7 +20,7 @@ const RESYNC_AFTER = 6 * 3600;
 
 export interface ShikiLinkRow {
   user_id: number; shiki_id: number; nickname: string; access_enc: string; refresh_enc: string; expires_at: number;
-  auto: number; cursor: number; last_sync_at: number | null; imported: number; error: string | null; created_at: number;
+  auto: number; push?: number; cursor: number; last_sync_at: number | null; imported: number; error: string | null; created_at: number;
 }
 
 export const shikiConfigured = (env: Env) => !!(env.SHIKIMORI_CLIENT_ID && env.SHIKIMORI_CLIENT_SECRET);
@@ -67,6 +67,51 @@ async function api<T = any>(path: string, token?: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function apiWrite<T = any>(method: 'PATCH' | 'POST', path: string, token: string, payload: unknown): Promise<T> {
+  const res = await fetch(SHIKI + path, { method, headers: { 'user-agent': UA, accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(payload) });
+  if (res.status === 401) throw new HttpError(401, 'Shikimori отозвал доступ — привяжи аккаунт заново');
+  if (res.status === 429) throw new HttpError(429, 'Shikimori просит подождать — синхронизация продолжится позже');
+  if (!res.ok) throw new HttpError(502, 'Shikimori не принял изменение');
+  return res.json().catch(() => ({})) as Promise<T>;
+}
+
+/** Наш статус → статус Shikimori. */
+export const toShikiStatus = (s: string) => (s === 'paused' ? 'on_hold' : s);
+
+type PushRow = { anime_id: number; tries: number };
+
+/** Отправить в Shikimori до `budget` изменённых записей. Удаления не отправляются — только статус, серии и оценка. */
+export async function pushStep(env: Env, link: ShikiLinkRow, token: string, budget: number) {
+  const rows = (await env.DB.prepare('SELECT anime_id, tries FROM shiki_push WHERE user_id = ? ORDER BY at LIMIT ?').bind(link.user_id, budget).all<PushRow>()).results;
+  let sent = 0;
+  for (const r of rows) {
+    const done = () => env.DB.prepare('DELETE FROM shiki_push WHERE user_id = ? AND anime_id = ?').bind(link.user_id, r.anime_id).run();
+    try {
+      const e = await getEntry(env, link.user_id, r.anime_id);
+      if (!e) { await done(); continue; }
+      const mapped = await env.DB.prepare('SELECT shiki_anime_id FROM shiki_map WHERE anime_id = ? LIMIT 1').bind(r.anime_id).first<{ shiki_anime_id: number }>();
+      let target = mapped?.shiki_anime_id ?? 0;
+      if (!target) { const a = await getAnime(r.anime_id); target = Number(a.shikimoriId || a.malId || 0); }
+      if (!target) { await done(); continue; }
+      const found = await api<any[]>(`/api/v2/user_rates?user_id=${link.shiki_id}&target_id=${target}&target_type=Anime`, token);
+      const rate = Array.isArray(found) ? found[0] : null;
+      // «Пересматриваю» на Shikimori равно нашему «Смотрю» — не сбиваем его
+      const status = rate && shikiStatus(rate.status) === e.status ? rate.status : toShikiStatus(e.status);
+      const fields: Record<string, unknown> = { status, episodes: e.episode, ...(e.score ? { score: e.score } : {}) };
+      if (rate?.id) {
+        if (rate.status !== status || rate.episodes !== e.episode || (e.score && rate.score !== e.score)) await apiWrite('PATCH', `/api/v2/user_rates/${int(rate.id, 1e12)}`, token, { user_rate: fields });
+      } else await apiWrite('POST', '/api/v2/user_rates', token, { user_rate: { user_id: link.shiki_id, target_id: target, target_type: 'Anime', ...fields } });
+      sent++;
+      await done();
+    } catch (err) {
+      if (err instanceof HttpError && (err.status === 401 || err.status === 429)) throw err;
+      if (r.tries >= 2) await done();
+      else await env.DB.prepare('UPDATE shiki_push SET tries = tries + 1 WHERE user_id = ? AND anime_id = ?').bind(link.user_id, r.anime_id).run();
+    }
+  }
+  return sent;
+}
+
 /** Действующий токен: при необходимости обновляем его и сохраняем новую пару. */
 async function accessToken(env: Env, link: ShikiLinkRow) {
   if (link.expires_at > now()) return openToken(env, link.access_enc);
@@ -110,6 +155,7 @@ type QueueRow = { shiki_anime_id: number; status: string; episodes: number; scor
 export async function syncStep(env: Env, link: ShikiLinkRow, budget: number, force = false) {
   try {
     const token = await accessToken(env, link);
+    if (link.push) await pushStep(env, link, token, budget);
     const queued = await env.DB.prepare('SELECT COUNT(*) AS n FROM shiki_queue WHERE user_id = ?').bind(link.user_id).first<{ n: number }>();
     if (!queued?.n && (force || !link.last_sync_at || now() - link.last_sync_at > 60)) await pull(env, link, token);
     const rows = (await env.DB.prepare('SELECT shiki_anime_id, status, episodes, score, remote_updated_at, tries FROM shiki_queue WHERE user_id = ? ORDER BY remote_updated_at LIMIT ?').bind(link.user_id, budget).all<QueueRow>()).results;
@@ -165,7 +211,8 @@ export async function shikiCron(env: Env) {
   if (!shikiConfigured(env)) return;
   const link = await env.DB.prepare(
     `SELECT * FROM shiki_links l WHERE auto = 1 AND error IS NULL
-       AND (last_sync_at IS NULL OR last_sync_at < ? OR EXISTS (SELECT 1 FROM shiki_queue q WHERE q.user_id = l.user_id))
+       AND (last_sync_at IS NULL OR last_sync_at < ? OR EXISTS (SELECT 1 FROM shiki_queue q WHERE q.user_id = l.user_id)
+         OR (push = 1 AND EXISTS (SELECT 1 FROM shiki_push p WHERE p.user_id = l.user_id)))
      ORDER BY COALESCE(last_sync_at, 0) LIMIT 1`,
   ).bind(now() - RESYNC_AFTER).first<ShikiLinkRow>();
   if (link) await syncStep(env, link, STEP_CRON).catch(() => console.warn('Shikimori sync failed'));
@@ -175,7 +222,8 @@ async function status(env: Env, userId: number) {
   const l = await env.DB.prepare('SELECT * FROM shiki_links WHERE user_id = ?').bind(userId).first<ShikiLinkRow>();
   if (!l) return { configured: shikiConfigured(env), link: null };
   const q = await env.DB.prepare('SELECT COUNT(*) AS n FROM shiki_queue WHERE user_id = ?').bind(userId).first<{ n: number }>();
-  return { configured: shikiConfigured(env), link: { nickname: l.nickname, auto: !!l.auto, lastSyncAt: l.last_sync_at, imported: l.imported, pending: q?.n ?? 0, error: l.error } };
+  const pq = l.push ? await env.DB.prepare('SELECT COUNT(*) AS n FROM shiki_push WHERE user_id = ?').bind(userId).first<{ n: number }>() : null;
+  return { configured: shikiConfigured(env), link: { nickname: l.nickname, auto: !!l.auto, push: !!l.push, pushPending: pq?.n ?? 0, lastSyncAt: l.last_sync_at, imported: l.imported, pending: q?.n ?? 0, error: l.error } };
 }
 
 export function registerShikimoriRoutes(router: Router<Ctx>) {
@@ -242,9 +290,20 @@ export function registerShikimoriRoutes(router: Router<Ctx>) {
 
   router.put('/api/shikimori', async (req, { env }) => {
     const u = await requireUser(req, env);
-    const b = await body<{ auto?: unknown }>(req);
-    if (typeof b.auto !== 'boolean') throw bad('auto');
-    await env.DB.prepare('UPDATE shiki_links SET auto = ?, error = CASE WHEN ? THEN NULL ELSE error END WHERE user_id = ?').bind(b.auto ? 1 : 0, b.auto ? 1 : 0, u.id).run();
+    const b = await body<{ auto?: unknown; push?: unknown }>(req);
+    if (b.auto === undefined && b.push === undefined) throw bad('auto');
+    if (b.auto !== undefined) {
+      if (typeof b.auto !== 'boolean') throw bad('auto');
+      await env.DB.prepare('UPDATE shiki_links SET auto = ?, error = CASE WHEN ? THEN NULL ELSE error END WHERE user_id = ?').bind(b.auto ? 1 : 0, b.auto ? 1 : 0, u.id).run();
+    }
+    if (b.push !== undefined) {
+      if (typeof b.push !== 'boolean') throw bad('push');
+      // Выключение очищает очередь: старые изменения не уйдут неожиданно при следующем включении
+      await env.DB.batch([
+        env.DB.prepare('UPDATE shiki_links SET push = ? WHERE user_id = ?').bind(b.push ? 1 : 0, u.id),
+        ...(b.push ? [] : [env.DB.prepare('DELETE FROM shiki_push WHERE user_id = ?').bind(u.id)]),
+      ]);
+    }
     return json(await status(env, u.id));
   });
 
@@ -253,6 +312,7 @@ export function registerShikimoriRoutes(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM shiki_queue WHERE user_id = ?').bind(u.id),
+      env.DB.prepare('DELETE FROM shiki_push WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM shiki_links WHERE user_id = ?').bind(u.id),
     ]);
     return json(await status(env, u.id));

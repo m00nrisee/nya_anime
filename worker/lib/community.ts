@@ -1,6 +1,7 @@
 // Чистые функции сообщества: проверка текста, правила личных сообщений, вид автора.
 import type { Author, DmPolicy, ListPrefs, ListsAudience, ProfileLinks } from '../../shared/community';
 import { isAudience, validLinks, validListPrefs } from '../../shared/community';
+import { assertClean } from './moderation';
 
 const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
@@ -9,7 +10,9 @@ const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
 export function cleanBody(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
   const s = v.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(BIDI, '').replace(CONTROL, '').replace(/[ \u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  return s.length >= 1 && s.length <= max ? s : null;
+  if (s.length < 1 || s.length > max) return null;
+  assertClean(s);
+  return s;
 }
 
 /** Похоже на ссылку: новым аккаунтам ссылки запрещены (защита от спама). */

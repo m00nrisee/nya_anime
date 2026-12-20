@@ -106,6 +106,11 @@ export async function upsertEntry(env: Env, userId: number, a: Pick<AnimeFull, '
     )
     .run();
   await logEntryChange(env, userId, a, prev, { status, episode, score, favorite: !!favorite }, t);
+  // Включена отправка в Shikimori — ставим запись в очередь (только если поменялось то, что знает Shikimori)
+  if (!prev || prev.status !== status || prev.episode !== episode || prev.score !== score) {
+    await env.DB.prepare(`INSERT INTO shiki_push (user_id, anime_id, at) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM shiki_links WHERE user_id = ?1 AND push = 1)
+      ON CONFLICT(user_id, anime_id) DO UPDATE SET at = excluded.at, tries = 0`).bind(userId, a.id, t).run().catch(() => undefined);
+  }
 
   // Каждая новая серия идёт в историю для статистики
   const prevEp = prev?.episode ?? 0;

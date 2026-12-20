@@ -5,6 +5,7 @@ import { Fragment, lazy, Suspense, useEffect } from 'react';
 import { usePrefs } from './lib/prefs';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Header } from './components/Header';
+import { Hotkeys } from './components/Hotkeys';
 import { SiteFooter } from './components/SiteFooter';
 import { SectionLayout } from './components/SectionRail';
 import { useAuth } from './lib/auth';
@@ -51,6 +52,8 @@ const ResetPassword = lazy(() => import('./pages/EmailLink').then((m) => ({ defa
 const Settings = lazy(() => import('./pages/Settings'));
 const History = lazy(() => import('./pages/History'));
 const Journal = lazy(() => import('./pages/Journal'));
+const Status = lazy(() => import('./pages/Status'));
+const Welcome = lazy(() => import('./pages/Welcome'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
@@ -86,6 +89,7 @@ export default function App() {
       <Header />
       <HolidayDecor />
       <ToTop />
+      <Hotkeys />
       <SectionLayout>
       <Suspense fallback={<div className="wrap" style={{ minHeight: '60vh' }} />}>
         <Routes>
@@ -93,6 +97,8 @@ export default function App() {
           <Route path="/anime/:id" element={<Title />} />
           {WatchPreview ? <Route path="/watch-preview/:id" element={<Private><WatchPreview /></Private>} /> : null}
           <Route path="/random" element={<Random />} />
+          <Route path="/status" element={<Status />} />
+          <Route path="/welcome" element={<Private><Welcome /></Private>} />
           <Route path="/season" element={<Season />} />
           <Route path="/quiz" element={<Quiz />} />
           <Route path="/swipe" element={<Swipe />} />

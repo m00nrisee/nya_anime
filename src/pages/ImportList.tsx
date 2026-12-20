@@ -68,7 +68,7 @@ export default function ImportPage() {
 }
 
 function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void }) {
-  const [source, setSource] = useState<'shikimori' | 'mal'>('shikimori');
+  const [source, setSource] = useState<'shikimori' | 'mal' | 'anilist'>('shikimori');
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -83,12 +83,13 @@ function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void })
         <span className="set-ico"><I.upload size={18} /></span>
         <div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Перенести список с другого сайта</h2><span className="faint" style={{ fontSize: 13 }}>Нужен открытый список. Пароль не нужен — только ник.</span></div>
       </div>
-      <RadioCards<'shikimori' | 'mal'> label="Сайт" value={source} onChange={setSource} options={[
+      <RadioCards<'shikimori' | 'mal' | 'anilist'> label="Сайт" value={source} onChange={setSource} options={[
         { value: 'shikimori', title: 'Shikimori', sub: 'shikimori.one — ник из адреса профиля' },
         { value: 'mal', title: 'MyAnimeList', sub: 'myanimelist.net — имя пользователя' },
+        { value: 'anilist', title: 'AniList', sub: 'anilist.co — имя пользователя' },
       ]} />
       <form className="row" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); void load(); }}>
-        <span className="field-prefix grow" style={{ minWidth: 220 }}><span aria-hidden="true">@</span><input className="field" value={nick} onChange={(e) => setNick(e.target.value)} placeholder={source === 'mal' ? 'username' : 'ник на Shikimori'} aria-label="Ник" maxLength={40} required /></span>
+        <span className="field-prefix grow" style={{ minWidth: 220 }}><span aria-hidden="true">@</span><input className="field" value={nick} onChange={(e) => setNick(e.target.value)} placeholder={source === 'shikimori' ? 'ник на Shikimori' : 'username'} aria-label="Ник" maxLength={40} required /></span>
         <button className="btn primary" disabled={nick.trim().length < 2} aria-busy={busy}>Загрузить список</button>
       </form>
       {error ? <div className="notice-err"><I.alert size={16} />{error}</div> : null}

@@ -11,6 +11,8 @@ import { pushNotice } from './lib/notices';
 import { shikiCron } from './lib/shikimori';
 import { guardPlaybackEdge } from './lib/kodikPublic';
 import { staleReminders } from './lib/trackerPlus';
+import { loadStopWords } from './lib/moderation';
+import { cleanupTools, tracked } from './lib/tools';
 import { META_PATHS, pageWithMeta, siteOrigin, sitemap } from './lib/seo';
 
 export default {
@@ -32,15 +34,17 @@ export default {
     }
     const res = await handle(req, env, url, exec);
     // Аватарки — публичные неизменяемые картинки: оставляем их кэш, остальное API не кэшируется
-    return protectApi(res, req.method === 'GET' && (url.pathname.startsWith('/api/avatars/') || url.pathname.startsWith('/api/banners/')) && res.ok);
+    return protectApi(res, req.method === 'GET' && (url.pathname.startsWith('/api/avatars/') || url.pathname.startsWith('/api/banners/') || url.pathname.startsWith('/api/widget/')) && res.ok);
   },
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
     setYaniBase(env.YANI_BASE);
     exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
-    if (ev.cron === '0 4 * * 1') exec.waitUntil(weeklyReports(env).then(() => staleReminders(env)).catch(() => console.warn('Weekly jobs failed')));
-    else exec.waitUntil(shikiCron(env).catch(() => console.warn('Shikimori sync failed')));
-    if (ev.cron !== '0 4 * * 1') exec.waitUntil(checkEpisodes(env).catch(() => console.warn('Episode check failed')).then(() => deliver(env, now())).catch(() => console.warn('Notification delivery failed')));
+    if (ev.cron === '0 4 * * 1') {
+      exec.waitUntil(tracked(env, 'weekly', () => weeklyReports(env).then(() => staleReminders(env))).catch(() => console.warn('Weekly jobs failed')));
+      exec.waitUntil(cleanupTools(env));
+    } else exec.waitUntil(tracked(env, 'shikimori', () => shikiCron(env)).catch(() => console.warn('Shikimori sync failed')));
+    if (ev.cron !== '0 4 * * 1') exec.waitUntil(tracked(env, 'episodes', () => checkEpisodes(env)).catch(() => console.warn('Episode check failed')).then(() => tracked(env, 'notify', () => deliver(env, now()))).catch(() => console.warn('Notification delivery failed')));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -57,6 +61,7 @@ export function protectApi(res: Response, keepCache = false): Response {
 async function handle(req: Request, env: Env, url: URL, exec: ExecutionContext) {
   try {
     await guardPlaybackEdge(req,env,url);
+    if (req.method !== 'GET') await loadStopWords(env);
     const m = router.match(req.method, url.pathname);
     if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });
     return await m.h(req, { env, url, exec }, m.params);

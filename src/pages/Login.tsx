@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { setWelcome } from '../lib/welcome';
 import { safeNext } from '../lib/safeNext';
 import { ApiError } from '../lib/api';
 import { useLoad } from '../components/ui';
@@ -38,9 +39,10 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     setBusy(true);
     try {
       const r = await api.post<{ user?: User; pending?: boolean; email?: string }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone(), ...(needEmail ? { email } : {}) } : { login, password });
+      if (reg) setWelcome('pending');
       if (r.pending) { setPending(r.email ?? email); return; }
       setUser(r.user!);
-      nav(next, { replace: true });
+      nav(reg && next === '/' ? '/welcome' : next, { replace: true });
     } catch (e: any) {
       setErr(e.message);
       setUnverified(!reg && e instanceof ApiError && e.status === 403);

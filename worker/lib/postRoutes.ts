@@ -1,4 +1,5 @@
 // Публикации: новости пользователей, официальные новости модерации, рецензии и статьи по аниме.
+import { assertCanWrite, newbieLimit } from './moderation';
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type { NewsPost, NewsPage, OfficialTag, PostKind, ReviewsPage } from '../../shared/news';
@@ -41,6 +42,9 @@ async function author(env: Env, userId: number) {
   const p = await env.DB.prepare('SELECT enabled, moderated FROM social_profiles WHERE user_id = ?').bind(userId).first<{ enabled: number; moderated: number }>();
   if (!p?.enabled) throw new HttpError(403, 'Чтобы публиковать новости, открой профиль');
   if (p.moderated) throw new HttpError(403, 'Профиль скрыт модератором');
+  await assertCanWrite(env, userId);
+  const r = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(userId).first<{ created_at: number }>();
+  await newbieLimit(env, userId, now() - (r?.created_at ?? now()));
 }
 
 async function validate(env: Env, userId: number, raw: { title?: unknown; body?: unknown }, kind: PostKind = 'news') {

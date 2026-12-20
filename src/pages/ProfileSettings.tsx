@@ -59,6 +59,7 @@ export default function ProfileSettings() {
     { id: 'p-time', icon: <I.clock size={15} />, label: 'Часовой пояс' },
     { id: 'p-lists', icon: <I.list size={15} />, label: 'Списки' },
     { id: 'p-privacy', icon: <I.lock size={15} />, label: 'Приватность' },
+    { id: 'p-widget', icon: <I.image size={15} />, label: 'Виджет' },
     ...(r.data?.blocked.length ? [{ id: 'p-blocked', icon: <I.eyeOff size={15} />, label: 'Заблокированные', count: r.data.blocked.length }] : []),
   ];
   return (
@@ -177,6 +178,8 @@ export default function ProfileSettings() {
             <span className="field-hint"><I.lock size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />Логин, Telegram и сами оценки не публикуются никогда.</span>
           </section>
 
+          <WidgetCard profile={r.data.profile} />
+
           {r.data.blocked.length ? (
             <section id="p-blocked" className="anchor set-card">
               <SetHead icon={<I.x size={17} />} title="Заблокированные" sub="Не видят твои комментарии и не могут писать тебе" />
@@ -204,6 +207,42 @@ export default function ProfileSettings() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+/** Картинка-виджет со статистикой для форумов, блогов и соцсетей. */
+function WidgetCard({ profile }: { profile: SocialSettings | null }) {
+  const toast = useToast();
+  const ready = !!profile && profile.enabled && profile.showStats && !profile.moderated;
+  const src = ready ? `${location.origin}/api/widget/${profile!.handle}.svg` : '';
+  const page = ready ? `${location.origin}/u/${profile!.handle}` : '';
+  const snippets: [string, string][] = ready ? [
+    ['Ссылка на картинку', src],
+    ['Markdown', `[![Nya Anime](${src})](${page})`],
+    ['HTML', `<a href="${page}"><img src="${src}" alt="Nya Anime" width="480"></a>`],
+    ['BBCode (форумы)', `[url=${page}][img]${src}[/img][/url]`],
+  ] : [];
+  const copy = async (v: string) => { try { await navigator.clipboard.writeText(v); toast('Скопировано'); } catch { toast('Не получилось скопировать'); } };
+  return (
+    <section id="p-widget" className="anchor set-card">
+      <SetHead icon={<I.image size={17} />} title="Виджет для форумов и соцсетей" sub="Картинка со статистикой обновляется сама, примерно раз в 10 минут" />
+      {ready ? (
+        <>
+          <img className="wd-preview" src={src} alt="Предпросмотр виджета" width={480} loading="lazy" />
+          <div className="col" style={{ gap: 8 }}>
+            {snippets.map(([label, v]) => (
+              <div key={label} className="col" style={{ gap: 4 }}>
+                <span className="set-label">{label}</span>
+                <div className="wd-code"><code>{v}</code><button type="button" className="btn ghost sm" onClick={() => void copy(v)}><I.copy size={14} />Копировать</button></div>
+              </div>
+            ))}
+          </div>
+          <span className="field-hint">«Смотрю сейчас» показывается, только если списки открыты всем. Чтобы убрать виджет — выключи статистику или закрой профиль.</span>
+        </>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>Виджет работает, когда профиль открыт и включено «Показывать статистику». Сохрани эти настройки — и здесь появится картинка и код для вставки.</p>
+      )}
+    </section>
   );
 }
 

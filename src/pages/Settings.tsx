@@ -1,5 +1,6 @@
 import { SocialModeration } from '../components/SocialModeration';
 import { CommunityModeration } from '../components/CommunityModeration';
+import { ModTools } from '../components/ModTools';
 import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
@@ -61,7 +62,7 @@ export default function Settings() {
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
       <div id="s-data" className="anchor col" style={{ gap: 18 }}><ShikimoriSettings /><Data /></div>
       <div id="s-delete" className="anchor"><DeleteAccount /></div>
-      {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /></div> : null}
+      {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /><ModTools /></div> : null}
       </div>
       </div>
     </main>

@@ -103,4 +103,21 @@ describe('post images', () => {
     // Одни картинки без текста не проходят минимум длины
     expect((await call('/api/news', { method: 'POST', as: a, body: { title: 'Новость', body: `[img:${k}]` } })).status).toBe(400);
   });
+
+  it('does not let a post use somebody else\'s image', async () => {
+    const a = user('alice'), m = user('mallory');
+    await profile(a, 'alice');
+    await profile(m, 'mallory');
+    const k = (await call('/api/post-images', { method: 'POST', as: a, raw: png(100, 100) })).data.key;
+    // Чужая непривязанная картинка
+    expect((await call('/api/news', { method: 'POST', as: m, body: { title: 'Новость', body: `Чужая картинка здесь.\n[img:${k}]` } })).data.error).toMatch(/Картинка не найдена/);
+    expect((await call('/api/news', { method: 'POST', as: m, body: { title: 'Новость', body: 'Чужая обложка здесь.', cover: '/api/post-images/' + k } })).data.error).toMatch(/Картинка не найдена/);
+    // Чужая уже опубликованная картинка
+    const own = await call('/api/news', { method: 'POST', as: a, body: { title: 'Своя', body: `Своя картинка здесь.\n[img:${k}]` } });
+    expect(own.status).toBe(200);
+    expect((await call('/api/news', { method: 'POST', as: m, body: { title: 'Новость', body: `Чужая картинка здесь.\n[img:${k}]` } })).data.error).toMatch(/Картинка не найдена/);
+    // Автор правит свою публикацию с той же картинкой
+    const pid = own.data.post?.id ?? own.data.id;
+    expect((await call('/api/news/' + pid, { method: 'PUT', as: a, body: { title: 'Своя', body: `Своя картинка, правка.\n[img:${k}]` } })).status).toBe(200);
+  });
 });

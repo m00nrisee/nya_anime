@@ -51,7 +51,7 @@ function bodyOf(raw: string, full: boolean) {
 }
 
 /** Картинки из текста и обложка должны быть загружены на сайт; привязываем их к публикации. */
-async function checkImages(env: Env, text: string, cover: unknown): Promise<string | null> {
+async function checkImages(env: Env, userId: number, postId: number | null, text: string, cover: unknown): Promise<string | null> {
   const keys = imageKeys(text);
   if (keys.length > POST_IMAGES_MAX) throw bad(`Не больше ${POST_IMAGES_MAX} картинок в одной публикации`);
   let coverUrl: string | null = null;
@@ -63,7 +63,8 @@ async function checkImages(env: Env, text: string, cover: unknown): Promise<stri
   }
   if (keys.length) {
     const uniq = [...new Set(keys)];
-    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM post_images WHERE key IN (${uniq.map(() => '?').join(',')})`).bind(...uniq).first<{ n: number }>();
+    // Только свои ещё не привязанные картинки или уже стоящие в этой же публикации — чужие вставить нельзя
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM post_images WHERE ((post_id IS NULL AND user_id = ?1) OR post_id = ?2) AND key IN (${uniq.map((_, i) => '?' + (i + 3)).join(',')})`).bind(userId, postId ?? -1, ...uniq).first<{ n: number }>();
     if ((r?.n ?? 0) !== uniq.length) throw bad('Картинка не найдена — загрузи её заново');
   }
   return coverUrl;
@@ -167,7 +168,7 @@ export function registerPostRoutes(router: Router<Ctx>) {
       if (u.role !== 'admin') throw new HttpError(403, 'Официальные новости публикует только модерация');
     } else await author(env, u.id);
     const { title, text } = await validate(env, u.id, b, kind);
-    const cover = await checkImages(env, text, b.cover);
+    const cover = await checkImages(env, u.id, null, text, b.cover);
     let score: number | null = null, tag: OfficialTag | null = null;
     if (kind === 'review') {
       if (typeof b.score !== 'number' || !Number.isInteger(b.score) || b.score < 1 || b.score > 10) throw bad('Поставь оценку от 1 до 10');
@@ -221,7 +222,7 @@ export function registerPostRoutes(router: Router<Ctx>) {
     const b = await body<{ title?: unknown; body?: unknown; score?: unknown; tag?: unknown; cover?: unknown }>(req, 96 * 1024);
     const { title, text } = await validate(env, u.id, b, kind);
     // cover не передан — обложка остаётся прежней; null или пустая строка — убрать
-    const cover = b.cover === undefined ? (await checkImages(env, text, null), own.cover) : await checkImages(env, text, b.cover);
+    const cover = b.cover === undefined ? (await checkImages(env, u.id, pid, text, null), own.cover) : await checkImages(env, u.id, pid, text, b.cover);
     const score = kind === 'review' && typeof b.score === 'number' && Number.isInteger(b.score) && b.score >= 1 && b.score <= 10 ? b.score : own.score;
     const tag = kind === 'official' && typeof b.tag === 'string' && b.tag in OFFICIAL_TAGS ? b.tag : own.tag;
     await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ?, score = ?, tag = ?, cover = ? WHERE id = ?').bind(title, text, now(), score, tag, cover, pid).run();

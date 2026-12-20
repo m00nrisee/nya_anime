@@ -12,8 +12,8 @@ export interface Env {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
-  /** Поиск GIF (Tenor, Google Cloud API key) — необязательный */
-  TENOR_API_KEY?: string;
+  /** Поиск GIF (ключ GIPHY с developers.giphy.com) — необязательный */
+  GIPHY_API_KEY?: string;
   OWNER_BOOTSTRAP_SECRET?: string;
   /** Explicit local-only opt-in; never configure in production. */
   LOCAL_BOOTSTRAP?: string;

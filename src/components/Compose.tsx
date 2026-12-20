@@ -140,7 +140,7 @@ function GifPanel({ onPick }: { onPick: (g: GifItem) => void }) {
       </div>
       {items && !items.length && !busy ? <p className="cx-empty">Ничего не нашлось</p> : null}
       {next && items?.length ? <button type="button" className="btn ghost sm cx-more" disabled={busy} onClick={() => void load(q.trim(), next)}>Ещё</button> : null}
-      <span className="cx-credit">Через Tenor</span>
+      <span className="cx-credit">Powered by GIPHY</span>
     </>
   );
 }

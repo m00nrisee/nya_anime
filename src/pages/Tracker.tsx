@@ -137,7 +137,7 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
     <article className="hcard trk-row" style={{ gridTemplateColumns: '56px minmax(0, 1fr) 140px 120px auto', alignItems: 'center', padding: 10 }}>
       <Link to={'/anime/' + e.url} className="pz" style={{ borderRadius: 8 }} tabIndex={-1} aria-hidden="true"><Poster src={e.poster} alt="" /></Link>
       <div className="col" style={{ gap: 6, minWidth: 0 }}>
-        <Link to={'/anime/' + e.url} style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{e.title}</Link>
+        <Link to={'/anime/' + e.url} className="trk-title" title={e.title}>{e.title}</Link>
         <div className="row" style={{ gap: 10 }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{e.episode} / {total || '?'}</span>
           <div className="bar grow" style={{ maxWidth: 260 }}><i style={{ width: total ? `${Math.min(100, (e.episode / total) * 100)}%` : 0, background: e.status === 'completed' ? 'var(--green)' : undefined }} /></div>
@@ -182,7 +182,7 @@ function TodayBox() {
         <Link key={e.animeId} to={'/anime/' + e.url} className="row lift" style={{ gap: 12, padding: 8, margin: -8, borderRadius: 14 }}>
           <Poster src={e.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
           <span className="col grow" style={{ gap: 2 }}>
-            <span style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.3 }}>{e.title}</span>
+            <span className="trk-title sm" title={e.title}>{e.title}</span>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>{plan}</span>
           </span>
         </Link>

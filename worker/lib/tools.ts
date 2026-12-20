@@ -32,6 +32,10 @@ export async function cleanupTools(env: Env) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM client_errors WHERE last_at < ?').bind(t - 14 * 86400),
     env.DB.prepare('DELETE FROM mod_log WHERE created_at < ?').bind(t - 365 * 86400),
+    // Картинки публикаций, которые загрузили, но так и не опубликовали (черновик закрыт), — старше двух суток
+    env.DB.prepare('DELETE FROM post_images WHERE post_id IS NULL AND created_at < ?').bind(t - 2 * 86400),
+    // Картинки удалённых публикаций
+    env.DB.prepare('DELETE FROM post_images WHERE post_id IS NOT NULL AND post_id NOT IN (SELECT id FROM posts)'),
   ]).catch(() => undefined);
 }
 

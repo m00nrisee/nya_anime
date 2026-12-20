@@ -70,6 +70,8 @@ async function checkImages(env: Env, text: string, cover: unknown): Promise<stri
 async function attachImages(env: Env, postId: number, text: string, cover: string | null) {
   const keys = [...new Set([...imageKeys(text), ...(cover ? [cover.slice(POST_IMAGE_PATH.length)] : [])])];
   if (keys.length) await env.DB.prepare(`UPDATE post_images SET post_id = ?1 WHERE post_id IS NULL AND key IN (${keys.map((_, i) => '?' + (i + 2)).join(',')})`).bind(postId, ...keys).run();
+  // Картинки, убранные из публикации при правке, больше нигде не показываются — удаляем сразу
+  await env.DB.prepare(`DELETE FROM post_images WHERE post_id = ?1${keys.length ? ` AND key NOT IN (${keys.map((_, i) => '?' + (i + 2)).join(',')})` : ''}`).bind(postId, ...keys).run();
 }
 
 async function author(env: Env, userId: number) {

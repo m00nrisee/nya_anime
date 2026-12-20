@@ -161,6 +161,14 @@ export function SectionNav({ items, side, variant = 'bar', title = 'На это�
     document.addEventListener('pointerdown', down); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
   }, [open]);
+  // На телефоне плавающая кнопка разделов появляется, когда первый экран прокручен: наверху она закрывала кнопки и счётчик серии
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (variant !== 'rail') return;
+    const on = () => setAway(window.scrollY > window.innerHeight * 0.6);
+    on(); window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [variant]);
   if (variant === 'rail') {
     const idx = Math.max(0, items.findIndex((i) => i.id === active));
     const cur = items[idx];
@@ -178,7 +186,7 @@ export function SectionNav({ items, side, variant = 'bar', title = 'На это�
             ))}
           </div>
         </nav>
-        <div ref={fab} className="sec-fab">
+        <div ref={fab} className={'sec-fab' + (away || open ? ' on' : '')}>
           {open ? (
             <div className="sec-fab-menu" role="menu">
               {items.map((i) => (

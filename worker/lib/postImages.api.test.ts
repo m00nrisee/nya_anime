@@ -74,6 +74,21 @@ describe('post images', () => {
     expect((await call('/api/news/' + id, { method: 'PUT', as: a, body: { title: 'С картинками', body } })).data.post.cover).toBe(c.data.url);
     const e = await call('/api/news/' + id, { method: 'PUT', as: a, body: { title: 'С картинками', body, cover: null } });
     expect(e.data.post).toMatchObject({ cover: i.data.url, ownCover: false });
+    // Убранная обложка удалена из базы, картинка из текста осталась
+    expect(D1.db.prepare('SELECT COUNT(*) AS n FROM post_images WHERE post_id = ?').get(id)).toMatchObject({ n: 1 });
+    expect((await call(c.data.url)).status).toBe(404);
+  });
+
+  it('weekly cleanup removes images that were never published', async () => {
+    const a = user('alice');
+    await profile(a, 'alice');
+    const old = (await call('/api/post-images', { method: 'POST', as: a, raw: png(100, 100) })).data.key;
+    const fresh = (await call('/api/post-images', { method: 'POST', as: a, raw: png(100, 100) })).data.key;
+    D1.db.prepare('UPDATE post_images SET created_at = created_at - ? WHERE key = ?').run(3 * DAY, old);
+    const { cleanupTools } = await import('./tools');
+    await cleanupTools(env());
+    const keys = (D1.db.prepare('SELECT key FROM post_images').all() as { key: string }[]).map((r) => r.key);
+    expect(keys).toEqual([fresh]);
   });
 
   it('rejects unknown images, foreign urls and too many inline images', async () => {

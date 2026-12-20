@@ -16,6 +16,7 @@ import {useAuth} from '../lib/auth';
 import {latestEpisodePositions,partialPercent,readLocalResume,readSeek,urlSeek,roomCode,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
 import {usePlayerRoom,type PlayerRoomControl} from '../lib/playerRoom';
 import {parseTimecode} from '../../shared/communityPlus';
+import {selectCommentPlayback} from '../lib/commentPlayback';
 import './watchPreview.css';
 
 type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];tailSkipped?:PlayedRange;ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
@@ -52,6 +53,8 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
   const ownRoom=usePlayerRoom(roomContext?null:room,anime.id);
   const roomControl=roomContext??ownRoom;
   const roomState=roomControl.sync?.room;
+  const commentEpisode=roomState?.state.episode??selected;
+  useEffect(()=>selectCommentPlayback(anime.id,commentEpisode),[anime.id,commentEpisode]);
   const roomGuest=!!room&&(!roomState?.host||(!roomState.state.playing&&!roomState.pause.canResume));
   useEffect(()=>{const ep=roomState?.state.episode;if(ep&&ep<=count){userSelected.current=true;setSelected(ep);setPageAnchor(ep);setTarget(null);}},[roomState?.state.episode,count]);
   function leaveRoom(){

@@ -12,7 +12,9 @@ import { ErrorBox, I, Skeleton, useLoad, useToast } from './ui';
 import './community.css';
 import { cleanText } from '../lib/filters';
 import { findTimecodes, fmtTimecode } from '../../shared/communityPlus';
-import { seekTo, usePlayerTime } from '../lib/seek';
+import { seekTo } from '../lib/seek';
+import { useCommentPlayback } from '../lib/commentPlayback';
+import { commentTiming } from '../../shared/commentTiming';
 import { EpisodeMoments } from './Moments';
 import { ComposeExtras, GifChip, MsgBody, takeGif, withGif, type TcLinks } from './Compose';
 import { gifLabel, type GifItem } from '../../shared/gif';
@@ -21,7 +23,7 @@ type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
 
 /** Обсуждение серий: сколько серий посмотрено (для скрытия спойлеров) и переход к ветке серии. */
-const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void; maxSec: number; single: boolean }>({ progress: null, maxSec: 0, single: false });
+const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void; maxSec: number; maxEpisode: number; single: boolean }>({ progress: null, maxSec: 0, maxEpisode: 0, single: false });
 const tcLabel = (c: Comment) => (c.timecode != null && c.episode ? fmtTimecode(c.timecode) : null);
 /** Таймкоды в тексте становятся ссылками, если понятно, к какой серии они относятся. */
 function useTcLinks(c: Comment): TcLinks | undefined {
@@ -53,7 +55,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl, dur
   const maxEp = Math.min(5000, Math.max(episodes, episode ?? 0, ...counts.keys()));
   const pick = (n: number | null) => { setEpisode(n); document.getElementById('comments')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   return (
-    <EpCtx.Provider value={{ progress, pick: maxEp > 1 ? pick : undefined, maxSec: durationSec, single }}>
+    <EpCtx.Provider value={{ progress, pick: maxEp > 1 ? pick : undefined, maxSec: durationSec, maxEpisode: maxEp, single }}>
     <section className="c2" id="comments" aria-label="Обсуждение">
       <header className="c2-top">
         <h2 className="h2">Обсуждение</h2>
@@ -121,16 +123,29 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(!!(autoFocus || edit || parentId));
   const ctx = useContext(EpCtx);
-  const withTc = !!(episode || ctx.single) && !parentId && !edit;
+  const withTc = !parentId && !edit;
   const found = withTc ? findTimecodes(text, ctx.maxSec) : [];
-  const player = usePlayerTime();
+  const timestamp = found[0]?.sec ?? null;
+  const player = useCommentPlayback(animeId);
+  const [draftEpisode, setDraftEpisode] = useState<number | null>(null);
+  const timing = commentTiming({ discussionEpisode: episode, single: ctx.single, timestamp, draftEpisode, playerEpisode: player?.episode ?? null });
+  // Freeze the inferred episode once a timestamp appears; later player changes must not rebind the draft.
+  useEffect(() => {
+    if (timestamp === null) setDraftEpisode(null);
+    else if (withTc && !episode && !ctx.single && draftEpisode === null && player) setDraftEpisode(player.episode);
+  }, [timestamp, withTc, episode, ctx.single, draftEpisode, player?.episode]);
+  const playerTime = player?.t;
+  const canInsertTime = withTc && playerTime != null && playerTime > 0 && !!player
+    && (!episode || episode === player.episode) && (!ctx.single || player.episode === 1)
+    && (!draftEpisode || draftEpisode === player.episode);
   const toast = useToast();
   const ref = useRef<HTMLTextAreaElement>(null);
   const insertTime = () => {
-    if (!player) return;
+    if (!canInsertTime || !player || playerTime == null) return;
+    if (!episode && !ctx.single) setDraftEpisode(player.episode);
     const el = ref.current, at = el ? el.selectionStart : text.length, end = el ? el.selectionEnd : at;
     const before = text.slice(0, at), tail = text.slice(end);
-    const piece = (before && !/\s$/.test(before) ? ' ' : '') + fmtTimecode(player.t) + (tail && !/^\s/.test(tail) ? ' ' : ' ');
+    const piece = (before && !/\s$/.test(before) ? ' ' : '') + fmtTimecode(playerTime) + (tail && !/^\s/.test(tail) ? ' ' : ' ');
     const next = (before + piece + tail).slice(0, COMMENT_MAX);
     setText(next);
     requestAnimationFrame(() => { el?.focus(); const p = Math.min(next.length, before.length + piece.length); el?.setSelectionRange(p, p); });
@@ -140,14 +155,18 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
     if ((!text.trim() && !gif) || busy) return;
     const body = withGif(text, gif);
     // Первый таймкод из текста привязывает комментарий к моменту серии (для «Обсуждаемых моментов»)
-    const timecode = found.length ? found[0].sec : null;
+    if (withTc && timestamp !== null && timing.episode === null) {
+      toast({ text: 'Укажи серию для таймкода', kind: 'error' });
+      return;
+    }
     setBusy(true);
     try {
       const r = edit
         ? await api.put<{ comment: Comment }>(`/api/comments/${edit.id}`, { body, spoiler })
-        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body, spoiler, parentId, ...(episode && !parentId ? { episode, timecode } : {}) });
+        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body, spoiler, parentId, ...(!parentId && timing.episode !== null ? timing : {}) });
       onPosted(r.comment);
       setText('');
+      setDraftEpisode(null);
       setGif(null);
       setSpoiler(false);
       if (!parentId && !edit) setOpen(false);
@@ -175,15 +194,24 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
           <button type="button" className={'c2-chip' + (spoiler ? ' on' : '')} aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)} title="Текст будет скрыт под размытием">
             <I.eyeOff size={14} />Спойлер
           </button>
-          {player ? (
-            <button type="button" className="c2-chip" onClick={insertTime} title="Вставить время, на котором сейчас плеер">
-              <I.clock size={14} />{fmtTimecode(player.t)}
+          {canInsertTime && player && playerTime != null ? (
+            <button type="button" className="c2-chip" onClick={insertTime} title={`Вставить время · серия ${player.episode}`}>
+              <I.clock size={14} />{fmtTimecode(playerTime)}
             </button>
           ) : null}
-          {found.length ? <span className="c2-tc-hint hide-phone" title="Время в тексте станет ссылкой на момент серии"><I.play size={10} />{found.length === 1 ? 'момент ' + fmtTimecode(found[0].sec) : found.length + ' ' + plural(found.length, 'момент', 'момента', 'моментов')}</span> : withTc && !player ? <span className="c2-tc-hint faint hide-phone" title="Напиши время, например 20:12 — оно станет ссылкой на момент серии">20:12 → ссылка на момент</span> : null}
+          {timestamp !== null && !episode && !ctx.single ? (
+            <label className="c2-chip" title="Серия, которую откроет таймкод">
+              <I.play size={13} />
+              <select className="c2-ep-sel" aria-label="Серия таймкода" value={timing.episode ?? ''} onChange={e => setDraftEpisode(Number(e.target.value) || null)}>
+                <option value="">Выбери серию</option>
+                {Array.from({ length: Math.max(ctx.maxEpisode, timing.episode ?? 0) }, (_, i) => <option key={i + 1} value={i + 1}>Серия {i + 1}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {found.length ? <span className="c2-tc-hint hide-phone" title="Время в тексте станет ссылкой на момент серии"><I.play size={10} />{found.length === 1 ? 'момент ' + fmtTimecode(found[0].sec) : found.length + ' ' + plural(found.length, 'момент', 'момента', 'моментов')}</span> : withTc && !canInsertTime ? <span className="c2-tc-hint faint hide-phone" title="Напиши время, например 20:12 — оно станет ссылкой на момент серии">20:12 → ссылка на момент</span> : null}
           <span className="grow" />
           {left < 300 ? <span className={'c2-left' + (left < 50 ? ' low' : '')}>{left}</span> : <span className="c2-hint hide-phone"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>}
-          {onCancel || (!edit && !parentId) ? <button type="button" className="btn ghost sm" onClick={() => { if (onCancel) onCancel(); else { setOpen(false); setText(''); } }}>Отмена</button> : null}
+          {onCancel || (!edit && !parentId) ? <button type="button" className="btn ghost sm" onClick={() => { if (onCancel) onCancel(); else { setOpen(false); setText(''); setDraftEpisode(null); } }}>Отмена</button> : null}
           <button className="btn primary sm" disabled={!text.trim() && !gif} aria-busy={busy}><I.send size={14} />{edit ? 'Сохранить' : parentId ? 'Ответить' : 'Отправить'}</button>
         </div>
       </div>

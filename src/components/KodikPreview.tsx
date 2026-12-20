@@ -17,6 +17,7 @@ import {syncedPosition,type RoomSync} from '../lib/playerRoom';
 import {initialContentEvidence,observeRoomContent,roomContentReady,roomTransport,roomContentMatches,nativeRoomPlay,nativeRoomSeek,isRoomSeekEcho,type RoomSeekEcho} from '../lib/roomPlaybackSync';
 import type {RoomState} from '../../shared/communityPlus';
 import {PlayerMoments} from './PlayerMoments';
+import {recordCommentPlayback} from '../lib/commentPlayback';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
@@ -188,7 +189,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    if(next.confirmed&&event.type==='speed'){if(ctx.roomActive){if(event.speed!==1)send({method:'speed',speed:1});}else ctx.onPrefs({rate:event.speed});}
    if(next.confirmed&&next.checkpoint&&!finished.current&&!resumePending()&&!resumed&&(!ctx.roomActive||roomContentMatches(contentEvidence.current,next))&&['time','position','seek','pause'].includes(event.type)){
     ctx.onCheckpoint(next.checkpoint,event.type==='pause',watchSample());
-    if(at-lastEmit.current>=5000){lastEmit.current=at;window.dispatchEvent(new CustomEvent('nya:player-time',{detail:{episode:source.episode,t:next.checkpoint.position}}));}
+    if(at-lastEmit.current>=5000){lastEmit.current=at;recordCommentPlayback(source.animeId,source.episode,next.checkpoint.position);window.dispatchEvent(new CustomEvent('nya:player-time',{detail:{episode:source.episode,t:next.checkpoint.position}}));}
    }
    if(next.endedEvent&&next.checkpoint&&!finished.current&&!resumePending()&&(!ctx.roomActive||ctx.room?.room.state.playing&&roomContentMatches(priorEvidence,next)&&(roomContentReady(priorEvidence,at)||before.pendingSkip?.acknowledged))){finished.current=true;latest.current.onEnd(next.checkpoint,watchSample());}
   };

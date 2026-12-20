@@ -3,11 +3,11 @@
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type {
-  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Moment, MomentEmoji, Poll, PollInput, Room, RoomState, TierList, TierListCard,
+  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Moment, MomentEmoji, Poll, PollInput, Room, RoomPause, RoomState, TierList, TierListCard,
 } from '../../shared/communityPlus';
 import {
   CHALLENGES, CLUB_ABOUT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX, MOMENT_EMOJI, MOMENT_STEP, POLL_OPTION_MAX, POLL_QUESTION_MAX, ROOM_MSG_MAX, TIER_LIMITS,
-  cleanTierList, longestStreak, periodBounds,
+  cleanTierList, longestStreak, periodBounds, roomPosition,
 } from '../../shared/communityPlus';
 import { tzOffset } from '../../shared/timezone';
 import { currentUser, requireUser, type UserRow } from './auth';
@@ -67,7 +67,7 @@ export async function loadPolls(env: Env, kind: 'news' | 'club', ids: number[], 
 
 // ---------- Комнаты ----------
 const ROOM_TTL = 24 * 3600;
-type RoomRow = { id: number; code: string; host_id: number; anime_id: number; anime_url: string; anime_title: string; anime_poster: string | null; episode: number; playing: number; position: number; state_at: number; created_at: number; closed_at: number | null };
+type RoomRow = { id: number; code: string; host_id: number; anime_id: number; anime_url: string; anime_title: string; anime_poster: string | null; episode: number; playing: number; position: number; state_at: number; created_at: number; closed_at: number | null; pause_owner_id: number | null; resume_request_by: number | null };
 const roomClosed = (r: RoomRow) => !!r.closed_at || now() - r.created_at > ROOM_TTL;
 async function loadRoom(env: Env, code: string) {
   if (!/^[a-z0-9]{8}$/.test(code)) throw notFound('Комната не найдена');
@@ -76,6 +76,17 @@ async function loadRoom(env: Env, code: string) {
   return r;
 }
 const stateOf = (r: RoomRow): RoomState => ({ episode: r.episode, playing: !!r.playing, position: r.position, stateAt: r.state_at });
+
+const pauseOf = (r: RoomRow, viewer: number): RoomPause => {
+  const owner = r.pause_owner_id ?? r.host_id;
+  return { byMe: !r.playing && owner === viewer, canResume: !r.playing && owner === viewer,
+    requested: !r.playing && r.resume_request_by != null, requestByMe: !r.playing && r.resume_request_by === viewer };
+};
+async function requireRoomMember(env: Env, r: RoomRow, viewer: number) {
+  if (roomClosed(r)) throw new HttpError(410, 'Комната закрыта');
+  if (viewer !== r.host_id && await env.DB.prepare('SELECT 1 FROM social_blocks WHERE (blocker_id = ?1 AND target_id = ?2) OR (blocker_id = ?2 AND target_id = ?1)').bind(viewer, r.host_id).first()) throw notFound('Комната не найдена');
+  if (!await env.DB.prepare('SELECT 1 FROM watch_room_members WHERE room_id = ? AND user_id = ?').bind(r.id, viewer).first()) throw new HttpError(403, 'Сначала зайди в комнату');
+}
 
 // ---------- Клубы ----------
 const TRANSLIT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -193,7 +204,7 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     ]);
     const room: Room = {
       code: r.code, anime: { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster },
-      state: stateOf(r), host: r.host_id === u.id, closed: roomClosed(r),
+      state: stateOf(r), pause: pauseOf(r, u.id), host: r.host_id === u.id, closed: roomClosed(r),
       members: members.results.map((m) => ({ author: toAuthor(m), host: m.user_id === r.host_id, online: t - m.seen_at < 30 })),
       messages: messages.results.reverse().map((m) => ({ id: m.id, author: toAuthor(m), body: m.body, at: m.created_at, mine: m.user_id === u.id })),
       serverNow: Date.now(),
@@ -204,20 +215,43 @@ export function registerCommunityPlus(router: Router<Ctx>) {
   router.put('/api/rooms/:code/state', async (req, { env }, { code }) => {
     const u = await requireUser(req, env);
     const r = await loadRoom(env, code);
-    if (r.host_id !== u.id) throw new HttpError(403, 'Управлять просмотром может только хост');
-    if (roomClosed(r)) throw new HttpError(410, 'Комната закрыта');
-    const b = await body<{ episode?: unknown; playing?: unknown; position?: unknown }>(req);
-    await limitAction(env, 'room:state:' + u.id, 120, 60, 'Слишком часто');
+    await requireRoomMember(env, r, u.id);
+    const b = await body<{ episode?: unknown; playing?: unknown; position?: unknown; expectedStateAt?: unknown }>(req);
+    if (b.expectedStateAt !== undefined && b.expectedStateAt !== r.state_at) throw new HttpError(409, 'Состояние комнаты изменилось');
+    if (b.playing !== undefined && typeof b.playing !== 'boolean') throw bad('Некорректное состояние');
     const ep = b.episode === undefined ? r.episode : episodeParam(b.episode);
     if (!ep) throw bad('Некорректный номер серии');
-    const playing = b.playing === undefined ? !!r.playing : b.playing === true;
-    let position: number;
-    if (b.position === undefined) position = ep !== r.episode ? 0 : (r.playing ? r.position + (Date.now() - r.state_at) / 1000 : r.position);
-    else if (typeof b.position === 'number' && Number.isFinite(b.position) && b.position >= 0 && b.position <= 6 * 3600) position = b.position;
-    else throw bad('Некорректная позиция');
-    const at = Date.now();
-    await env.DB.prepare('UPDATE watch_rooms SET episode = ?, playing = ?, position = ?, state_at = ? WHERE id = ?').bind(ep, playing ? 1 : 0, Math.round(position * 10) / 10, at, r.id).run();
-    return json({ state: { episode: ep, playing, position: Math.round(position * 10) / 10, stateAt: at } satisfies RoomState });
+    const playing = b.playing === undefined ? !!r.playing : b.playing;
+    const host = r.host_id === u.id, owner = r.pause_owner_id ?? r.host_id;
+    // Only the pause owner can resume; other actions cannot steal an existing pause.
+    if (!r.playing && owner !== u.id) throw new HttpError(403, 'Продолжить может участник, поставивший на паузу');
+    if (!host && (ep !== r.episode || b.playing === undefined || playing === !!r.playing)) throw new HttpError(403, 'Серией и перемоткой управляет хост');
+    if (b.position !== undefined && (typeof b.position !== 'number' || !Number.isFinite(b.position) || b.position < 0 || b.position > 6 * 3600)) throw bad('Некорректная позиция');
+    await limitAction(env, 'room:state:' + u.id, 120, 60, 'Слишком часто');
+    const at = Math.max(Date.now(), r.state_at + 1);
+    // A guest may pause/resume but cannot forge the shared playback position.
+    const position = Math.round(Math.min(6 * 3600, ep !== r.episode ? (host && typeof b.position === 'number' ? b.position : 0) : host && typeof b.position === 'number' ? b.position : roomPosition(stateOf(r), at)) * 10) / 10;
+    const pauseOwner = playing ? null : r.playing ? u.id : r.pause_owner_id ?? u.id;
+    const request = playing || r.playing ? null : r.resume_request_by;
+    const result = await env.DB.prepare('UPDATE watch_rooms SET episode = ?, playing = ?, position = ?, state_at = ?, pause_owner_id = ?, resume_request_by = CASE WHEN ? THEN NULL ELSE resume_request_by END WHERE id = ? AND state_at = ? AND closed_at IS NULL')
+      .bind(ep, playing ? 1 : 0, position, at, pauseOwner, playing || !!r.playing ? 1 : 0, r.id, r.state_at).run();
+    if (!result.meta.changes) throw new HttpError(409, 'Состояние комнаты изменилось');
+    const next = { ...r, episode: ep, playing: playing ? 1 : 0, position, state_at: at, pause_owner_id: pauseOwner, resume_request_by: request };
+    return json({ state: stateOf(next), pause: pauseOf(next, u.id) });
+  });
+
+  router.post('/api/rooms/:code/resume-request', async (req, { env }, { code }) => {
+    const u = await requireUser(req, env);
+    const r = await loadRoom(env, code);
+    await requireRoomMember(env, r, u.id);
+    const b = await body<{ expectedStateAt?: unknown }>(req);
+    if (b.expectedStateAt !== undefined && b.expectedStateAt !== r.state_at) throw new HttpError(409, 'Состояние комнаты изменилось');
+    if (r.playing || (r.pause_owner_id ?? r.host_id) === u.id) throw new HttpError(409, 'Запрос не нужен');
+    if (r.resume_request_by != null) return json({ pause: pauseOf(r, u.id) });
+    await limitAction(env, 'room:resume-request:' + u.id, 12, 60, 'Слишком часто');
+    const result = await env.DB.prepare('UPDATE watch_rooms SET resume_request_by = ? WHERE id = ? AND state_at = ? AND playing = 0 AND resume_request_by IS NULL AND closed_at IS NULL').bind(u.id, r.id, r.state_at).run();
+    if (!result.meta.changes) throw new HttpError(409, 'Состояние комнаты изменилось');
+    return json({ pause: pauseOf({ ...r, resume_request_by: u.id }, u.id) });
   });
 
   router.post('/api/rooms/:code/messages', async (req, { env }, { code }) => {

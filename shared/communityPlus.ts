@@ -30,12 +30,14 @@ export interface MomentsPage { episode: number; items: Moment[] }
 // ---------- Совместный просмотр ----------
 /** Состояние плеера комнаты. position — секунды на момент stateAt (мс); если playing, текущая позиция = position + (now − stateAt)/1000. */
 export interface RoomState { episode: number; playing: boolean; position: number; stateAt: number }
+export interface RoomPause { byMe: boolean; canResume: boolean; requested: boolean; requestByMe: boolean }
 export interface RoomMember { author: Author | null; host: boolean; online: boolean }
 export interface RoomMessage { id: number; author: Author | null; body: string; at: number; mine: boolean }
 export interface Room {
   code: string;
   anime: { id: number; url: string; title: string; poster: string | null };
   state: RoomState;
+  pause: RoomPause;
   host: boolean;              // зритель — хост
   closed: boolean;
   members: RoomMember[];

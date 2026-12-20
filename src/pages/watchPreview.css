@@ -122,3 +122,12 @@
 .watch-moment-picker button[aria-pressed=true]{border-color:var(--accent)}
 
 .watch-room-status{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
+/* The room already has a chat column: keep the video full width, episodes below. */
+.room .watch-preview-grid{grid-template-columns:minmax(0,1fr)}
+.room .watch-preview-episodes{position:static}
+.room .watch-preview-episode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));max-height:300px}
+.room-main{min-width:0}
+.watch-room-request{color:var(--accent);font-size:13px}
+
+.watch-room-lock{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#0003;cursor:default}
+.watch-room-lock span{padding:9px 15px;border-radius:24px;background:#17151de6;color:white;font-size:14px;font-weight:600}

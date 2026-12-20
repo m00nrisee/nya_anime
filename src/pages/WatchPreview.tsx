@@ -14,12 +14,12 @@ import { api, ApiError } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite, type EpisodeMarkChange, type WatchProgress } from '../lib/watchPreview';
 import {useAuth} from '../lib/auth';
 import {latestEpisodePositions,partialPercent,readLocalResume,readSeek,urlSeek,roomCode,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
-import {usePlayerRoom} from '../lib/playerRoom';
+import {usePlayerRoom,type PlayerRoomControl} from '../lib/playerRoom';
 import './watchPreview.css';
 
 type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];tailSkipped?:PlayedRange;ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
 type QueuedClaim=ProgressClaim&{markRevision:number};
-type AnimeResponse = { anime: AnimeFull; entry: Entry | null; progress?: WatchProgress[] };
+export type AnimeResponse = { anime: AnimeFull; entry: Entry | null; progress?: WatchProgress[] };
 
 export default function WatchPreview() {
   const { id } = useParams();
@@ -31,7 +31,7 @@ export default function WatchPreview() {
   return <Preview key={r.data.anime.id + ':' + (query.get('episode') ?? '')} data={r.data} requested={query.get('episode')} />;
 }
 
-export function Preview({ data, requested, embedded=false,onSynced,publicMode=false,accountAllowed=true }: { data: AnimeResponse; requested: string | null; embedded?:boolean;onSynced?:()=>void;publicMode?:boolean;accountAllowed?:boolean }) {
+export function Preview({ data, requested, embedded=false,onSynced,publicMode=false,accountAllowed=true,roomContext }: { data: AnimeResponse; requested: string | null; embedded?:boolean;onSynced?:()=>void;publicMode?:boolean;accountAllowed?:boolean;roomContext?:PlayerRoomControl }) {
   const apiBase='/api/playback/'+(import.meta.env.DEV&&!publicMode?'preview-':'public-');
   const { anime, entry } = data;
   const count = airedEpisodes(anime);
@@ -46,9 +46,13 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
     const p=Array.from(positions.values()).filter(x=>!x.complete&&x.position>0&&x.position<x.duration-1&&x.episode>watched&&x.episode<=count).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
     return chooseEpisode(count,watched,data.progress??[],initialSeek.current?String(initialSeek.current.episode):requested??(p?String(p.episode):null));
   });
-  const [room,setRoom]=useState(()=>roomCode(window.location.search));
-  const roomControl=usePlayerRoom(room,anime.id,ep=>{if(ep>=1&&ep<=count){userSelected.current=true;setSelected(ep);setPageAnchor(ep);}});
-  const roomGuest=!!room&&roomControl.sync?.room.host!==true;
+  const [urlRoom,setRoom]=useState(()=>roomCode(window.location.search));
+  const room=roomContext?.sync?.room.code??urlRoom;
+  const ownRoom=usePlayerRoom(roomContext?null:room,anime.id);
+  const roomControl=roomContext??ownRoom;
+  const roomState=roomControl.sync?.room;
+  const roomGuest=!!room&&(!roomState?.host||(!roomState.state.playing&&!roomState.pause.canResume));
+  useEffect(()=>{const ep=roomState?.state.episode;if(ep&&ep<=count){userSelected.current=true;setSelected(ep);setPageAnchor(ep);setTarget(null);}},[roomState?.state.episode,count]);
   function leaveRoom(){
    const u=new URL(window.location.href);u.searchParams.delete('room');u.searchParams.delete('ep');u.searchParams.delete('t');
    history.replaceState(history.state,'',u.pathname+u.search+u.hash);setRoom(null);setTarget(null);
@@ -193,20 +197,20 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
   const episodes = page.start ? Array.from({ length: page.end - page.start + 1 }, (_, i) => page.start + i) : [];
   function choose(ep: number) {
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
-    if(room&&roomControl.sync?.room.host!==true)return;
+    if(roomGuest)return;
     userSelected.current=true;setTarget(null);
-    if(room)void roomControl.publish({episode:ep,position:0,playing:roomControl.sync?.room.state.playing??false});
+    if(room){void roomControl.publish({episode:ep,position:0,playing:roomState?.state.playing??false});return;}
     setJump('');
     setSelected(ep);
     setPageAnchor(ep);
   }
   function go(step: EpisodeStep) {
-    if (step.episode === null) return;
+    if (roomGuest||step.episode === null) return;
     if (selected!==null && step.episode>selected && skipFillers && step.skipped)creditRange(selected+1,step.episode-1);
     choose(step.episode);
   }
   function skipEpisode() {
-    if(selected===null||!currentKind)return;
+    if(roomGuest||selected===null||!currentKind)return;
     creditRange(selected,selected);
     if(next.episode!==null)go(next);
   }
@@ -234,8 +238,8 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
           </div>:null}
           {!syncEnabled&&Object.keys(pendingMarks).length>0?<small className="muted">Отметки только в этой вкладке. {accountAllowed?'Включи сохранение, чтобы синхронизировать.':'Войди, чтобы сохранять отметки.'}</small>:null}
           {selected!==null?<button type="button" className="watch-top-button" onClick={()=>markEpisode(selected)}>{isDone(selected)?'Отметить непросмотренной':'Отметить просмотренной'}</button>:null}
-          {currentKind&&selected!==null&&!isDone(selected)?<button className="watch-top-button" onClick={()=>{skipEpisode();setSettingsOpen(false);}}>Пропустить {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
-          {skipFillers&&next.skipped>0&&next.episode===null&&selected!==null?<button className="watch-top-button" onClick={()=>creditRange(selected+1,count)}>Пропустить оставшиеся филлеры</button>:null}
+          {!roomGuest&&currentKind&&selected!==null&&!isDone(selected)?<button className="watch-top-button" onClick={()=>{skipEpisode();setSettingsOpen(false);}}>Пропустить {currentKind==='filler'?'филлер':'пересказ'}</button>:null}
+          {!roomGuest&&skipFillers&&next.skipped>0&&next.episode===null&&selected!==null?<button className="watch-top-button" onClick={()=>creditRange(selected+1,count)}>Пропустить оставшиеся филлеры</button>:null}
           {savedEpisode!==null&&savedEpisode!==selected?<button className="watch-top-button" onClick={()=>{choose(savedEpisode);setSettingsOpen(false);}}>Продолжить серию {savedEpisode}</button>:null}
         </section>:null}
       </div>
@@ -253,8 +257,8 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
         {!embedded?<><Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link><div className="watch-preview-heading"><Poster src={anime.poster} alt="" style={{width:48,borderRadius:8}}/><CompactTitle title={anime.title} className="watch-title"/></div></>:null}
         <div className={`watch-preview-grid${theater?' theater':''}`}>
           <section className="watch-preview-main" aria-label="Просмотр">
-            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} localKey={localKey} onPositions={updatePositions} seekTarget={target} onSeekHandled={id=>setTarget(old=>old?.nonce===id?null:old)} room={roomControl.sync} roomActive={!!room} onRoomAction={roomControl.publish} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],tailSkipped:cp.tailSkipped,ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
-            {room?<div className="watch-room-status"><small role="status" className="muted">{roomControl.notice||(roomControl.sync?.room.host?'Совместный просмотр · Хост':'Совместный просмотр · Ведёт хост')}</small><button type="button" className="link" onClick={leaveRoom}>Выйти из комнаты</button></div>:null}
+            {selected!==null&&(!room||roomState&&!roomState.closed&&roomState.state.episode<=count)?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={roomState?.state.episode??selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} localKey={localKey} onPositions={updatePositions} seekTarget={target} onSeekHandled={id=>setTarget(old=>old?.nonce===id?null:old)} room={roomControl.sync?.room.closed?null:roomControl.sync} roomActive={!!room} onRoomAction={roomControl.publish} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],tailSkipped:cp.tailSkipped,ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">{room?roomControl.notice||(roomState&&roomState.state.episode>count?'Серия ещё не доступна':'Подключение к комнате…'):'Серии ещё не вышли'}</p></div>}
+            {room?<div className="watch-room-status"><small role="status" className="muted">{roomControl.notice||(!roomState?'Подключение к комнате…':roomState.state.playing?'Совместный просмотр':roomState.pause.byMe?'Ты поставил на паузу':'Ожидание продолжения')}</small>{roomState&&!roomState.closed?<><button type="button" className="btn primary sm" disabled={roomControl.busy||(!roomState.state.playing&&!roomState.pause.canResume&&roomState.pause.requested)} onClick={()=>{if(roomState.state.playing||roomState.pause.canResume)void roomControl.publish({playing:!roomState.state.playing});else void roomControl.requestResume();}}>{roomState.state.playing?'Пауза для всех':roomState.pause.canResume?'Продолжить просмотр':roomState.pause.requested?'Запрос отправлен':'Попросить продолжить'}</button>{roomState.pause.byMe&&roomState.pause.requested?<strong role="alert" className="watch-room-request">Участник просит продолжить просмотр</strong>:null}</>:null}{roomContext?<Link className="link" to={'/anime/'+anime.url}>Выйти из комнаты</Link>:<button type="button" className="link" onClick={leaveRoom}>Выйти из комнаты</button>}</div>:null}
           </section>
           <div className="watch-episodes-slot">
           <aside className="watch-preview-episodes">

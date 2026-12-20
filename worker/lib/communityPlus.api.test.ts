@@ -98,6 +98,44 @@ describe('сообщество+', () => {
     expect((await call(`/api/rooms/${code}/messages`, { method: 'POST', as: g.tok, body: { body: 'ещё' } })).status).toBe(410);
   });
 
+  it('общая пауза: только поставивший её может продолжить; запрос виден ему', async () => {
+    const h = user('host'), g = user('guest'), o = user('other');
+    const { code } = (await call('/api/rooms', { method: 'POST', as: h.tok, body: { animeId: 5, episode: 2 } })).data;
+    const path = '/api/rooms/' + code;
+    const state = (as: string, body: unknown) => call(path + '/state', { as, body, method: 'PUT' });
+    const request = (as: string, body: unknown = {}) => call(path + '/resume-request', { as, body, method: 'POST' });
+    await call(path, { as: g.tok });
+    const start = await state(h.tok, { playing: true, position: 60 });
+    expect(start.status).toBe(200);
+    expect((await state(o.tok, { playing: false })).status).toBe(403);
+    expect((await request(o.tok)).status).toBe(403);
+    const p = await state(g.tok, { playing: false, position: 9000, expectedStateAt: start.data.state.stateAt });
+    expect(p.status).toBe(200);
+    expect(p.data.state.position).toBeLessThan(65);
+    expect(p.data.pause).toMatchObject({ canResume: true, byMe: true, requested: false });
+    expect((await state(h.tok, { playing: true })).status).toBe(403);
+    expect((await state(h.tok, { episode: 3, playing: false })).status).toBe(403);
+    expect((await state(h.tok, { playing: false })).status).toBe(403);
+    expect((await request(g.tok)).status).toBe(409);
+    expect((await request(h.tok, { expectedStateAt: start.data.state.stateAt })).status).toBe(409);
+    expect((await request(h.tok)).data.pause).toMatchObject({ requested: true, requestByMe: true, canResume: false });
+    expect((await request(h.tok)).status).toBe(200);
+    expect((await call(path, { as: g.tok })).data.pause).toMatchObject({ requested: true, byMe: true });
+    expect((await state(g.tok, { playing: true, episode: 3 })).status).toBe(403);
+    const resumed = await state(g.tok, { playing: true, position: 1500 });
+    expect(resumed.data.state.position).toBe(p.data.state.position);
+    expect(resumed.data.pause.requested).toBe(false);
+    expect((await state(h.tok, { playing: false, expectedStateAt: p.data.state.stateAt })).status).toBe(409);
+    const hostPause = await state(h.tok, { playing: false });
+    expect(hostPause.status).toBe(200);
+    expect((await state(g.tok, { playing: true })).status).toBe(403);
+    expect((await request(g.tok)).status).toBe(200);
+    expect((await call(path, { as: h.tok })).data.pause.requested).toBe(true);
+    await call(path + '/close', { method: 'POST', as: h.tok });
+    expect((await request(g.tok)).status).toBe(410);
+    expect((await state(h.tok, { playing: true })).status).toBe(410);
+  });
+
   it('клубы: создание, вступление, записи с опросом, права', async () => {
     const o = user('owner'), m = user('member'), fresh = user('fresh', { age: 3600 });
     expect((await call('/api/clubs', { method: 'POST', as: fresh.tok, body: { name: 'Новички' } })).status).toBe(403);

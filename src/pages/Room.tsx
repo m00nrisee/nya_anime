@@ -1,54 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Room, RoomMessage, RoomState } from '../../shared/communityPlus';
-import { ROOM_MSG_MAX, fmtTimecode, parseTimecode, roomPosition } from '../../shared/communityPlus';
+import type { Room } from '../../shared/communityPlus';
+import { ROOM_MSG_MAX, fmtTimecode, roomPosition } from '../../shared/communityPlus';
 import { Avatar } from '../components/Avatar';
-import { ErrorBox, I, Poster, Skeleton, useToast } from '../components/ui';
+import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { hhmm } from '../lib/format';
-import { seekHref } from '../lib/seek';
+import { Preview } from './WatchPreview';
+import { usePlayerRoom, type PlayerRoomControl } from '../lib/playerRoom';
+import type { AnimeResponse } from './WatchPreview';
 import '../components/community.css';
 import { ComposeExtras, MsgBody, withGif } from '../components/Compose';
 import type { GifItem } from '../../shared/gif';
 
-const POLL_MS = 3000;
-
-/** Совместный просмотр: общее состояние плеера (серия, пауза, позиция) и чат.
- *  Само видео — в плеере на странице тайтла: ссылка «Открыть плеер» передаёт ?room=<код>,
- *  плеер по контракту сам опрашивает /api/rooms/<код> и держит позицию хоста. */
 export default function RoomPage() {
   const { code = '' } = useParams();
   const { user } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
-  const [room, setRoom] = useState<Room | null>(null);
-  const [msgs, setMsgs] = useState<RoomMessage[]>([]);
-  const [err, setErr] = useState('');
-  const [skew, setSkew] = useState(0);
+  const control = usePlayerRoom(user ? code : null, null);
+  const room = control.sync?.room ?? null;
+  const msgs = control.messages;
+  const err = control.notice;
+  const skew = control.sync?.offset ?? 0;
+  const load = control.reload;
   const [tick, setTick] = useState(0);
-  const last = useRef(0);
   const list = useRef<HTMLDivElement>(null);
-
-  const load = async () => {
-    try {
-      const r = await api.get<Room>(`/api/rooms/${code}?after=${last.current}`);
-      setSkew(r.serverNow - Date.now());
-      setRoom(r);
-      if (r.messages.length) {
-        last.current = r.messages[r.messages.length - 1].id;
-        setMsgs((m) => [...m, ...r.messages.filter((x) => !m.some((y) => y.id === x.id))].slice(-300));
-      }
-      setErr('');
-    } catch (e: any) { setErr(e.message); }
-  };
-  useEffect(() => {
-    if (!user) return;
-    last.current = 0; setMsgs([]); setRoom(null);
-    void load();
-    const t = window.setInterval(() => { if (!document.hidden) void load(); }, POLL_MS);
-    return () => window.clearInterval(t);
-  }, [code, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = window.setInterval(() => setTick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs.length]);
 
@@ -64,16 +42,12 @@ export default function RoomPage() {
 
   void tick;
   const pos = roomPosition(room.state, Date.now() + skew);
-  const setState = async (patch: Partial<Pick<RoomState, 'episode' | 'playing' | 'position'>>) => {
-    try { const r = await api.put<{ state: RoomState }>(`/api/rooms/${code}/state`, patch); setRoom((x) => x && { ...x, state: r.state }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); }
-  };
   const invite = async () => {
     try { await navigator.clipboard.writeText(location.origin + '/rooms/' + code); toast({ text: 'Ссылка-приглашение скопирована', kind: 'success' }); } catch { toast('Не удалось скопировать'); }
   };
   const close = async () => {
     try { await api.post(`/api/rooms/${code}/close`); toast({ text: 'Комната закрыта', kind: 'success' }); nav('/anime/' + room.anime.url); } catch (e: any) { toast({ text: e.message, kind: 'error' }); }
   };
-  const playerHref = seekHref(room.anime.url, room.state.episode, pos).replace('#', `&room=${code}#`);
   return (
     <main className="wrap room" style={{ paddingTop: 20, paddingBottom: 64 }}>
       <section className="room-main col">
@@ -89,13 +63,12 @@ export default function RoomPage() {
               <span className="faint">{room.closed ? 'просмотр окончен' : room.state.playing ? 'идёт' : 'пауза'}</span>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              {!room.closed ? <a className="btn primary sm" href={playerHref}><I.play size={14} />Открыть плеер</a> : null}
               {!room.closed ? <button className="btn ghost sm" onClick={invite}><I.copy size={14} />Пригласить</button> : null}
               {room.host && !room.closed ? <button className="btn ghost sm danger" onClick={close}>Закрыть комнату</button> : null}
             </div>
           </div>
         </div>
-        {room.host && !room.closed ? <HostControls state={room.state} pos={pos} onSet={setState} /> : !room.closed ? <p className="faint" style={{ margin: 0, fontSize: 13 }}>Серией и паузой управляет хост. Открой плеер — он подстроится под позицию комнаты.</p> : null}
+        {!room.closed ? <RoomInlinePlayer key={code} room={room} control={control} /> : null}
         <div className="room-members">
           {room.members.map((m, i) => (
             <span key={m.author?.handle ?? 'x' + i} className={'room-member' + (m.online ? ' online' : '')} title={(m.author?.displayName ?? 'Профиль закрыт') + (m.host ? ' — хост' : '') + (m.online ? ', в комнате' : '')}>
@@ -122,27 +95,11 @@ export default function RoomPage() {
   );
 }
 
-function HostControls({ state, pos, onSet }: { state: RoomState; pos: number; onSet: (p: Partial<RoomState>) => void }) {
-  const [to, setTo] = useState('');
-  const toast = useToast();
-  const jump = () => { const s = parseTimecode(to); if (s === null) return toast({ text: 'Время — в виде 12:34', kind: 'error' }); onSet({ position: s }); setTo(''); };
-  return (
-    <div className="room-host card pad">
-      <b style={{ fontSize: 14 }}>Пульт хоста</b>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button className="btn ghost sm" disabled={state.episode <= 1} onClick={() => onSet({ episode: state.episode - 1, position: 0, playing: false })} aria-label="Предыдущая серия"><I.left size={14} /></button>
-        <span style={{ fontSize: 14, minWidth: 74, textAlign: 'center' }}>Серия {state.episode}</span>
-        <button className="btn ghost sm" onClick={() => onSet({ episode: state.episode + 1, position: 0, playing: false })} aria-label="Следующая серия"><I.right size={14} /></button>
-        <button className="btn primary sm" onClick={() => onSet({ playing: !state.playing, position: pos })}>{state.playing ? 'Пауза' : <><I.play size={14} />Старт</>}</button>
-        <button className="btn ghost sm" onClick={() => onSet({ position: Math.max(0, pos - 10) })}>−10 с</button>
-        <button className="btn ghost sm" onClick={() => onSet({ position: pos + 10 })}>+10 с</button>
-        <form className="row" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); jump(); }}>
-          <input className="field" style={{ width: 84 }} value={to} onChange={(e) => setTo(e.target.value.replace(/[^\d:]/g, '').slice(0, 8))} placeholder="мм:сс" inputMode="numeric" aria-label="Перейти ко времени" />
-          <button className="btn ghost sm" disabled={!to}>Перейти</button>
-        </form>
-      </div>
-    </div>
-  );
+function RoomInlinePlayer({ room, control }: { room: Room; control: PlayerRoomControl }) {
+  const r = useLoad(() => api.get<AnimeResponse>('/api/anime/' + encodeURIComponent(room.anime.url)), [room.anime.id]);
+  if (r.error) return <ErrorBox text={r.error} retry={r.reload} />;
+  if (!r.data || r.data.anime.id !== room.anime.id) return <Skeleton h={360} r={14} />;
+  return <Preview data={r.data} requested={String(room.state.episode)} embedded publicMode roomContext={control} />;
 }
 
 function ChatBox({ code, onSent }: { code: string; onSent: () => void }) {

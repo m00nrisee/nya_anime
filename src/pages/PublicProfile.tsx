@@ -145,7 +145,7 @@ function ProfileBody({ handle }: { handle: string }) {
               </div>
             ) : null}
           </div>
-          <div className="row" style={{ gap: 8, alignSelf: 'flex-start' }}>
+          <div className="row pf-acts" style={{ gap: 8, alignSelf: 'flex-start' }}>
             {p.viewer.own ? <ShareButton kind="profile" name={p.displayName} handle={p.handle} label="Карточка профиля"
               stats={nums.map(([l, v]) => ({ label: l, value: String(v) }))} posters={[...(ov?.favorites ?? []), ...(lists?.watching ?? [])].map((f) => f.poster).slice(0, 4)} /> : null}
             {p.viewer.own ? <Link className="btn ghost sm" to="/profile">Настроить профиль</Link> : user ? (

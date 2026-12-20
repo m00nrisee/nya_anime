@@ -174,7 +174,7 @@ function ClubComposer({ slug, onPosted }: { slug: string; onPosted: () => void }
           <ComposeExtras inputRef={ref} value={text} onChange={setText} onGif={setGif} />
           {!poll ? <PollFields value={null} onChange={setPoll} /> : null}
           <span className="grow" />
-          <button className="btn primary sm" disabled={!text.trim() && !gif} aria-busy={busy}><I.send size={14} />Опубликовать</button>
+          <button className="btn primary sm" style={{ marginLeft: 'auto' }} disabled={!text.trim() && !gif} aria-busy={busy}><I.send size={14} />Опубликовать</button>
         </div>
       </div>
     </form>

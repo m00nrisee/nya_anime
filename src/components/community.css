@@ -201,9 +201,11 @@ html[data-theme='light'] .c2-spoiler { background: #fff6df; }
 .c2-list.feed > .c2-item:first-child { border-top: 0; padding-top: 4px; }
 
 /* ---------- V6: виды публикаций ---------- */
-.news-head { flex-wrap: wrap; }
-.news-head .c2-menu { margin-left: 0; }
-.news-kind { margin-left: auto; height: 24px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; background: rgb(var(--ink) / 6%); color: var(--muted); white-space: nowrap; }
+.news-head { flex-wrap: nowrap; }
+/* Автор сжимается с многоточием; метка и «…» остаются в той же строке */
+.news-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.news-head .c2-menu { margin-left: 0; flex-shrink: 0; }
+.news-kind { margin-left: auto; flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; background: rgb(var(--ink) / 6%); color: var(--muted); white-space: nowrap; }
 .news-kind.k-review { background: #ffd86b22; color: #ffe08a; }
 .news-kind.k-article { background: #7fb8ff22; color: #b5d6ff; }
 .news-kind.k-official { background: linear-gradient(90deg, var(--accent), #9c73ff); color: #fff; }

@@ -21,9 +21,10 @@ export function countdown(sec: number) {
   const d = Math.floor(sec / 86400);
   const h = Math.floor((sec % 86400) / 3600);
   const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d} д ${h} ч`;
-  if (h > 0) return `${h} ч ${String(m).padStart(2, '0')} мин`;
-  return `${m} мин`;
+  // Неразрывные пробелы: «6 д 22 ч» не разваливается на строки
+  if (d > 0) return `${d}\u00a0д\u00a0${h}\u00a0ч`;
+  if (h > 0) return `${h}\u00a0ч\u00a0${String(m).padStart(2, '0')}\u00a0мин`;
+  return `${m}\u00a0мин`;
 }
 
 export const ord = (n: number) => `${n}-я`;

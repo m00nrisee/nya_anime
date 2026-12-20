@@ -84,6 +84,10 @@
   .subnav { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; padding-bottom: 4px; margin-top: 0; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .subnav::-webkit-scrollbar { display: none; }
   .subnav a { flex-shrink: 0; height: 32px; font-size: 13px; }
+  /* Фильтры-чипы: одна строка с прокруткой вместо трёх строк */
+  .seg.seg-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; padding-bottom: 2px; }
+  .seg.seg-chips::-webkit-scrollbar { display: none; }
+  .seg.seg-chips > * { flex-shrink: 0; }
 
   /* Нижняя панель разделов */
   .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: rgb(var(--bg-rgb) / 93.3%); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--border); }
@@ -143,6 +147,11 @@
   .t-hero > div > .t-headblock, .t-hero > div > .t-meta { grid-column: 2; }
   .t-meta { align-self: start; }
   .t-actions .btn.primary { flex: 1 1 100%; }
+  /* Иконки «избранное» и «уведомления» — в одном ряду с «Оценить», а не отдельной строкой */
+  .t-actions > * { order: 5; }
+  .t-actions > .btn.primary { order: 0; }
+  .t-actions > .t-status, .t-actions > .t-ep { order: 1; }
+  .t-actions > .t-score-btn, .t-actions > .fav-btn, .t-actions > .t-bell { order: 3; }
   .order-grid { grid-template-columns: minmax(0, 1fr); }
   .guide-row { grid-template-columns: minmax(0, 1fr) auto; }
   .facts { grid-template-columns: minmax(0, 1fr); }
@@ -201,5 +210,5 @@
 
 @media (max-width: 380px) {
   .grid6, .grid5, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tabbar a { font-size: 9.5px; }
+  .tabbar a { font-size: 10px; letter-spacing: -0.01em; }
 }

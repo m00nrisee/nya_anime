@@ -115,7 +115,7 @@ export default function Calendar() {
                     title={x.title}
                     ring={on}
                     badge={hhmm(x.next)}
-                    badgeL={x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? <span className="chip red badge-l">Ты на {x.mine.episode}-й</span> : null}
+                    badgeL={x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? <span className="chip red badge-l" title={`Ты остановился на ${x.mine.episode}-й серии`}>Ты: {x.mine.episode}-я</span> : null}
                     ep={`${x.episode}-я серия${x.total && x.episode === x.total ? ', финал' : ''}${aired ? ' · вышла' : ''}`}
                     hot={aired}
                     actions={

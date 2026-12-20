@@ -59,7 +59,7 @@ export default function Journal() {
             <div key={j.id} className={'j-row ' + ACTION[j.action].cls}>
               <Poster src={j.anime.poster} alt="" style={{ width: 36, height: 50, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }} />
               <div className="grow col" style={{ gap: 3, minWidth: 0 }}>
-                {j.anime.url ? <Link className="pl-title" to={'/anime/' + j.anime.url}>{j.anime.title}</Link> : <b>{j.anime.title}</b>}
+                {j.anime.url ? <Link className="pl-title" title={j.anime.title} to={'/anime/' + j.anime.url}>{j.anime.title}</Link> : <b>{j.anime.title}</b>}
                 <span className="j-desc"><span className="j-tag">{ACTION[j.action].label}</span>{describe(j)}</span>
               </div>
               {j.restorable ? <button className="btn ghost sm" onClick={() => restore(j)}><I.refresh size={13} />Вернуть</button> : null}

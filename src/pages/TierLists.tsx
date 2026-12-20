@@ -63,7 +63,7 @@ export function TierListView() {
     <main className="wrap col" style={{ gap: 16, maxWidth: 1000, paddingTop: 20, paddingBottom: 64 }}>
       <Link className="link" to="/tierlists" style={{ alignSelf: 'flex-start' }}><I.left size={13} style={{ verticalAlign: '-2px' }} /> Все тир-листы</Link>
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
+        <div className="col grow" style={{ gap: 4, minWidth: 0, flexBasis: 260 }}>
           <h1 className="h2" style={{ margin: 0 }}>{t.title}</h1>
           {t.author ? <Link to={'/u/' + t.author.handle} className="row faint" style={{ gap: 8, fontSize: 13 }}><Avatar a={t.author} size={22} />{t.author.displayName} · {ago(t.updatedAt)}</Link> : null}
         </div>
@@ -205,7 +205,7 @@ export function TierListEditor() {
           <span className="faint" style={{ fontSize: 13 }}>{picked ? 'Теперь нажми на уровень' : 'Перетащи постер на уровень или нажми на постер, а потом на уровень. Сюда — чтобы убрать.'}</span>
           <span className="grow" />
           {picked && placed.has(picked) ? <button className="btn ghost sm" onClick={() => moveTo(null, picked)}>Убрать с полки</button> : null}
-          <input className="field" style={{ width: 200 }} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={isChars ? 'Найти персонажа' : 'Найти в списке'} aria-label={isChars ? 'Найти персонажа' : 'Найти в своём списке'} />
+          <input className="field" style={{ flex: '1 1 200px', maxWidth: 320 }} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={isChars ? 'Найти персонажа' : 'Найти в списке'} aria-label={isChars ? 'Найти персонажа' : 'Найти в своём списке'} />
         </div>
         {entries.error ? <ErrorBox text={entries.error} retry={entries.reload} /> : null}
         {!entries.data && !entries.error ? <Skeleton h={120} r={12} /> : null}

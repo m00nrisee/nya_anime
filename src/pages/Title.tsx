@@ -182,12 +182,12 @@ export default function Title() {
               {user ? <RecommendButton animeId={a.id} title={a.title} /> : null}
               {showWatch ? <WatchTogetherButton animeId={a.id} episode={Math.max(1, Math.min(entry && !single ? ep + 1 : 1, total || 9999))} /> : null}
               {entry ? (
-                <button className="icon-btn" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления о сериях включены' : 'Уведомления о сериях выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>
+                <button className="icon-btn t-bell" aria-label={entry.notify ? 'Не присылать уведомления о сериях' : 'Присылать уведомления о сериях'} title={entry.notify ? 'Уведомления о сериях включены' : 'Уведомления о сериях выключены'} onClick={() => save({ notify: !entry.notify }, entry.notify ? 'Уведомления о сериях выключены' : 'Уведомления о сериях включены')} style={{ color: entry.notify ? 'var(--accent-soft)' : undefined }}>
                   <I.bell />
                 </button>
               ) : null}
             </div>
-            {next ? <div className="t-next"><I.clock size={15} />{(a.episodes!.aired || 0) + 1}-я серия через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b><span className="muted">· {fmtDate(next)}, {hhmm(next)}</span></div> : null}
+            {next ? <div className="t-next"><I.clock size={15} /><span>{(a.episodes!.aired || 0) + 1}-я серия через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b> <span className="muted nowrap">· {fmtDate(next)}, {hhmm(next)}</span></span></div> : null}
             {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 13 }}>Почему бросил: {entry.dropReason}</div> : null}
             <SpoilerGate enabled={readStrictSpoilers()} label="Описание"><About a={a} /></SpoilerGate>
           </div>
@@ -231,7 +231,7 @@ function StatusMenu({ entry, onPick, onRemove }: { entry: Entry | null; onPick: 
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div ref={ref} className="t-status" style={{ position: 'relative' }}>
       <button className={'btn ' + (entry ? 'status-on' : 'ghost')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {entry ? <><I.check size={15} />{STATUS_LABEL[entry.status]}</> : <><I.plus size={15} />В список</>}
         <I.chevron size={14} style={{ opacity: 0.7 }} />
@@ -257,7 +257,7 @@ function EpisodeInput({ value, max, onSave, onPlus }: { value: number; max: numb
     else setV(String(value));
   };
   return (
-    <label className="row" style={{ gap: 8, height: 40, padding: '0 6px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
+    <label className="row t-ep" style={{ gap: 8, height: 40, padding: '0 6px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
       Серия
       <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
       <span className="muted">из {max || '?'}</span>
@@ -316,7 +316,7 @@ function TitleDetails({ a, episode, single, skipFillers }: { a: AnimeFull; episo
   return (
     <>
       {!single ? <Fold id="t-guide" store="t-guide" title="Серии" icon={<I.list size={17} />} hint="гайд, филлеры и что пропустить"><GuideCard anime={a} episode={episode} g={g} rebuild={rebuild} skipFillers={skipFillers} /></Fold> : null}
-      {a.viewingOrder.length > 1 ? <Fold id="t-order" store="t-order" title="Порядок просмотра" icon={<I.layers size={17} />} hint={a.viewingOrder.length + ' частей'}><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></Fold> : null}
+      {a.viewingOrder.length > 1 ? <Fold id="t-order" store="t-order" title="Порядок просмотра" icon={<I.layers size={17} />} hint={a.viewingOrder.length + ' ' + plural(a.viewingOrder.length, 'часть', 'части', 'частей')}><SpoilerGate enabled={strict} label="Порядок просмотра"><Order a={a} guide={g.data?.guide?.animeId === a.id ? g.data.guide : undefined} loading={g.loading} rebuild={user?.role === 'admin' ? rebuild : undefined} /></SpoilerGate></Fold> : null}
     </>
   );
 }

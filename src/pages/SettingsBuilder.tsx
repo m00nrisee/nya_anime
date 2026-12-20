@@ -1,10 +1,11 @@
 // Конструктор оформления: форма, кнопки, карточки, шрифт, свой цвет и порядок блоков главной.
 // Все варианты — из заранее заданного списка: никакого своего CSS или HTML, это безопасно для всех.
-import { useRef, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { I } from '../components/ui';
 import { setPrefs, usePrefs } from '../lib/prefs';
-import { DEFAULT_UI, HOME_BLOCKS, accentMain, type BtnShape, type BtnStyle, type CardStyle, type HomeBlock, type Radius, type Typeface, type UiPrefs } from '../../shared/uiPrefs';
+import { DEFAULT_UI, accentMain, type BtnShape, type BtnStyle, type CardStyle, type Radius, type Typeface } from '../../shared/uiPrefs';
 import { SetCard } from './SettingsCard';
+import { HomeEditor } from '../components/HomeEditor';
 
 function Choice<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; label: string; prev?: ReactNode }[]; onPick: (v: T) => void }) {
   return (
@@ -93,47 +94,10 @@ export function BuilderSettings() {
   );
 }
 
-/** Порядок и видимость блоков главной: перетаскивание мышью или стрелками. */
 export function HomeBlocksSettings() {
-  const p = usePrefs();
-  const [drag, setDrag] = useState<HomeBlock | null>(null);
-  const [over, setOver] = useState<HomeBlock | null>(null);
-  const live = useRef<HTMLSpanElement>(null);
-  const label = (id: HomeBlock) => HOME_BLOCKS.find((b) => b.id === id)!.label;
-  const hidden = new Set(p.homeHidden);
-  const save = (order: HomeBlock[], patch: Partial<UiPrefs> = {}) => setPrefs({ homeOrder: order, ...patch });
-  const move = (id: HomeBlock, to: number) => {
-    const o = p.homeOrder.filter((x) => x !== id);
-    o.splice(Math.max(0, Math.min(o.length, to)), 0, id);
-    save(o);
-    if (live.current) live.current.textContent = `«${label(id)}» — место ${o.indexOf(id) + 1} из ${o.length}`;
-  };
-  const toggle = (id: HomeBlock) => setPrefs({ homeHidden: hidden.has(id) ? p.homeHidden.filter((x) => x !== id) : [...p.homeHidden, id] });
   return (
-    <SetCard title="Главная страница" sub="Перетащи блоки в нужном порядке, лишние — скрой" icon={<I.grid size={18} />}>
-      <ol className="bd-blocks" aria-label="Блоки главной">
-        <li className="bd-block fixed"><span className="bd-grip" aria-hidden="true"><I.lock size={14} /></span><b>Смотрю сейчас</b><span className="faint" style={{ fontSize: 12 }}>всегда сверху</span></li>
-        {p.homeOrder.map((id, i) => (
-          <li key={id} className={'bd-block' + (drag === id ? ' dragging' : '') + (over === id && drag && drag !== id ? ' over' : '') + (hidden.has(id) ? ' off' : '')}
-            draggable onDragStart={(e) => { setDrag(id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); }}
-            onDragOver={(e) => { e.preventDefault(); if (over !== id) setOver(id); }}
-            onDragEnd={() => { setDrag(null); setOver(null); }}
-            onDrop={(e) => { e.preventDefault(); if (drag && drag !== id) move(drag, p.homeOrder.indexOf(id)); setDrag(null); setOver(null); }}>
-            <span className="bd-grip" aria-hidden="true"><I.drag size={16} /></span>
-            <span className="bd-num">{i + 1}</span>
-            <b className="grow">{label(id)}</b>
-            <button type="button" className="c2-act icon" aria-label={`Выше: ${label(id)}`} disabled={i === 0} onClick={() => move(id, i - 1)}><I.up size={15} /></button>
-            <button type="button" className="c2-act icon" aria-label={`Ниже: ${label(id)}`} disabled={i === p.homeOrder.length - 1} onClick={() => move(id, i + 1)}><I.down size={15} /></button>
-            <button type="button" className="c2-act icon" aria-pressed={!hidden.has(id)} aria-label={(hidden.has(id) ? 'Показать: ' : 'Скрыть: ') + label(id)} title={hidden.has(id) ? 'Показать' : 'Скрыть'} onClick={() => toggle(id)}>
-              {hidden.has(id) ? <I.eyeOff size={15} /> : <I.eye size={15} />}
-            </button>
-          </li>
-        ))}
-      </ol>
-      <span ref={live} className="sr-only" aria-live="polite" />
-      {p.homeOrder.join() !== DEFAULT_UI.homeOrder.join() || p.homeHidden.length ? (
-        <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => save([...DEFAULT_UI.homeOrder], { homeHidden: [] })}><I.undo size={14} />Как было</button>
-      ) : null}
+    <SetCard title="Главная страница" sub="Добавляй блоки, убирай лишние и перетаскивай в нужном порядке" icon={<I.grid size={18} />}>
+      <HomeEditor />
     </SetCard>
   );
 }

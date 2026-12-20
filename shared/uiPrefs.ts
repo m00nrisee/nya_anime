@@ -11,19 +11,28 @@ export type BtnStyle = 'gradient' | 'solid' | 'outline';
 export type CardStyle = 'soft' | 'solid' | 'outline' | 'glass';
 export type Typeface = 'sans' | 'rounded' | 'serif' | 'mono';
 
-/** Блоки главной, которые можно переставлять и скрывать. Слайдер «Смотрю сейчас» всегда сверху. */
+/** Блоки главной: их можно добавлять, убирать и переставлять. Слайдер «Смотрю сейчас» всегда сверху. */
 export const HOME_BLOCKS = [
-  { id: 'continue', label: 'Продолжить просмотр' },
-  { id: 'news', label: 'Новое на Nya' },
-  { id: 'schedule', label: 'Сегодня в эфире' },
-  { id: 'ongoing', label: 'Онгоинги' },
-  { id: 'planned', label: 'В планах' },
-  { id: 'top', label: 'Популярное' },
-  { id: 'personal', label: 'Подборки для тебя' },
-  { id: 'friends', label: 'Друзья смотрят' },
+  { id: 'ongoing', label: 'Онгоинги', hint: 'Что выходит сейчас, по популярности' },
+  { id: 'schedule', label: 'Расписание', hint: 'Серии сегодня, завтра и послезавтра' },
+  { id: 'news', label: 'Новости', hint: 'Свежие публикации: от команды сайта и зрителей' },
+  { id: 'planned', label: 'В планах', hint: 'Твой список «В планах»' },
+  { id: 'top', label: 'Популярное', hint: 'Самое просматриваемое' },
+  { id: 'continue', label: 'Продолжить просмотр', hint: 'Остальные тайтлы из «Смотрю»' },
+  { id: 'personal', label: 'Подборки для тебя', hint: 'Рекомендации по твоему списку' },
+  { id: 'friends', label: 'Друзья смотрят', hint: 'Что отмечали друзья и что советуют' },
+  { id: 'announces', label: 'Анонсы', hint: 'Тайтлы, которые скоро выйдут' },
+  { id: 'season', label: 'Сезон: ждём больше всего', hint: 'Голоса «Буду смотреть» этого сезона' },
+  { id: 'charweek', label: 'Персонаж недели', hint: 'Лидеры голосования этой недели' },
+  { id: 'challenges', label: 'Мои челленджи', hint: 'Прогресс недели и месяца' },
+  { id: 'reviews', label: 'Рецензии и статьи', hint: 'Свежие рецензии и статьи зрителей' },
 ] as const;
 export type HomeBlock = (typeof HOME_BLOCKS)[number]['id'];
 const HOME_IDS = HOME_BLOCKS.map((b) => b.id) as HomeBlock[];
+/** Главная по умолчанию. Остальные блоки добавляются вручную. */
+export const DEFAULT_HOME: HomeBlock[] = ['ongoing', 'schedule', 'news', 'planned', 'top'];
+/** Как было до версии с добавлением блоков: показывались все восемь в этом порядке. */
+const LEGACY_ORDER: HomeBlock[] = ['continue', 'news', 'schedule', 'ongoing', 'planned', 'top', 'personal', 'friends'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export interface UiPrefs {
@@ -54,8 +63,8 @@ export interface UiPrefs {
   cards: CardStyle;
   /** Только системные шрифты — ничего не грузится со сторонних сайтов. */
   typeface: Typeface;
-  homeOrder: HomeBlock[];
-  homeHidden: HomeBlock[];
+  /** Блоки главной по порядку: только те, что показываются. */
+  home: HomeBlock[];
   /** Трекер: «+1» перепрыгивает известные филлеры (они засчитываются как пропущенные). */
   skipFillers: boolean;
   /** Ночной лимит серий (23:00–05:00), 0 — выключен. */
@@ -66,7 +75,7 @@ export const NIGHT_LIMITS = [0, 1, 2, 3, 4, 5, 6, 8, 10] as const;
 export const DEFAULT_UI: UiPrefs = {
   theme: 'dark', accent: 'coral', backdrop: 'poster', font: 'md', compact: false, reduceMotion: false,
   holiday: true, profanity: true, hideExtras: false, hideComments: false, hideRatings: false, lang: 'ru',
-  accentHex: '', radius: 'soft', btnShape: 'pill', btnStyle: 'gradient', cards: 'soft', typeface: 'sans', homeOrder: [...HOME_IDS], homeHidden: [], skipFillers: false, nightLimit: 0,
+  accentHex: '', radius: 'soft', btnShape: 'pill', btnStyle: 'gradient', cards: 'soft', typeface: 'sans', home: [...DEFAULT_HOME], skipFillers: false, nightLimit: 0,
 };
 
 export const ACCENTS: Record<Accent, { label: string; main: string; soft: string; pale: string }> = {
@@ -81,8 +90,15 @@ export const ACCENTS: Record<Accent, { label: string; main: string; soft: string
 const pick = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const blocks = (v: unknown): HomeBlock[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is HomeBlock => HOME_IDS.includes(x)))] : []);
-/** Порядок: известные блоки без повторов, недостающие — в конец (новые блоки появятся сами). */
-export const readHomeOrder = (v: unknown): HomeBlock[] => { const o = blocks(v); return [...o, ...HOME_IDS.filter((x) => !o.includes(x))]; };
+/** Блоки главной. Старые настройки (homeOrder + homeHidden) переносятся, только если человек их менял;
+ *  иначе — новая главная по умолчанию. */
+export function readHome(v: any): HomeBlock[] {
+  if (Array.isArray(v.home)) return blocks(v.home);
+  const order = blocks(v.homeOrder), hidden = blocks(v.homeHidden);
+  const full = [...order, ...LEGACY_ORDER.filter((x) => !order.includes(x))];
+  const changed = hidden.length > 0 || (order.length > 0 && full.join() !== LEGACY_ORDER.join());
+  return changed ? full.filter((x) => !hidden.includes(x)) : [...DEFAULT_HOME];
+}
 
 /** Мягкое чтение: неизвестные значения заменяются стандартными. */
 export function readUiPrefs(raw: unknown): UiPrefs {
@@ -108,8 +124,7 @@ export function readUiPrefs(raw: unknown): UiPrefs {
     btnStyle: pick(v.btnStyle, ['gradient', 'solid', 'outline'] as const, DEFAULT_UI.btnStyle),
     cards: pick(v.cards, ['soft', 'solid', 'outline', 'glass'] as const, DEFAULT_UI.cards),
     typeface: pick(v.typeface, ['sans', 'rounded', 'serif', 'mono'] as const, DEFAULT_UI.typeface),
-    homeOrder: readHomeOrder(v.homeOrder),
-    homeHidden: blocks(v.homeHidden),
+    home: readHome(v),
     skipFillers: bool(v.skipFillers, DEFAULT_UI.skipFillers),
     nightLimit: (NIGHT_LIMITS as readonly number[]).includes(v.nightLimit) ? v.nightLimit : DEFAULT_UI.nightLimit,
   };

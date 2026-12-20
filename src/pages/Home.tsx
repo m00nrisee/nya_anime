@@ -3,12 +3,12 @@ import type { HomeBlock } from '../../shared/uiPrefs';
 import { usePrefs } from '../lib/prefs';
 import { Link } from 'react-router-dom';
 import type { AnimeCard, Entry, Guide, ScheduleItem } from '../../shared/types';
-import type { NewsPage } from '../../shared/news';
-import { OFFICIAL_TAGS } from '../../shared/news';
 import '../components/community.css';
 import { watchLink } from '../lib/watchLink';
 import { ArcBar, arcLine } from '../components/ArcBar';
-import { Ambient, ErrorBox, I, Poster, Skeleton, useLoad } from '../components/ui';
+import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, useLoad } from '../components/ui';
+import { AnnouncesRow, ChallengesBlock, CharWeekBlock, NewsBlock, ReviewsBlock, SeasonBlock } from '../components/HomeBlocks';
+import { HomeEditor } from '../components/HomeEditor';
 import { PCard, SecHead } from '../components/layout';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -44,9 +44,8 @@ function MyHome() {
   const list = useMemo(() => [...(entries.data?.items || [])].sort((a, b) => b.updatedAt - a.updatedAt), [entries.data]);
 
   const prefs = usePrefs();
-  const order = prefs.homeOrder;
-  const hidden = new Set(prefs.homeHidden);
-  // Блоки главной: порядок и видимость выбираются в настройках оформления
+  const [tune, setTune] = useState(false);
+  // Блоки главной: какие показывать и в каком порядке — выбирает сам человек (кнопка внизу или настройки)
   const blocks: Record<HomeBlock, ReactNode> = {
     continue: list.length > 1 ? (
       <section className="sec">
@@ -56,7 +55,7 @@ function MyHome() {
         </div>
       </section>
     ) : null,
-    news: <OfficialNews />,
+    news: <NewsBlock />,
     schedule: <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} mineFirst />,
     ongoing: <OngoingRow />,
     planned: planned.data?.items.length ? (
@@ -72,6 +71,11 @@ function MyHome() {
     top: <TopRow />,
     personal: <PersonalHome />,
     friends: <><FriendRecs /><FriendsWatching /></>,
+    announces: <AnnouncesRow />,
+    season: <SeasonBlock />,
+    charweek: <CharWeekBlock />,
+    challenges: <ChallengesBlock />,
+    reviews: <ReviewsBlock />,
   };
 
   return (
@@ -94,8 +98,15 @@ function MyHome() {
         ) : null}
         {list.length ? <Slider items={list.slice(0, 6)} smap={smap} nowSec={nowSec} /> : null}
 
-        {order.filter((b) => !hidden.has(b)).map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
-        <Link className="home-tune" to="/settings#s-home"><I.drag size={14} />Настроить главную</Link>
+        {prefs.home.map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
+        <button type="button" className="home-tune" onClick={() => setTune(true)}><I.grid size={14} />Настроить главную: добавить или убрать блоки</button>
+        {tune ? (
+          <Modal onClose={() => setTune(false)} label="Настроить главную" title="Настроить главную" size="md">
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Порядок меняется стрелками или перетаскиванием. Изменения видны сразу и сохраняются в аккаунте.</p>
+            <HomeEditor />
+            <div className="row modal-actions"><button className="btn primary" onClick={() => setTune(false)}>Готово</button></div>
+          </Modal>
+        ) : null}
       </main>
     </div>
   );
@@ -237,28 +248,6 @@ function DaySchedule({ sched, error, reload, mineFirst }: { sched: Sched | null;
 
 type Card = AnimeCard & { mine: { status: string; episode: number } | null };
 
-/** Официальные новости модерации: что нового на сайте. Блок отличается от пользовательских новостей. */
-function OfficialNews() {
-  const r = useLoad(() => api.get<NewsPage>('/api/news' + qs({ kind: 'official', limit: 3 })), []);
-  const items = r.data?.items ?? [];
-  if (!items.length) return null;
-  return (
-    <section className="sec">
-      <SecHead icon={<I.megaphone size={16} />} tone="amber" title="Новое на Nya" to="/news?tab=official" side={<span className="sec-note"><I.shield size={13} style={{ verticalAlign: '-2px' }} /> От команды сайта</span>} />
-      <div className="official-strip">
-        {items.map((n) => (
-          <Link key={n.id} to={'/news/' + n.id} className={'official-item' + (n.cover ? ' has-cover' : '')}>
-            {n.cover ? <img className="official-cover" src={n.cover} alt="" loading="lazy" decoding="async" /> : null}
-            <span className="row"><span className="news-kind k-official" style={{ marginLeft: 0 }}>{n.tag ? OFFICIAL_TAGS[n.tag] : 'Официально'}</span>{ago(n.createdAt)}</span>
-            <b>{n.title}</b>
-            <p>{n.body}</p>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /** Онгоинги: что выходит сейчас, по популярности на Yummy. Лента с прокруткой, у каждой — сколько серий вышло и когда следующая. */
 function OngoingRow() {
   const r = useLoad(() => api.get<{ items: Card[] }>('/api/anime/catalog' + qs({ sort: 'popular', status: 'ongoing', limit: 18 })), []);
@@ -368,9 +357,9 @@ function GuestHome() {
             </Link>
           ) : <span />}
         </section>
-        <OfficialNews />
         <OngoingRow />
         <DaySchedule sched={sched.data} error={sched.error} reload={sched.reload} />
+        <NewsBlock />
         <TopRow />
       </main>
     </div>

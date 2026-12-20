@@ -402,3 +402,44 @@ button.c2-badge.ep:hover { color: var(--hi, var(--text)); background: var(--pill
 .c2-tools.crowded .c2-ep-sel { max-width: 170px; height: 30px; padding: 0 26px 0 10px; }
 .c2-tools.crowded > .btn { flex: none; }
 @media (max-width: 560px) { .c2-tools.crowded { flex-wrap: wrap; } }
+
+/* Главная: новости и рецензии карточками с обложкой */
+.hn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.hn-card { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); background: var(--card); transition: transform var(--t-mid) var(--ease), border-color var(--t-mid); min-width: 0; }
+.hn-card:hover { transform: translateY(-3px); border-color: var(--border-hover); }
+.hn-card.k-official { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.hn-cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surf-2); }
+.hn-poster { object-position: center 25%; }
+.hn-blank { display: grid; place-items: center; color: var(--accent-soft); background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 65%), var(--surf-2); }
+.hn-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; min-width: 0; flex: 1; }
+.hn-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.hn-meta .news-kind { margin-left: 0; }
+.hn-score { color: var(--yellow); font-size: 12px; }
+.hn-title { font-size: 15px; line-height: 1.3; }
+.hn-text { font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.hn-by { margin-top: auto; font-size: 12px; }
+/* Персонаж недели */
+.hcw { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.hcw-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); min-width: 0; transition: border-color var(--t-mid); }
+.hcw-item:hover { border-color: var(--border-hover); }
+.hcw-item.first { border-color: color-mix(in srgb, var(--yellow) 55%, transparent); background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--yellow) 14%, transparent), transparent 60%), var(--card); }
+.hcw-item img { width: 44px; height: 56px; border-radius: 9px; object-fit: cover; flex: none; background: var(--surf-2); }
+.hcw-item .faint { font-size: 12px; }
+.hcw-rank { width: 20px; flex: none; display: grid; place-items: center; font-weight: 800; color: var(--faint); }
+.hcw-item.first .hcw-rank { color: var(--yellow); }
+.hcw-votes { margin-left: auto; font-size: 14px; }
+.hcw-empty { display: flex; align-items: center; gap: 12px; padding: 16px 18px; color: var(--text-2); }
+.hcw-empty svg:first-child { color: var(--yellow); }
+.hcw-empty svg:last-child { margin-left: auto; }
+/* Челленджи */
+.hch { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.hch-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); min-width: 0; }
+.hch-item:hover { border-color: var(--border-hover); }
+.hch-item .faint { font-size: 12px; flex: none; }
+.hch-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--line); color: var(--accent-soft); }
+.hch-item.done .hch-ico { background: var(--green-bg, #08261a); color: var(--green); }
+.hch-bar { height: 6px; border-radius: 99px; background: rgb(var(--ink) / 8%); overflow: hidden; }
+.hch-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-soft)); }
+.hch-item.done .hch-bar i { background: var(--green); }
+@media (max-width: 1000px) { .hn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .hn-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 4px; } .hn-grid::-webkit-scrollbar { display: none; } .hn-card { flex: 0 0 78%; scroll-snap-align: start; } }

@@ -3,7 +3,7 @@ import {Select} from './ds';
 import {selectPreviewTrack} from '../lib/watchPreview';
 import type {PlaybackCatalog} from '../../shared/playback';
 import type {PlaybackSource} from '../../shared/playbackSource';
-import {creditFinalSeconds,remainingStorySeconds,NEXT_EPISODE_SECONDS,playbackResumePoint,type PlaybackCheckpoint} from '../../shared/playbackProgress';
+import {creditFinalSeconds,remainingStorySeconds,NEXT_EPISODE_SECONDS,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {PlayerPreferences} from '../../shared/playerPreferences';
 import {validVideoDuration,type SkipTimesResult,type SkipSegment} from '../../shared/skipTimes';
 import {api,ApiError} from '../lib/api';
@@ -11,6 +11,7 @@ import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
 import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment} from '../lib/kodikSession';
 
+import {savedResume,advanceSavedResume,retrySavedResume} from '../lib/kodikAutoResume';
 import {readLocalResume,saveLocalResume,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
 import {syncedPosition,type RoomSync} from '../lib/playerRoom';
 import {initialContentEvidence,observeRoomContent,roomContentReady,roomTransport,roomContentMatches,nativeRoomPlay,nativeRoomSeek,isRoomSeekEcho,type RoomSeekEcho} from '../lib/roomPlaybackSync';
@@ -42,7 +43,9 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest});latest.current={prefs,onPrefs,onCheckpoint,onEnd,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest};
  const roomGrace=useRef(0),lastReadyAt=useRef(0),lastWaitReport=useRef(-10000);
  const seekEcho=useRef<RoomSeekEcho|null>(null),pauseEcho=useRef(-10000),playEcho=useRef(-10000),nativeRequestAt=useRef(-10000),nativePlayIntent=useRef<number|null>(null);
- const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
+ const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef<number|null>(null),autoResumeSent=useRef(false);
+ const savedPending=useRef(roomActive?null:savedResume(previous));
+ const resumePending=()=>savedPending.current!==null||resumeOffered.current!==null;
  const [resumeFailed,setResumeFailed]=useState(false);
  const [times,setTimes]=useState<SkipTimesResult|null>(null);
  const latestTimes=useRef(times);latestTimes.current=times;
@@ -88,16 +91,16 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     ?acceptKodikNativeSkip(observed.current,event.label,known.segments,at):reduceKodikSession(observed.current,event,at);
    if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
     // A new identity or montage cannot use a previously offered position.
-    resumeOffered.current=0;autoResumeSent.current=false;resumeAttempts.current=0;restored.current=true;finished.current=false;prefsApplied.current=false;attempted.current.clear();retried.current.clear();resumeSentAt.current=0;
+    resumeOffered.current=null;autoResumeSent.current=false;resumeAttempts.current=0;restored.current=true;finished.current=false;prefsApplied.current=false;attempted.current.clear();retried.current.clear();resumeSentAt.current=0;
    }
    if(next.confirmed&&next.duration!==null&&!restored.current){
     restored.current=true;
-    resumeOffered.current=playbackResumePoint(previous,next.duration);next=restoreKodikCoverage(next,previous);
+    if(!savedPending.current)next=restoreKodikCoverage(next,previous);
    }
    const ctx=latest.current;
    let resumed=false;
    if(!ctx.roomActive&&ctx.seekTarget?.episode===source.episode&&ctx.seekTarget.nonce!==seenTarget.current&&next.confirmed&&next.duration!==null){
-    seenTarget.current=ctx.seekTarget.nonce;resumeOffered.current=Math.min(ctx.seekTarget.t,Math.max(0,next.duration-.1));autoResumeSent.current=true;resumeAttempts.current=1;resumeSentAt.current=at;send({method:'seek',seconds:resumeOffered.current});ctx.onSeekHandled(ctx.seekTarget.nonce);resumed=true;
+    seenTarget.current=ctx.seekTarget.nonce;resumeOffered.current=Math.min(ctx.seekTarget.t,Math.max(0,next.duration-.1));if(savedPending.current)next=restoreKodikCoverage(next,previous);savedPending.current=null;setResumeFailed(false);autoResumeSent.current=true;resumeAttempts.current=1;resumeSentAt.current=at;send({method:'seek',seconds:resumeOffered.current});ctx.onSeekHandled(ctx.seekTarget.nonce);resumed=true;
    }
    if(ctx.roomActive&&ctx.room?.room.state.episode===source.episode){
     const rs=ctx.room, shared=rs.room.state;
@@ -156,16 +159,23 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
       roomSentAt.current=at;send({method:'seek',seconds:point});resumed=true;
      }
     }
-    resumeOffered.current=0;
-   }else if(!resumed&&!ctx.roomActive&&next.confirmed&&next.duration!==null&&resumeOffered.current>0){
+    resumeOffered.current=null;savedPending.current=null;setResumeFailed(false);
+   }else if(!resumed&&!ctx.roomActive&&next.confirmed&&next.duration!==null&&resumeOffered.current!==null){
     const point=resumeOffered.current;
     if(autoResumeSent.current&&(event.type==='seek'||event.type==='time'||event.type==='position')&&Math.abs((next.checkpoint?.position??-100)-point)<=3){
-     resumeOffered.current=0;setResumeFailed(false);
+     resumeOffered.current=null;setResumeFailed(false);
     }else if((next.playing||event.type==='time'||event.type==='seek')&&resumeAttempts.current<4&&(!autoResumeSent.current||at-resumeSentAt.current>=1800)){
      autoResumeSent.current=true;resumeAttempts.current++;resumeSentAt.current=at;resumed=true;send({method:'seek',seconds:point});
     }else if(resumeAttempts.current>=4&&at-resumeSentAt.current>=3000)setResumeFailed(true);
    }
-   if(!resumed&&!resumeOffered.current&&(!ctx.roomActive||ctx.room?.room.host&&ctx.room.room.state.playing&&roomContentReady(contentEvidence.current,at)&&!roomPending.current)&&event.type==='time'){
+   if(!ctx.roomActive&&!resumed&&savedPending.current){
+    const result=advanceSavedResume(savedPending.current,event,next,at);
+    savedPending.current=result.pending;
+    if(result.seek!==undefined){send({method:'seek',seconds:result.seek});resumed=true;}
+    if(!result.pending){next=restoreKodikCoverage(next,previous);setResumeFailed(false);}
+    else setResumeFailed(result.pending.failed);
+   }
+   if(!resumed&&!resumePending()&&(!ctx.roomActive||ctx.room?.room.host&&ctx.room.room.state.playing&&roomContentReady(contentEvidence.current,at)&&!roomPending.current)&&event.type==='time'){
     const candidate=automaticKodikSegment(next,known?.state==='available'?known:null,latest.current.prefs,attempted.current);
     if(candidate){
      const requested=requestKodikSkip(next,candidate.segment,at);
@@ -176,13 +186,13 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
    if(next.confirmed&&event.type==='speed'){if(ctx.roomActive){if(event.speed!==1)send({method:'speed',speed:1});}else ctx.onPrefs({rate:event.speed});}
-   if(next.confirmed&&next.checkpoint&&!finished.current&&!resumeOffered.current&&!resumed&&(!ctx.roomActive||roomContentMatches(contentEvidence.current,next))&&['time','position','seek','pause'].includes(event.type)){
+   if(next.confirmed&&next.checkpoint&&!finished.current&&!resumePending()&&!resumed&&(!ctx.roomActive||roomContentMatches(contentEvidence.current,next))&&['time','position','seek','pause'].includes(event.type)){
     ctx.onCheckpoint(next.checkpoint,event.type==='pause',watchSample());
     if(at-lastEmit.current>=5000){lastEmit.current=at;window.dispatchEvent(new CustomEvent('nya:player-time',{detail:{episode:source.episode,t:next.checkpoint.position}}));}
    }
-   if(next.endedEvent&&next.checkpoint&&!finished.current&&(!ctx.roomActive||ctx.room?.room.state.playing&&roomContentMatches(priorEvidence,next)&&(roomContentReady(priorEvidence,at)||before.pendingSkip?.acknowledged))){finished.current=true;latest.current.onEnd(next.checkpoint,watchSample());}
+   if(next.endedEvent&&next.checkpoint&&!finished.current&&!resumePending()&&(!ctx.roomActive||ctx.room?.room.state.playing&&roomContentMatches(priorEvidence,next)&&(roomContentReady(priorEvidence,at)||before.pendingSkip?.acknowledged))){finished.current=true;latest.current.onEnd(next.checkpoint,watchSample());}
   };
-  window.addEventListener('message',receive);return()=>{window.removeEventListener('message',receive);const cp=current.current.checkpoint;if(current.current.confirmed&&cp&&!finished.current&&!resumeOffered.current&&(!latest.current.roomActive||roomContentMatches(contentEvidence.current,current.current)))latest.current.onCheckpoint(cp,true,watchSample());};
+  window.addEventListener('message',receive);return()=>{window.removeEventListener('message',receive);const cp=current.current.checkpoint;if(current.current.confirmed&&cp&&!finished.current&&!resumePending()&&(!latest.current.roomActive||roomContentMatches(contentEvidence.current,current.current)))latest.current.onCheckpoint(cp,true,watchSample());};
  },[source.origin]);
  useEffect(()=>{
   if(!room||room.room.state.episode!==source.episode)return;
@@ -213,10 +223,10 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  useEffect(()=>{
   if(!seekTarget||seekTarget.episode!==source.episode||roomActive)return;
   const s=current.current;if(!s.confirmed||s.duration===null||seenTarget.current===seekTarget.nonce)return;
-  seenTarget.current=seekTarget.nonce;resumeOffered.current=Math.min(seekTarget.t,Math.max(0,s.duration-.1));resumeAttempts.current=1;autoResumeSent.current=true;resumeSentAt.current=performance.now();send({method:'seek',seconds:resumeOffered.current});onSeekHandled(seekTarget.nonce);
+  seenTarget.current=seekTarget.nonce;if(savedPending.current){current.current=restoreKodikCoverage(s,previous);setSession(current.current);}savedPending.current=null;setResumeFailed(false);resumeOffered.current=Math.min(seekTarget.t,Math.max(0,s.duration-.1));resumeAttempts.current=1;autoResumeSent.current=true;resumeSentAt.current=performance.now();send({method:'seek',seconds:resumeOffered.current});onSeekHandled(seekTarget.nonce);
  },[seekTarget,source.episode,roomActive,session.confirmed,session.duration]);
  useEffect(()=>{
-  const flush=()=>{const s=current.current;if(s.confirmed&&s.checkpoint&&!finished.current&&!resumeOffered.current&&(!latest.current.roomActive||roomContentMatches(contentEvidence.current,s)))latest.current.onCheckpoint(s.checkpoint,true,watchSample());};
+  const flush=()=>{const s=current.current;if(s.confirmed&&s.checkpoint&&!finished.current&&!resumePending()&&(!latest.current.roomActive||roomContentMatches(contentEvidence.current,s)))latest.current.onCheckpoint(s.checkpoint,true,watchSample());};
   const hidden=()=>{if(document.visibilityState==='hidden')flush();};
   window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hidden);
   return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hidden);};
@@ -231,7 +241,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   return()=>window.clearTimeout(timer);
  },[requestedAt]);
  const duration=session.duration;
- const nextReady=(!roomActive||room?.room.host&&room.room.state.playing&&roomContentMatches(contentEvidence.current,session)&&contentEvidence.current.stable)&&canAdvance&&session.confirmed&&!session.endedEvent&&!session.pendingSkip&&!!session.checkpoint&&duration!==null&&session.checkpoint.position<duration&&remainingStorySeconds(session.checkpoint.position,duration,verifiedSegments(times,duration))<=NEXT_EPISODE_SECONDS;
+ const nextReady=(!roomActive||room?.room.host&&room.room.state.playing&&roomContentMatches(contentEvidence.current,session)&&contentEvidence.current.stable)&&canAdvance&&!resumePending()&&session.confirmed&&!session.endedEvent&&!session.pendingSkip&&!!session.checkpoint&&duration!==null&&session.checkpoint.position<duration&&remainingStorySeconds(session.checkpoint.position,duration,verifiedSegments(times,duration))<=NEXT_EPISODE_SECONDS;
  const embedUrl=new URL(source.url);embedUrl.searchParams.set('hide_selectors','true');
  useEffect(()=>{
   setTimes(null);latestTimes.current=null;if(!session.confirmed||!validVideoDuration(duration))return;
@@ -250,7 +260,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
    {nextReady?<button type="button" className="watch-next-overlay" onClick={()=>{
-    const s=current.current;if(finished.current||!canAdvance||!s.confirmed||!s.checkpoint||s.pendingSkip||s.endedEvent)return;
+    const s=current.current;if(finished.current||resumePending()||!canAdvance||!s.confirmed||!s.checkpoint||s.pendingSkip||s.endedEvent)return;
     const segments=verifiedSegments(latestTimes.current,s.duration);
     const cp=creditFinalSeconds(s.checkpoint,segments);if(!cp)return;
     const observedCp=observed.current.checkpoint?creditFinalSeconds(observed.current.checkpoint,segments):null;
@@ -259,8 +269,9 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    }}>Следующая серия →</button>:null}
   </div>
   {roomActive&&room?.room.state.playing&&session.confirmed&&!session.playing&&!session.endedEvent?<small className="muted" role="status">Проверяем воспроизведение…</small>:null}
-  {resumeFailed?<button className="btn ghost sm" onClick={()=>{resumeAttempts.current=0;autoResumeSent.current=false;setResumeFailed(false);send({method:'seek',seconds:resumeOffered.current});}}>Повторить восстановление позиции</button>:null}
-  {session.confirmed&&duration!==null?<PlayerMoments animeId={source.animeId} episode={source.episode} duration={duration} position={session.checkpoint?.position??0} onSeek={point=>{if(!roomActive)send({method:'seek',seconds:point});else if(room?.room.host&&(room.room.state.playing||room.room.pause.canResume))onRoomAction({position:point});}}/>:null}
+  {resumeFailed?<button className="btn ghost sm" onClick={()=>{if(savedPending.current)savedPending.current=retrySavedResume(savedPending.current);else{resumeAttempts.current=0;autoResumeSent.current=false;if(resumeOffered.current!==null)send({method:'seek',seconds:resumeOffered.current});}setResumeFailed(false);}}>Повторить восстановление позиции</button>:null}
+  {resumeFailed&&savedPending.current?<button className="btn ghost sm" onClick={()=>{savedPending.current=null;setResumeFailed(false);send({method:'seek',seconds:0});}}>Начать сначала</button>:null}
+  {session.confirmed&&duration!==null?<PlayerMoments animeId={source.animeId} episode={source.episode} duration={duration} position={session.checkpoint?.position??0} onSeek={point=>{if(!roomActive){savedPending.current=null;resumeOffered.current=null;setResumeFailed(false);send({method:'seek',seconds:point});}else if(room?.room.host&&(room.room.state.playing||room.room.pause.canResume))onRoomAction({position:point});}}/>:null}
 
  </div>;
 }
@@ -349,12 +360,12 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   localWrites.current.set(key,at);const position={episode:s.episode,position:cp.position,duration:cp.duration,complete:cp.complete,updatedAt:at};saveLocalResume(localKey,{...position,hash,track:s.trackId,checkpoint:cp});onPositions([position]);
  }
  function remember(s:Source,cp:PlaybackCheckpoint,force=false,watch?:WatchSample){
-  const key=sourceKey(s),m=checkpoints.current;m.delete(key);m.set(key,cp);
+  const key=sourceKey(s),m=checkpoints.current;const unfinished={...cp,complete:false};m.delete(key);m.set(key,unfinished);
   if(m.size>30){const oldest=m.keys().next().value;if(oldest!==undefined)m.delete(oldest);}
-  savePosition(s,cp,force);persist(s,{...cp,complete:false},force,watch);
+  savePosition(s,unfinished,force);persist(s,unfinished,force,watch);
  }
  function finish(s:Source,cp:PlaybackCheckpoint,watch?:WatchSample,manual=false){
-  savePosition(s,{...cp,complete:true},true);persist(s,cp,true,watch);
+  checkpoints.current.set(sourceKey(s),{...cp,complete:true});savePosition(s,{...cp,complete:true},true);persist(s,cp,true,watch);
   const advance=(!roomActive||room?.room.host===true&&room.room.state.playing)&&(manual||prefs.autoAdvance)&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
   if(!advance&&(!roomActive||room?.room.host)&&prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
   if(advance)autoStartEpisode.current=nextEpisode;

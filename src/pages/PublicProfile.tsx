@@ -179,7 +179,7 @@ function ProfileBody({ handle }: { handle: string }) {
         </div>
         {ach && ach.unlocked ? (
           <button className="pf-shelf" onClick={go('badges')} aria-label="Открыть достижения">
-            <span className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}><SecretShelf base={base} size={48} /><BadgeShelf s={ach} max={10} size={40} /></span>
+            <span className="row" style={{ gap: 4, flexWrap: 'wrap', alignItems: 'center' }}><SecretShelf base={base} size={40} /><BadgeShelf s={ach} max={10} size={40} /></span>
             <span className="muted" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{ach.unlocked} из {ach.items.length} · все достижения</span>
           </button>
         ) : null}

@@ -122,6 +122,8 @@ describe('секреты и поздравление', () => {
     expect((await call('/api/achievements/fresh', { as: tok('sec') })).data.items).toEqual([]);
     const s = (await call('/api/social/profiles/sec/secrets')).data;
     expect(s.unlocked).toBe(1);
+    expect(s.items.find((x: any) => x.unlocked)).toMatchObject({ title: 'Археолог', text: 'Открыто. Условие знает только владелец' });
+    expect((await call('/api/social/profiles/sec/secrets', { as: tok('sec') })).data.items.find((x: any) => x.unlocked).text).not.toContain('владелец');
     expect(s.items.filter((x: any) => !x.unlocked).every((x: any) => x.title === '???')).toBe(true);
   });
 });

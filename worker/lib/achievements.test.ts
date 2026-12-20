@@ -12,7 +12,7 @@ describe('achievements', () => {
     expect(f.find((i) => i.id === 'finisher')).toMatchObject({ tier: 2, prev: 25, next: 100, goal: 'Досмотреть 100 тайтлов' });
     expect(f.find((i) => i.id === 'longrun')).toMatchObject({ tier: 1, next: 3, goal: 'Досмотреть 3 сериала от 100 серий' });
     expect(f.find((i) => i.id === 'streak')).toMatchObject({ tier: 5, next: null });
-    // 5000 часов — ещё не легенда: платина, следующий порог 10 000
+    // 5000 часов — ещё не легенда: алмаз, следующий порог 10 000
     expect(f.find((i) => i.id === 'hours')).toMatchObject({ tier: 4, next: 10000, goal: 'Провести за аниме 10\u00a0000 часов' });
     expect(evaluate({ curator: 0 }).items.find((i) => i.id === 'curator')?.goal).toBe('Собрать 1 коллекцию');
     expect(evaluate({ finisher: -5, episodes: Number.NaN }).points).toBe(0);

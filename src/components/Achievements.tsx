@@ -43,7 +43,7 @@ export function Badge({ a, size = 64 }: { a: Pick<Achievement, 'id' | 'tier' | '
 
 type Filter = 'all' | 'open' | 'progress' | 'locked';
 const FILTERS: [Filter, string][] = [['all', 'Все'], ['open', 'Открытые'], ['progress', 'Ближе всего'], ['locked', 'Закрытые']];
-const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#5fe3d0', '#ff7d92'];
+const TIER_DOT = ['', '#f0a877', '#e6ecf5', '#ffd86b', '#7fb8ff', '#ff7d92'];
 
 /** Карточка уровня: кольцо прогресса, звание, опыт и счётчики ступеней. */
 export function LevelCard({ s, compact }: { s: AchievementSummary; compact?: boolean }) {

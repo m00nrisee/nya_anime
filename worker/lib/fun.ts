@@ -424,8 +424,8 @@ export function registerFun(router: Router<Ctx>) {
     const x = await profileFor(env, handle, v?.id ?? null);
     needStats(x);
     const got = await secretsFor(env, x.p.user_id);
-    // Чужие закрытые секреты не раскрываем: только «???»
-    const items = SECRETS.map((s) => (got.has(s.id) ? { ...s, unlocked: true } : { id: s.id, title: '???', text: x.own ? 'Секрет: условие откроется вместе с достижением' : 'Ещё не открыто', emoji: '❔', unlocked: false }));
+    // Условие секрета видит только его владелец: другим — лишь название открытого и «???» у закрытых
+    const items = SECRETS.map((s) => (got.has(s.id) ? { ...s, text: x.own ? s.text : 'Открыто. Условие знает только владелец', unlocked: true } : { id: s.id, title: '???', text: x.own ? 'Секрет: условие откроется вместе с достижением' : 'Ещё не открыто', emoji: '❔', unlocked: false }));
     return json({ items, unlocked: got.size, total: SECRETS.length });
   });
 

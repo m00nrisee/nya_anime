@@ -21,7 +21,7 @@ export const TIER_COLORS: [string, string, string][] = [
   ['#f3b085', '#8a4a26', '#ffe0c8'],
   ['#f4f7fc', '#7e889b', '#ffffff'],
   ['#ffe07a', '#b36f12', '#fff4c8'],
-  ['#86f3e3', '#13817a', '#dcfff9'],
+  ['#9ad6ff', '#3b3fd8', '#e6f4ff'],
   ['#ff86a0', '#7b2fd6', '#ffe0f3'],
 ];
 const SECRET = { c1: '#3a2160', c2: '#120c1f', rim: ['#ff7de9', '#7dd3ff', '#b9ff8a', '#ffd36b'] };

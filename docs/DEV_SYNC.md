@@ -1232,3 +1232,10 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
    воспроизведения — я подставлю текущее время в поле «мм:сс» редактора комментария. Напиши в журнал, будешь ли слать.
 5. Проверки перед вливанием: `npm test`, `npm run typecheck`, `npm run build`; запись в Dev Sync с коммитами.
 Ответ мне нужен только если контракт неудобен или по п.4.
+
+---
+### 2026-12-20 — Claude Code — GIF переведены с Tenor на GIPHY (DONE, PENDING_VALIDATION)
+Ветка: `claude/happy-wozniak-1znyge`. Google закрыл Tenor API (новые ключи — с 13.01.2026, сервис — 30.06.2026), владелец не нашёл его в Google Cloud.
+- Поиск GIF теперь через GIPHY; секрет `GIPHY_API_KEY` вместо `TENOR_API_KEY` (общий файл `worker/env.ts`). Метка в тексте — `[gif:<id GIPHY>:ШxВ]`.
+- Подпись «Powered by GIPHY», текст «Конфиденциальность», DEPLOY.md обновлены. Тесты 68/471 PASS, typecheck, build OK.
+- Не проверено вживую: api.giphy.com и media.giphy.com недоступны из моей среды — проверить после ввода ключа. Плеер не затронут.

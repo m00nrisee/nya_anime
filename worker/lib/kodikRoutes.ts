@@ -211,12 +211,15 @@ router.get(path('resume/:id'),async(req,{env,url},{id})=>{
  const track=url.searchParams.get('track');
  if(!track){
   const row=await env.DB.prepare('SELECT track_id,episode FROM kodik_resume WHERE user_id=? AND anime_id=? ORDER BY updated_at DESC LIMIT 1').bind(c.u.id,c.ctx.animeId).first<{track_id:string;episode:number}>();
-  return json({preferredTrack:row?.track_id??null,episode:row?.episode??null});
+  const records=await env.DB.prepare('SELECT episode, checkpoint, updated_at FROM kodik_resume WHERE user_id=? AND anime_id=? ORDER BY updated_at DESC LIMIT 200').bind(c.u.id,c.ctx.animeId).all<{episode:number;checkpoint:string;updated_at:number}>();
+  const seen=new Set<number>(),positions=[];
+  for(const record of records.results){if(seen.has(record.episode))continue;try{const cp=parseKodikResume(JSON.parse(record.checkpoint));if(cp){seen.add(record.episode);positions.push({episode:record.episode,position:cp.position,duration:cp.duration,complete:cp.complete,updatedAt:record.updated_at});}}catch{/* stale record */}}
+  return json({preferredTrack:row?.track_id??null,episode:row?.episode??null,positions});
  }
  const s=await resolveResumeSource(env,c,Number(url.searchParams.get('episode')),track);
- const row=await env.DB.prepare('SELECT checkpoint FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash).first<{checkpoint:string}>();
+ const row=await env.DB.prepare('SELECT checkpoint,updated_at FROM kodik_resume WHERE user_id=? AND anime_id=? AND episode=? AND track_id=? AND season=? AND source_hash=?').bind(c.u.id,c.ctx.animeId,s.ep,s.track,s.season,s.hash).first<{checkpoint:string;updated_at:number}>();
  let checkpoint=null;try{if(row)checkpoint=parseKodikResume(JSON.parse(row.checkpoint));}catch{/* invalid old record */}
- return json({checkpoint,sourceHash:s.hash});
+ return json({checkpoint,sourceHash:s.hash,updatedAt:row?.updated_at??0});
 });
 router.put(path('resume/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);

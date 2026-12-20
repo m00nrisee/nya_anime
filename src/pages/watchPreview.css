@@ -109,3 +109,16 @@
 .watch-next-overlay:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 .watch-autoplay-fallback{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px;border-radius:10px;border:1px solid #ffffff40;background:#14121de8;color:#fff;font:inherit;cursor:pointer}
+
+.watch-episode-progress{position:absolute;left:0;bottom:0;height:3px;background:var(--accent,#ff526e);z-index:1;pointer-events:none;border-radius:0 2px 2px 0}
+.watch-moments{display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.watch-moment-line{position:relative;height:28px;display:flex;align-items:center;margin:0 10px}
+.watch-moment-track{height:4px;width:100%;border-radius:4px;background:var(--surf-2);overflow:hidden}
+.watch-moment-track i{height:100%;display:block;background:var(--accent,#ff526e)}
+.watch-moment-mark{position:absolute;transform:translateX(-50%);border:0;background:var(--surf);border-radius:8px;padding:2px;font-size:15px;cursor:pointer}
+.watch-moment-mark:hover,.watch-moment-mark:focus-visible{z-index:2;outline:1px solid var(--accent)}
+.watch-moment-actions,.watch-moment-picker{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.watch-moment-picker button{border:1px solid var(--line);border-radius:8px;background:var(--surf-2);font-size:18px;padding:4px 7px;cursor:pointer}
+.watch-moment-picker button[aria-pressed=true]{border-color:var(--accent)}
+
+.watch-room-status{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}

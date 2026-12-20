@@ -12,6 +12,9 @@ import { KodikPreview } from '../components/KodikPreview';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, useLoad } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite, type EpisodeMarkChange, type WatchProgress } from '../lib/watchPreview';
+import {useAuth} from '../lib/auth';
+import {latestEpisodePositions,partialPercent,readLocalResume,readSeek,urlSeek,roomCode,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
+import {usePlayerRoom} from '../lib/playerRoom';
 import './watchPreview.css';
 
 type ProgressClaim={episode:number;kind:'played';duration:number;position:number;played:PlayedRange[];approvedSkips:PlayedRange[];tailSkipped?:PlayedRange;ended:true;trackId:string;season:number}|{episode:number;kind:SkipKind;explicit:true};
@@ -33,15 +36,42 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
   const { anime, entry } = data;
   const count = airedEpisodes(anime);
   const watched = Math.min(count, Math.max(0, entry?.episode ?? 0));
-  const [selected, setSelected] = useState(() => chooseEpisode(count, watched, data.progress ?? [], requested));
+  const {user}=useAuth();
+  const localKey='nya.kodik.resume.v2:'+String(user?.id??'guest')+':'+anime.id;
+  const [positions,setPositions]=useState(()=>latestEpisodePositions(readLocalResume(localKey)));
+  const initialSeek=useRef(urlSeek(window.location.search,count));
+  const nonce=useRef(0),userSelected=useRef(!!initialSeek.current||!!requested);
+  const [target,setTarget]=useState<SeekTarget|null>(()=>initialSeek.current?{...initialSeek.current,nonce:++nonce.current}:null);
+  const [selected, setSelected] = useState(() => {
+    const p=Array.from(positions.values()).filter(x=>!x.complete&&x.position>0&&x.position<x.duration-1&&x.episode>watched&&x.episode<=count).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+    return chooseEpisode(count,watched,data.progress??[],initialSeek.current?String(initialSeek.current.episode):requested??(p?String(p.episode):null));
+  });
+  const [room,setRoom]=useState(()=>roomCode(window.location.search));
+  const roomControl=usePlayerRoom(room,anime.id,ep=>{if(ep>=1&&ep<=count){userSelected.current=true;setSelected(ep);setPageAnchor(ep);}});
+  const roomGuest=!!room&&roomControl.sync?.room.host!==true;
+  function leaveRoom(){
+   const u=new URL(window.location.href);u.searchParams.delete('room');u.searchParams.delete('ep');u.searchParams.delete('t');
+   history.replaceState(history.state,'',u.pathname+u.search+u.hash);setRoom(null);setTarget(null);
+  }
+  useEffect(()=>{
+   const seek=(e:Event)=>{const v=readSeek((e as CustomEvent).detail,count);if(!v||room)return;userSelected.current=true;setSelected(v.episode);setPageAnchor(v.episode);setTarget({...v,nonce:++nonce.current});};
+   window.addEventListener('nya:seek',seek);return()=>window.removeEventListener('nya:seek',seek);
+  },[count,room]);
+  function updatePositions(items:EpisodePosition[],initial=false){
+   setPositions(old=>latestEpisodePositions([...old.values(),...items]));
+   if(initial&&!userSelected.current&&!room){
+    const p=Array.from(latestEpisodePositions([...positions.values(),...items]).values()).filter(x=>!x.complete&&x.position>0&&x.position<x.duration-1&&x.episode>watched&&x.episode<=count).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+    if(p){setSelected(p.episode);setPageAnchor(p.episode);}
+   }
+  }
   const [pageAnchor, setPageAnchor] = useState<number | null>(selected);
   const [jump,setJump]=useState('');
   const markersRequest = useLoad(() => api.get<WatchMarkers>(`/api/anime/${anime.id}/watch-markers`), [anime.id]);
   const markings = markersRequest.data?.animeId === anime.id ? markersRequest.data : null;
   const marks = (markings?.markers ?? []).filter(m => m.ep <= count);
   const markerByEpisode = new Map(marks.map(m => [m.ep,m.kind]));
-  const [prefs,setPrefs] = useState(() => loadPlayerPreferences(browserStorage()));
-  const {skipFillers,autoAdvance,theater,autoResume} = prefs;
+  const [prefs,setPrefs] = useState(() => ({...loadPlayerPreferences(browserStorage()),autoResume:true}));
+  const {skipFillers,autoAdvance,theater} = prefs;
   function changePrefs(patch:Partial<PlayerPreferences>) {
     setPrefs(old => normalizePlayerPreferences({...old,...patch}));
   }
@@ -163,6 +193,9 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
   const episodes = page.start ? Array.from({ length: page.end - page.start + 1 }, (_, i) => page.start + i) : [];
   function choose(ep: number) {
     if (!Number.isInteger(ep) || ep < 1 || ep > count || ep === selected) return;
+    if(room&&roomControl.sync?.room.host!==true)return;
+    userSelected.current=true;setTarget(null);
+    if(room)void roomControl.publish({episode:ep,position:0,playing:roomControl.sync?.room.state.playing??false});
     setJump('');
     setSelected(ep);
     setPageAnchor(ep);
@@ -185,7 +218,6 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
         {settingsOpen?<section id="watch-settings-panel" className="watch-settings" aria-label="Настройки просмотра">
           <div className="watch-settings-head"><strong>Настройки просмотра</strong><button type="button" className="watch-icon-button" aria-label="Закрыть настройки" onClick={()=>setSettingsOpen(false)}>×</button></div>
           <div className="watch-preview-options">
-            <Checkbox checked={autoResume} onChange={v=>changePrefs({autoResume:v})} label="Продолжать с сохранённой позиции" />
             <Checkbox checked={prefs.autoSkipOpening} onChange={v=>changePrefs({autoSkipOpening:v})} label="Автопропуск опенинга" />
             <Checkbox checked={prefs.autoSkipEnding} onChange={v=>changePrefs({autoSkipEnding:v})} label="Автопропуск эндинга" />
             <Checkbox checked={autoAdvance} onChange={v=>changePrefs({autoAdvance:v})} label="Автопереход к следующей серии" />
@@ -208,9 +240,9 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
         </section>:null}
       </div>
       <div className="watch-episode-switch">
-        <button type="button" className="watch-icon-button" aria-label="Предыдущая серия" title="Предыдущая серия" disabled={previous.episode===null} onClick={()=>go(previous)}>‹</button>
+        <button type="button" className="watch-icon-button" aria-label="Предыдущая серия" title="Предыдущая серия" disabled={previous.episode===null||roomGuest} onClick={()=>go(previous)}>‹</button>
         <span className="watch-current-number" aria-label={`Серия ${selected??'—'}`} title={selected?episodeMeta.get(selected)?.title:undefined}>{selected??'—'}</span>
-        <button type="button" className="watch-icon-button" aria-label="Следующая серия" title="Следующая серия" disabled={next.episode===null} onClick={()=>go(next)}>›</button>
+        <button type="button" className="watch-icon-button" aria-label="Следующая серия" title="Следующая серия" disabled={next.episode===null||roomGuest} onClick={()=>go(next)}>›</button>
       </div>
     </>;
   }
@@ -221,7 +253,8 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
         {!embedded?<><Link className="watch-back link" to={'/anime/' + anime.url}>← К аниме</Link><div className="watch-preview-heading"><Poster src={anime.poster} alt="" style={{width:48,borderRadius:8}}/><CompactTitle title={anime.title} className="watch-title"/></div></>:null}
         <div className={`watch-preview-grid${theater?' theater':''}`}>
           <section className="watch-preview-main" aria-label="Просмотр">
-            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],tailSkipped:cp.tailSkipped,ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
+            {selected!==null?<KodikPreview key={anime.id} apiBase={apiBase} animeId={anime.id} episode={selected} hasMalId={!!anime.malId} syncEnabled={syncEnabled} prefs={prefs} localKey={localKey} onPositions={updatePositions} seekTarget={target} onSeekHandled={id=>setTarget(old=>old?.nonce===id?null:old)} room={roomControl.sync} roomActive={!!room} onRoomAction={roomControl.publish} onPrefs={changePrefs} nextEpisode={next.episode} controls={controls} onComplete={(cp,advance,source)=>{recordCompletion(cp,source.episode,true);enqueue([{episode:source.episode,kind:'played',duration:cp.duration,position:cp.position,played:cp.played,approvedSkips:cp.approvedSkips??[],tailSkipped:cp.tailSkipped,ended:true,trackId:source.trackId,season:source.season}]);if(advance)go(next);}}/>:<div className="watch-preview-screen"><p className="watch-preview-empty">Серии ещё не вышли</p></div>}
+            {room?<div className="watch-room-status"><small role="status" className="muted">{roomControl.notice||(roomControl.sync?.room.host?'Совместный просмотр · Хост':'Совместный просмотр · Ведёт хост')}</small><button type="button" className="link" onClick={leaveRoom}>Выйти из комнаты</button></div>:null}
           </section>
           <div className="watch-episodes-slot">
           <aside className="watch-preview-episodes">
@@ -231,12 +264,12 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
             </div>
             {count ? <>
               <div className="watch-series-progress"><span style={{width:Math.min(100,100*doneCount/count)+'%'}}/></div>
-              <form className="watch-jump" onSubmit={e=>{e.preventDefault();const ep=Number(jump);if(Number.isInteger(ep)&&ep>=1&&ep<=count){choose(ep);setPageAnchor(ep);setJump('');}}}><input type="number" min={1} max={count} inputMode="numeric" placeholder="Номер серии" aria-label="Номер серии" value={jump} onChange={e=>setJump(e.target.value)}/><button className="btn ghost sm" disabled={!jump||Number(jump)<1||Number(jump)>count||!Number.isInteger(Number(jump))}>Перейти</button></form>
+              <form className="watch-jump" onSubmit={e=>{e.preventDefault();const ep=Number(jump);if(Number.isInteger(ep)&&ep>=1&&ep<=count){choose(ep);setPageAnchor(ep);setJump('');}}}><input type="number" min={1} max={count} inputMode="numeric" placeholder="Номер серии" aria-label="Номер серии" value={jump} onChange={e=>setJump(e.target.value)}/><button className="btn ghost sm" disabled={roomGuest||!jump||Number(jump)<1||Number(jump)>count||!Number.isInteger(Number(jump))}>Перейти</button></form>
               <div ref={episodeList} className="watch-preview-episode-grid">{episodes.map(ep=>{
                 const kind=markerByEpisode.get(ep),done=isDone(ep),detail=episodeMeta.get(ep);
                 const skipped=manualMarks[ep]===undefined&&done&&['filler','recap'].includes(displayedHistory.get(ep)??'');
                 return <article key={ep} className={'watch-episode-card'+(ep===selected?' selected':'')+(done?' finished':'')+(skipped?' skipped':'')}>
-                  <EpisodeOpen ep={ep} detail={detail} poster={anime.poster} kind={kind} selected={ep===selected} choose={()=>choose(ep)}/>
+                  <EpisodeOpen ep={ep} detail={detail} poster={anime.poster} kind={kind} progress={done?0:partialPercent(positions.get(ep))} locked={roomGuest} selected={ep===selected} choose={()=>choose(ep)}/>
                   <button type="button" className={'watch-mark'+(pendingMarks[ep]?' pending':'')} aria-pressed={done} title={(done?'Отметить непросмотренной':'Отметить просмотренной')+(pendingMarks[ep]?' · ещё не сохранено в аккаунте':'')} aria-label={'Серия '+ep+': '+(done?'отметить непросмотренной':'отметить просмотренной')} onClick={()=>markEpisode(ep)}>{done?<I.eyeOff size={16}/>:<I.eye size={16}/>}</button>
                 </article>;
               })}</div>
@@ -260,14 +293,14 @@ function browserStorage():Storage|undefined {
   try { return window.localStorage; } catch { return undefined; }
 }
 
-function EpisodeCover({image,poster,number,kind}:{image?:string;poster:string|null;number:number;kind?:SkipKind}){const [failed,setFailed]=useState<string[]>([]);const src=image&&!failed.includes(image)?image:poster&&!failed.includes(poster)?poster:null;return <span className={'watch-episode-cover'+(image&&src===image?' actual':'')+(kind?' marked':'')} title={kind?markerLabel(kind):undefined}>{src?<img src={src} loading="lazy" alt="" referrerPolicy="no-referrer" onError={()=>setFailed(old=>[...old,src])}/>:null}<span>{number}</span></span>;}
+function EpisodeCover({image,poster,number,kind,progress}:{image?:string;poster:string|null;number:number;kind?:SkipKind;progress:number}){const [failed,setFailed]=useState<string[]>([]);const src=image&&!failed.includes(image)?image:poster&&!failed.includes(poster)?poster:null;return <span className={'watch-episode-cover'+(image&&src===image?' actual':'')+(kind?' marked':'')} title={kind?markerLabel(kind):undefined}>{src?<img src={src} loading="lazy" alt="" referrerPolicy="no-referrer" onError={()=>setFailed(old=>[...old,src])}/>:null}<span>{number}</span>{progress>0?<i className="watch-episode-progress" aria-label={`Позиция ${Math.round(progress)}%`} style={{width:progress+'%'}}/>:null}</span>;}
 
-function EpisodeOpen({ep,detail,poster,kind,selected,choose}:{ep:number;detail?:EpisodeDetails;poster:string|null;kind?:SkipKind;selected:boolean;choose:()=>void}){
+function EpisodeOpen({ep,detail,poster,kind,progress,locked,selected,choose}:{ep:number;detail?:EpisodeDetails;poster:string|null;kind?:SkipKind;progress:number;locked:boolean;selected:boolean;choose:()=>void}){
  const title=detail?.title??`Серия ${ep}`,{ref,overflow}=useCompactTitle(title);
  const [showTitle,setShowTitle]=useState(false);
  return <div className="watch-episode-main">
-   <button type="button" className="watch-episode-open" aria-current={selected?'true':undefined} aria-label={`Серия ${ep}: ${title}${kind?', '+markerLabel(kind):''}`} title={title} onClick={choose}/>
-   <EpisodeCover image={detail?.thumbnail} poster={poster} number={ep} kind={kind}/>
+   <button type="button" className="watch-episode-open" disabled={locked} aria-current={selected?'true':undefined} aria-label={`Серия ${ep}: ${title}${kind?', '+markerLabel(kind):''}`} title={title} onClick={choose}/>
+   <EpisodeCover image={detail?.thumbnail} poster={poster} number={ep} kind={kind} progress={progress}/>
    <div className="watch-episode-copy">
      <strong ref={el=>{ref.current=el;}} className="watch-episode-title">{title}</strong>
      {detail?.title?<div className="watch-episode-meta"><span className="watch-episode-name">Серия {ep}</span>{overflow?<button type="button" className="watch-episode-more link" aria-haspopup="dialog" aria-label={`Полное название серии ${ep}`} onClick={()=>setShowTitle(true)}>Ещё</button>:null}</div>:null}

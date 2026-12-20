@@ -11,6 +11,11 @@ import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
 import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment} from '../lib/kodikSession';
 
+import {readLocalResume,saveLocalResume,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
+import {syncedPosition,type RoomSync} from '../lib/playerRoom';
+import type {RoomState} from '../../shared/communityPlus';
+import {PlayerMoments} from './PlayerMoments';
+type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
@@ -20,8 +25,7 @@ function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:s
 const sourceKey=(s:Source)=>JSON.stringify([s.animeId,s.episode,s.season,s.trackId,s.url]);
 async function hashSource(url:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 const verifiedSegments=(times:SkipTimesResult|null,duration:number|null):readonly SkipSegment[]=>times?.state==='available'&&duration!==null&&Math.abs(times.duration-duration)<=.25?times.segments:[];
-const clock=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
-function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,autoStart,apiBase,onAutoStarted}:{source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
+function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,autoStart,apiBase,onAutoStarted,seekTarget,onSeekHandled,room,roomActive,onRoomAction}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
  const frame=useRef<HTMLIFrameElement|null>(null);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const observed=useRef(newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
@@ -32,11 +36,12 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const [watchId]=useState(()=>crypto.randomUUID());
  const attempted=useRef(new Set<string>());
  const retried=useRef(new Set<string>());
- const resumeSentAt=useRef(0);
+ const resumeSentAt=useRef(0),resumeAttempts=useRef(0),seenTarget=useRef(0),lastEmit=useRef(0),roomApplied=useRef<RoomSync|null>(null),roomSuppress=useRef(0),roomSentAt=useRef(0);
  const watchSample=():WatchSample|undefined=>observed.current.checkpoint?{id:watchId,checkpoint:observed.current.checkpoint}:undefined;
- const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd});latest.current={prefs,onPrefs,onCheckpoint,onEnd};
+ const current=useRef(session),latest=useRef({prefs,onPrefs,onCheckpoint,onEnd,seekTarget,onSeekHandled,room,roomActive,onRoomAction});latest.current={prefs,onPrefs,onCheckpoint,onEnd,seekTarget,onSeekHandled,room,roomActive,onRoomAction};
  const restored=useRef(false),finished=useRef(false),prefsApplied=useRef(false),resumeOffered=useRef(0),autoResumeSent=useRef(false);
- const [resume,setResume]=useState(0),[times,setTimes]=useState<SkipTimesResult|null>(null);
+ const [resumeFailed,setResumeFailed]=useState(false);
+ const [times,setTimes]=useState<SkipTimesResult|null>(null);
  const latestTimes=useRef(times);latestTimes.current=times;
  function send(command:KodikCommand){
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
@@ -58,7 +63,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  }
  useEffect(()=>()=>{for(const timer of startTimers.current)window.clearTimeout(timer);},[]);
  function applyPreferences(p:PlayerPreferences){
-  send({method:'volume',volume:p.volume});send({method:p.muted?'mute':'unmute'});send({method:'speed',speed:Math.min(2,p.rate)});
+  send({method:'volume',volume:p.volume});send({method:p.muted?'mute':'unmute'});send({method:'speed',speed:latest.current.roomActive?1:Math.min(2,p.rate)});
  }
  useEffect(()=>{
   const receive=(e:MessageEvent)=>{
@@ -72,17 +77,38 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     ?acceptKodikNativeSkip(observed.current,event.label,known.segments,at):reduceKodikSession(observed.current,event,at);
    if((before.confirmed&&!next.confirmed)||(before.duration!==null&&next.duration!==null&&Math.abs(before.duration-next.duration)>1)){
     // A new identity or montage cannot use a previously offered position.
-    resumeOffered.current=0;setResume(0);autoResumeSent.current=false;restored.current=true;finished.current=false;prefsApplied.current=false;attempted.current.clear();retried.current.clear();resumeSentAt.current=0;
+    resumeOffered.current=0;autoResumeSent.current=false;resumeAttempts.current=0;restored.current=true;finished.current=false;prefsApplied.current=false;attempted.current.clear();retried.current.clear();resumeSentAt.current=0;
    }
    if(next.confirmed&&next.duration!==null&&!restored.current){
     restored.current=true;
-    resumeOffered.current=playbackResumePoint(previous,next.duration);setResume(resumeOffered.current);next=restoreKodikCoverage(next,previous);
+    resumeOffered.current=playbackResumePoint(previous,next.duration);next=restoreKodikCoverage(next,previous);
    }
+   const ctx=latest.current;
    let resumed=false;
-   if(next.confirmed&&next.playing&&next.duration!==null&&latest.current.prefs.autoResume&&resumeOffered.current>0&&!autoResumeSent.current){
-    autoResumeSent.current=true;resumeSentAt.current=at;resumed=true;send({method:'seek',seconds:resumeOffered.current});
+   if(!ctx.roomActive&&ctx.seekTarget?.episode===source.episode&&ctx.seekTarget.nonce!==seenTarget.current&&next.confirmed&&next.duration!==null){
+    seenTarget.current=ctx.seekTarget.nonce;resumeOffered.current=Math.min(ctx.seekTarget.t,Math.max(0,next.duration-.1));autoResumeSent.current=true;resumeAttempts.current=1;resumeSentAt.current=at;send({method:'seek',seconds:resumeOffered.current});ctx.onSeekHandled(ctx.seekTarget.nonce);resumed=true;
    }
-   if(!resumed&&(!latest.current.prefs.autoResume||!resumeOffered.current||(autoResumeSent.current&&at-resumeSentAt.current>5000))&&event.type==='time'){
+   if(next.confirmed&&next.duration!==null&&ctx.room?.room.state.episode===source.episode){
+    const rs=ctx.room;
+    if(roomApplied.current!==rs&&at-roomSentAt.current>=1000){
+     const previousRoom=roomApplied.current;
+     roomApplied.current=rs;roomSentAt.current=at;resumeOffered.current=0;
+     const point=Math.min(next.duration,Math.max(0,syncedPosition(rs)));
+     const drift=Math.abs((next.checkpoint?.position??0)-point);
+     if(!rs.room.host||!previousRoom||(previousRoom.revision===rs.revision&&previousRoom.room.state.stateAt!==rs.room.state.stateAt)){
+      if(drift>2){roomSuppress.current=at+1800;send({method:'seek',seconds:point});resumed=true;}
+      if(rs.room.state.playing!==next.playing){roomSuppress.current=at+1800;send({method:rs.room.state.playing?'play':'pause'});}
+     }
+    }
+   }else if(!resumed&&!ctx.roomActive&&next.confirmed&&next.duration!==null&&resumeOffered.current>0){
+    const point=resumeOffered.current;
+    if(autoResumeSent.current&&(event.type==='seek'||event.type==='time'||event.type==='position')&&Math.abs((next.checkpoint?.position??-100)-point)<=3){
+     resumeOffered.current=0;setResumeFailed(false);
+    }else if((next.playing||event.type==='time'||event.type==='seek')&&resumeAttempts.current<4&&(!autoResumeSent.current||at-resumeSentAt.current>=1800)){
+     autoResumeSent.current=true;resumeAttempts.current++;resumeSentAt.current=at;resumed=true;send({method:'seek',seconds:point});
+    }else if(resumeAttempts.current>=4&&at-resumeSentAt.current>=3000)setResumeFailed(true);
+   }
+   if(!resumed&&!resumeOffered.current&&(!ctx.roomActive||ctx.room?.room.host)&&event.type==='time'){
     const candidate=automaticKodikSegment(next,known?.state==='available'?known:null,latest.current.prefs,attempted.current);
     if(candidate){
      const requested=requestKodikSkip(next,candidate.segment,at);
@@ -92,16 +118,39 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
-   if(next.confirmed&&event.type==='speed')latest.current.onPrefs({rate:event.speed});
-   if(next.confirmed&&next.checkpoint){
-    // Loading an iframe at zero must not erase an incomplete saved position before the user decides to resume.
-    if(resumeOffered.current&&next.checkpoint.position>=resumeOffered.current){resumeOffered.current=0;setResume(0);}
-    latest.current.onCheckpoint(resumeOffered.current&&!next.checkpoint.complete?{...next.checkpoint,position:resumeOffered.current}:next.checkpoint,event.type==='pause',watchSample());
+   if(next.confirmed&&event.type==='speed'){if(ctx.roomActive){if(event.speed!==1)send({method:'speed',speed:1});}else ctx.onPrefs({rate:event.speed});}
+   if(next.confirmed&&next.checkpoint&&!finished.current&&!resumeOffered.current&&!resumed&&['time','position','seek','pause'].includes(event.type)){
+    ctx.onCheckpoint(next.checkpoint,event.type==='pause',watchSample());
+    if(at-lastEmit.current>=5000){lastEmit.current=at;window.dispatchEvent(new CustomEvent('nya:player-time',{detail:{episode:source.episode,t:next.checkpoint.position}}));}
+   }
+   if(next.confirmed&&ctx.room?.room.host&&ctx.room.room.state.episode===source.episode&&at>=roomSuppress.current&&['play','pause','started','seek'].includes(event.type)){
+    const pos=next.checkpoint?.position??0;ctx.onRoomAction({episode:source.episode,playing:next.playing,position:pos});
    }
    if(next.endedEvent&&next.checkpoint&&!finished.current){finished.current=true;latest.current.onEnd(next.checkpoint,watchSample());}
   };
-  window.addEventListener('message',receive);return()=>{window.removeEventListener('message',receive);const cp=current.current.checkpoint;if(current.current.confirmed&&cp&&!finished.current)latest.current.onCheckpoint(cp,true,watchSample());};
+  window.addEventListener('message',receive);return()=>{window.removeEventListener('message',receive);const cp=current.current.checkpoint;if(current.current.confirmed&&cp&&!finished.current&&!resumeOffered.current)latest.current.onCheckpoint(cp,true,watchSample());};
  },[source.origin]);
+ useEffect(()=>{
+  if(!room||room.room.state.episode!==source.episode||!current.current.confirmed||current.current.duration===null)return;
+  // Poll updates reach paused players too; no need to wait for a time event.
+  if(roomApplied.current===room)return;
+  const s=current.current,at=performance.now(),point=Math.min(s.duration!,Math.max(0,syncedPosition(room)));
+  const previousRoom=roomApplied.current;roomApplied.current=room;roomSentAt.current=at;resumeOffered.current=0;
+  if(room.room.host&&previousRoom&&(previousRoom.revision!==room.revision||previousRoom.room.state.stateAt===room.room.state.stateAt))return;
+  if(Math.abs((s.checkpoint?.position??0)-point)>2){roomSuppress.current=at+1800;send({method:'seek',seconds:point});}
+  if(s.playing!==room.room.state.playing){roomSuppress.current=at+1800;send({method:room.room.state.playing?'play':'pause'});}
+ },[room,source.episode,session.confirmed,session.duration]);
+ useEffect(()=>{
+  if(!seekTarget||seekTarget.episode!==source.episode||roomActive)return;
+  const s=current.current;if(!s.confirmed||s.duration===null||seenTarget.current===seekTarget.nonce)return;
+  seenTarget.current=seekTarget.nonce;resumeOffered.current=Math.min(seekTarget.t,Math.max(0,s.duration-.1));resumeAttempts.current=1;autoResumeSent.current=true;resumeSentAt.current=performance.now();send({method:'seek',seconds:resumeOffered.current});onSeekHandled(seekTarget.nonce);
+ },[seekTarget,source.episode,roomActive,session.confirmed,session.duration]);
+ useEffect(()=>{
+  const flush=()=>{const s=current.current;if(s.confirmed&&s.checkpoint&&!finished.current&&!resumeOffered.current)latest.current.onCheckpoint(s.checkpoint,true,watchSample());};
+  const hidden=()=>{if(document.visibilityState==='hidden')flush();};
+  window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hidden);
+  return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hidden);};
+ },[]);
  const requestedAt=session.pendingSkip?.requestedAt;
  useEffect(()=>{
   if(requestedAt===undefined)return;
@@ -112,7 +161,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   return()=>window.clearTimeout(timer);
  },[requestedAt]);
  const duration=session.duration;
- const nextReady=canAdvance&&session.confirmed&&!session.endedEvent&&!session.pendingSkip&&!!session.checkpoint&&duration!==null&&session.checkpoint.position<duration&&remainingStorySeconds(session.checkpoint.position,duration,verifiedSegments(times,duration))<=NEXT_EPISODE_SECONDS;
+ const nextReady=(!roomActive||room?.room.host)&&canAdvance&&session.confirmed&&!session.endedEvent&&!session.pendingSkip&&!!session.checkpoint&&duration!==null&&session.checkpoint.position<duration&&remainingStorySeconds(session.checkpoint.position,duration,verifiedSegments(times,duration))<=NEXT_EPISODE_SECONDS;
  const embedUrl=new URL(source.url);embedUrl.searchParams.set('hide_selectors','true');
  useEffect(()=>{
   setTimes(null);latestTimes.current=null;if(!session.confirmed||!validVideoDuration(duration))return;
@@ -138,15 +187,17 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     finished.current=true;current.current={...s,checkpoint:cp};send({method:'pause'});latest.current.onEnd(cp,watchSample(),true);
    }}>Следующая серия →</button>:null}
   </div>
-  {resume>0&&session.confirmed&&!session.ended&&!prefs.autoResume?<div className="watch-resume"><span>Сохранённая позиция: {clock(resume)}</span><button className="btn ghost sm" onClick={()=>{const point=resumeOffered.current;if(!current.current.confirmed||current.current.duration===null||point<=0||point>=current.current.duration)return;send({method:'seek',seconds:point});}}>Продолжить</button></div>:null}
+  {resumeFailed?<button className="btn ghost sm" onClick={()=>{resumeAttempts.current=0;autoResumeSent.current=false;setResumeFailed(false);send({method:'seek',seconds:resumeOffered.current});}}>Повторить восстановление позиции</button>:null}
+  {session.confirmed&&duration!==null?<PlayerMoments animeId={source.animeId} episode={source.episode} duration={duration} position={session.checkpoint?.position??0} onSeek={point=>{if(!roomActive||room?.room.host)send({method:'seek',seconds:point});}}/>:null}
 
  </div>;
 }
-export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls,apiBase}:{apiBase:string;animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
+export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls,apiBase,localKey,onPositions,seekTarget,onSeekHandled,room,roomActive,onRoomAction}:{localKey:string;onPositions:(items:EpisodePosition[],initial?:boolean)=>void;seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;apiBase:string;animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const [resumeNotice,setResumeNotice]=useState('');
  const [lastSaved,setLastSaved]=useState<number|null>(null);
+ const localWrites=useRef(new Map<string,number>());
  const writes=useRef(new Map<string,{at:number;busy:boolean}>());
  const hashes=useRef(new Map<string,string>());
  const pendingWrites=useRef(new Map<string,{source:Source;checkpoint:PlaybackCheckpoint;watch?:WatchSample}>());
@@ -160,12 +211,15 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   try{const raw=await api.get<PlaybackSource>(apiBase+'source/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));if(n!==generation.current)return;const resolved=safeSource(raw,animeId,ep,tr);if(resolved){
     const key=sourceKey(resolved);
     previous.current=checkpoints.current.get(key)??null;
+    const hash=await hashSource(resolved.url);if(n!==generation.current)return;
+    hashes.current.set(key,hash);
+    const local=readLocalResume(localKey).find(v=>v.episode===ep&&v.track===tr&&v.hash===hash);
+    if(!previous.current&&local)previous.current=local.checkpoint;
     if(syncEnabled){
      try{
-      const hash=await hashSource(resolved.url);
-      const saved=await api.get<{checkpoint:unknown;sourceHash:string}>(apiBase+'resume/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));
+      const saved=await api.get<{checkpoint:unknown;sourceHash:string;updatedAt?:number}>(apiBase+'resume/'+animeId+'?episode='+ep+'&track='+encodeURIComponent(tr));
       if(n!==generation.current)return;
-      if(saved.sourceHash===hash){hashes.current.set(key,hash);if(!previous.current)previous.current=parseKodikResume(saved.checkpoint);}
+      if(saved.sourceHash===hash){const remote=parseKodikResume(saved.checkpoint);if(remote&&(!previous.current||(!checkpoints.current.has(key)&&(saved.updatedAt??0)>(local?.updatedAt??0))))previous.current=remote;}
       else setResumeNotice('Источник изменился; сохранённая позиция не перенесена.');
      }catch(e){if(n===generation.current)setResumeNotice('Не удалось загрузить позицию аккаунта.'+(e instanceof ApiError?' HTTP '+e.status:''));}
     }
@@ -180,11 +234,12 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   try{
    const [c,saved]=await Promise.all([
     api.get<PlaybackCatalog>(apiBase+'catalog/'+animeId),
-    syncEnabled?api.get<{preferredTrack:string|null;episode:number|null}>(apiBase+'resume/'+animeId).catch(()=>null):Promise.resolve(null)
+    syncEnabled?api.get<{preferredTrack:string|null;episode:number|null;positions?:EpisodePosition[]}>(apiBase+'resume/'+animeId).catch(()=>null):Promise.resolve(null)
    ]);
    if(n!==generation.current)return;
    if(saved?.preferredTrack&&!preferredTrack.current)preferredTrack.current=saved.preferredTrack;
    if(saved?.episode)setLastSaved(saved.episode);
+   onPositions(saved?.positions??[],true);
    setCatalog(c);
   }catch{if(n===generation.current)setError('Не удалось загрузить каталог.');}
   finally{if(n===generation.current)setBusy(false);}
@@ -194,7 +249,8 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   if(autoStartEpisode.current!==episode)autoStartEpisode.current=null;
   if(catalog===null)return;
   generation.current++;setSource(null);setBusy(false);setError('');setResumeNotice('');
-  const choice=selectPreviewTrack(catalog,episode,preferredTrack.current);
+  const savedTrack=autoStartEpisode.current===episode?undefined:readLocalResume(localKey).find(v=>v.episode===episode&&!v.complete)?.track;
+  const choice=selectPreviewTrack(catalog,episode,savedTrack??preferredTrack.current);
   setTrack(choice??'');
   if(choice){preferredTrack.current=choice;void openFor(episode,choice);}
  },[catalog,episode]);
@@ -206,19 +262,28 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
   if(old?.busy){if(force)pendingWrites.current.set(key,{source:s,checkpoint:cp,watch});return;}
   if(!force&&old&&at-old.at<30000)return;
   writes.current.set(key,{at,busy:true});
-  api.put(apiBase+'resume/'+animeId,{episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp,watch})
+  const path=apiBase+'resume/'+animeId,body={episode:s.episode,trackId:s.trackId,season:s.season,sourceHash:hash,checkpoint:cp,watch};
+  const payload=JSON.stringify(body);
+  const request=force&&document.visibilityState==='hidden'&&new TextEncoder().encode(payload).length<=32768
+   ?fetch(path,{method:'PUT',credentials:'same-origin',headers:{'content-type':'application/json'},body:payload,keepalive:true}).then(r=>{if(!r.ok)throw new ApiError(r.status,'Не удалось сохранить позицию');})
+   :api.put(path,body);
+  request
    .then(()=>setResumeNotice(''))
    .catch(()=>{setResumeNotice('Позиция пока не сохранена; повторю при просмотре.');})
    .finally(()=>{writes.current.set(key,{at,busy:false});const pending=pendingWrites.current.get(key);if(pending){pendingWrites.current.delete(key);persist(pending.source,pending.checkpoint,true,pending.watch);}});
  }
+ function savePosition(s:Source,cp:PlaybackCheckpoint,force=false){
+  const key=sourceKey(s),hash=hashes.current.get(key),at=Date.now();if(!hash||(!force&&at-(localWrites.current.get(key)??0)<5000))return;
+  localWrites.current.set(key,at);const position={episode:s.episode,position:cp.position,duration:cp.duration,complete:cp.complete,updatedAt:at};saveLocalResume(localKey,{...position,hash,track:s.trackId,checkpoint:cp});onPositions([position]);
+ }
  function remember(s:Source,cp:PlaybackCheckpoint,force=false,watch?:WatchSample){
   const key=sourceKey(s),m=checkpoints.current;m.delete(key);m.set(key,cp);
   if(m.size>30){const oldest=m.keys().next().value;if(oldest!==undefined)m.delete(oldest);}
-  persist(s,{...cp,complete:false},force,watch);
+  savePosition(s,cp,force);persist(s,{...cp,complete:false},force,watch);
  }
  function finish(s:Source,cp:PlaybackCheckpoint,watch?:WatchSample,manual=false){
-  persist(s,cp,true,watch);
-  const advance=(manual||prefs.autoAdvance)&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
+  savePosition(s,{...cp,complete:true},true);persist(s,cp,true,watch);
+  const advance=(!roomActive||room?.room.host===true)&&(manual||prefs.autoAdvance)&&nextEpisode!==null&&available(nextEpisode).some(t=>t.id===s.trackId);
   if(!advance&&prefs.autoAdvance&&nextEpisode!==null)setError('Следующая серия недоступна в выбранной озвучке. Выбери её вручную.');
   if(advance)autoStartEpisode.current=nextEpisode;
   onComplete(cp,advance,s);
@@ -232,7 +297,7 @@ export function KodikPreview({animeId,episode,prefs,onPrefs,nextEpisode,onComple
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
   <div className="watch-stage">
-  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
+  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>
    {!busy&&(error||catalog?.state!=='available')?<button className="btn ghost sm" onClick={()=>track&&tracks.some(t=>t.id===track)?void openFor(episode,track):void load()}>Повторить</button>:null}

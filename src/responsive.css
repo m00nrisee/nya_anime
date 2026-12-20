@@ -188,7 +188,7 @@
 
 
   /* Расписание, трекер */
-  .cal-days { grid-template-columns: repeat(8, minmax(52px, 1fr)) !important; overflow-x: auto; }
+  .cal-days { grid-template-columns: repeat(8, minmax(78px, 1fr)) !important; overflow-x: auto; scrollbar-width: none; }
   .trk-row { grid-template-columns: 44px minmax(0, 1fr) auto !important; }
   .trk-row > :nth-child(3), .trk-row > :nth-child(4) { display: none; }
   .trk-3 { grid-template-columns: minmax(0, 1fr) !important; }

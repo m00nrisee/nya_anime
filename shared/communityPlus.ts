@@ -31,6 +31,8 @@ export interface MomentsPage { episode: number; items: Moment[] }
 /** Состояние плеера комнаты. position — секунды на момент stateAt (мс); если playing, текущая позиция = position + (now − stateAt)/1000. */
 export interface RoomState { episode: number; playing: boolean; position: number; stateAt: number }
 export interface RoomPause { byMe: boolean; canResume: boolean; requested: boolean; requestByMe: boolean }
+export interface RoomWait { count: number; byMe: boolean }
+export interface RoomCard { code: string; anime: Room["anime"]; episode: number; host: boolean }
 export interface RoomMember { author: Author | null; host: boolean; online: boolean }
 export interface RoomInviteFriend { author: Author; invited: boolean; inRoom: boolean }
 export interface RoomMessage { id: number; author: Author | null; body: string; at: number; mine: boolean }
@@ -39,6 +41,7 @@ export interface Room {
   anime: { id: number; url: string; title: string; poster: string | null };
   state: RoomState;
   pause: RoomPause;
+  waiting?: RoomWait;
   host: boolean;              // зритель — хост
   closed: boolean;
   members: RoomMember[];

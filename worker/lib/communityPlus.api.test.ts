@@ -136,6 +136,47 @@ describe('сообщество+', () => {
     expect((await state(h.tok, { playing: true })).status).toBe(410);
   });
 
+  it('автоматическое ожидание нескольких участников не снимается первым готовым', async () => {
+    const h=user('host'), g=user('guest'), o=user('other'), x=user('outsider');
+    const {code}=(await call('/api/rooms',{method:'POST',as:h.tok,body:{animeId:5,episode:2}})).data;
+    const path='/api/rooms/'+code;
+    await call(path,{as:g.tok});await call(path,{as:o.tok});
+    const state=(as:string,body:unknown)=>call(path+'/state',{method:'PUT',as,body});
+    const wait=(as:string,waiting:boolean,expectedStateAt:number,episode=2)=>call(path+'/wait',{method:'PUT',as,body:{waiting,episode,expectedStateAt}});
+    const start=(await state(h.tok,{playing:true,position:60})).data.state;
+    expect((await wait(x.tok,true,start.stateAt)).status).toBe(403);
+    expect((await wait(g.tok,true,start.stateAt,3)).status).toBe(400);
+    const first=await wait(g.tok,true,start.stateAt);
+    expect(first.status).toBe(200);
+    expect(first.data.state).toMatchObject({playing:false,position:60});
+    expect(first.data.waiting).toEqual({count:1,byMe:true});
+    expect((await wait(o.tok,true,start.stateAt)).data.waiting).toEqual({count:2,byMe:true});
+    expect((await state(h.tok,{playing:true})).status).toBe(409);
+    const current=first.data.state.stateAt;
+    expect((await wait(g.tok,false,current)).data).toMatchObject({state:{playing:false},waiting:{count:1,byMe:false}});
+    expect((await wait(o.tok,false,current)).data).toMatchObject({state:{playing:true,position:60},waiting:{count:0,byMe:false}});
+    expect((await wait(g.tok,true,start.stateAt)).status).toBe(409);
+    const manual=await state(h.tok,{playing:false});
+    expect((await wait(g.tok,true,manual.data.state.stateAt)).data).toMatchObject({state:{playing:false},waiting:{count:0}});
+    expect((await state(g.tok,{playing:true})).status).toBe(403);
+  });
+  it('отключившийся участник не блокирует ожидание; список комнат доступен только своим', async () => {
+    const h=user('host'), g=user('guest'), x=user('outsider');
+    const {code}=(await call('/api/rooms',{method:'POST',as:h.tok,body:{animeId:5,episode:1}})).data;
+    const path='/api/rooms/'+code;
+    expect((await call('/api/rooms')).status).toBe(401);
+    expect((await call('/api/rooms',{as:x.tok})).data.items).toEqual([]);
+    expect((await call('/api/rooms',{as:h.tok})).data.items[0]).toMatchObject({code,host:true,episode:1});
+    await call(path,{as:g.tok});
+    expect((await call('/api/rooms',{as:g.tok})).data.items[0]).toMatchObject({code,host:false});
+    const start=(await call(path+'/state',{method:'PUT',as:h.tok,body:{playing:true}})).data.state;
+    await call(path+'/wait',{method:'PUT',as:g.tok,body:{waiting:true,episode:1,expectedStateAt:start.stateAt}});
+    D1.db.prepare('UPDATE watch_room_members SET seen_at = ? WHERE user_id = ?').run(NOW-60,g.id);
+    expect((await call(path,{as:h.tok})).data).toMatchObject({state:{playing:true},waiting:{count:0}});
+    await call(path+'/close',{method:'POST',as:h.tok});
+    expect((await call('/api/rooms',{as:g.tok})).data.items).toEqual([]);
+  });
+
   it('приглашения в комнату: только взаимные друзья, доставка в уведомления без повторов', async () => {
     const h=user('host'), f=user('friend'), g=user('guest'), x=user('blocked'), y=user('disabled');
     const follow=(a:number,b:number)=>D1.db.prepare('INSERT INTO social_follows (follower_id,target_id,created_at) VALUES (?,?,?)').run(a,b,NOW);

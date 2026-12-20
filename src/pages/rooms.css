@@ -1,0 +1,13 @@
+.rooms-hub{display:flex;flex-direction:column;gap:24px;padding-bottom:64px;max-width:900px}
+.rooms-create{gap:14px}
+.rooms-search,.rooms-list{display:grid;gap:8px}
+.rooms-search:empty{display:none}
+.rooms-search{max-height:400px;overflow:auto}
+.rooms-anime{display:flex;gap:12px;align-items:center;text-align:left;min-width:0}
+.rooms-anime .grow{min-width:0}
+.rooms-anime p{margin:4px 0 0;font-size:13px}
+.rooms-poster{width:44px;height:62px;border-radius:6px;flex:none;object-fit:cover}
+.rooms-result{border:1px solid var(--line,rgba(255,255,255,.12));background:transparent;color:inherit;border-radius:12px;padding:9px;cursor:pointer;width:100%}
+.rooms-result:hover,.rooms-result:focus-visible{background:rgba(128,128,128,.12)}
+.rooms-create-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.rooms-create-controls label{gap:6px;width:110px}

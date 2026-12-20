@@ -22,7 +22,7 @@ export const SECTIONS: Section[] = [
     { to: '/history', label: 'История', priv: true, also: ['/wrapped', '/journal'] }, { to: '/challenges', label: 'Челленджи', priv: true },
   ], also: ['/import'] },
   { key: 'people', label: 'Сообщество', tabs: [
-    { to: '/community', label: 'Обсуждения' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/clubs', label: 'Клубы' }, { to: '/tierlists', label: 'Тир-листы' }, { to: '/messages', label: 'Сообщения', priv: true },
+    { to: '/community', label: 'Обсуждения' }, { to: '/rooms', label: 'Комнаты' }, { to: '/news', label: 'Публикации' }, { to: '/people', label: 'Люди', also: ['/u/'] }, { to: '/clubs', label: 'Клубы' }, { to: '/tierlists', label: 'Тир-листы' }, { to: '/messages', label: 'Сообщения', priv: true },
   ], also: ['/notifications', '/rooms/'] },
 ];
 export const tabActive = (t: Tab, path: string) =>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Room, RoomInviteFriend } from '../../shared/communityPlus';
 import { ROOM_MSG_MAX, fmtTimecode, roomPosition } from '../../shared/communityPlus';
 import { Avatar } from '../components/Avatar';
@@ -26,7 +26,9 @@ export default function RoomPage() {
   const skew = control.sync?.offset ?? 0;
   const load = control.reload;
   const [tick, setTick] = useState(0);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [params,setParams]=useSearchParams();
+  const [inviteOpen, setInviteOpen] = useState(params.get('invite')==='1');
+  useEffect(()=>{if(params.get('invite')==='1'){setInviteOpen(true);setParams({}, {replace:true});}},[params,setParams]);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { const t = window.setInterval(() => setTick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs.length]);
@@ -61,7 +63,7 @@ export default function RoomPage() {
               <span className={'room-dot' + (room.state.playing && !room.closed ? ' on' : '')} aria-hidden="true" />
               <b>Серия {room.state.episode}</b>
               <span className="room-time">{fmtTimecode(pos)}</span>
-              <span className="faint">{room.closed ? 'просмотр окончен' : room.state.playing ? 'идёт' : 'пауза'}</span>
+              <span className="faint">{room.closed ? 'просмотр окончен' : room.state.playing ? 'идёт' : room.waiting?.count ? 'ожидаем участников' : 'пауза'}</span>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
               {!room.closed ? <button className="btn ghost sm" onClick={()=>setInviteOpen(true)}><I.users size={14} />Пригласить друзей</button> : null}

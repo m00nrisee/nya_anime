@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,ApiError} from './api';
 import {useRoomSound} from './roomSound';
-import {roomPosition,type Room,type RoomState,type RoomPause,type RoomMessage} from '../../shared/communityPlus';
+import {roomPosition,type Room,type RoomState,type RoomPause,type RoomMessage,type RoomWait} from '../../shared/communityPlus';
 export type RoomSync={room:Room;offset:number;revision:number};
 type Patch=Partial<Pick<RoomState,'episode'|'playing'|'position'>>;
 export function usePlayerRoom(code:string|null,animeId:number|null,onEpisode?:(ep:number)=>void){
@@ -28,15 +28,15 @@ export function usePlayerRoom(code:string|null,animeId:number|null,onEpisode?:(e
   }
   refresh.current=()=>{void poll();};void poll();return()=>{stopped=true;generation.current++;clearTimeout(timer);refresh.current=()=>{};};
  },[code,animeId]);
- async function modify(patch:Patch|null){
+ async function modify(patch:Patch|null,waiting?:boolean){
   const snap=current.current;
   if(!code||!snap||snap.room.closed||working.current)return;
   const r=snap.room;
-  if(patch===null?(r.state.playing||r.pause.canResume||r.pause.requested):(!r.state.playing&&!r.pause.canResume||!r.host&&(patch.playing===undefined||patch.playing===r.state.playing)))return;
+  if(waiting===undefined&&(r.waiting?.count|| (patch===null?(r.state.playing||r.pause.canResume||r.pause.requested):(!r.state.playing&&!r.pause.canResume||!r.host&&(patch.playing===undefined||patch.playing===r.state.playing)))))return;
   revision.current++;working.current=true;setBusy(true);const g=generation.current;
   try{
    const path='/api/rooms/'+encodeURIComponent(code);
-   const result=patch===null?await api.post<{pause:RoomPause}>(path+'/resume-request',{expectedStateAt:r.state.stateAt}):await api.put<{state:RoomState;pause:RoomPause}>(path+'/state',{...patch,expectedStateAt:r.state.stateAt});
+   const result=waiting!==undefined?await api.put<{state:RoomState;pause:RoomPause;waiting:RoomWait}>(path+'/wait',{waiting,episode:r.state.episode,expectedStateAt:r.state.stateAt}):patch===null?await api.post<{pause:RoomPause}>(path+'/resume-request',{expectedStateAt:r.state.stateAt}):await api.put<{state:RoomState;pause:RoomPause}>(path+'/state',{...patch,expectedStateAt:r.state.stateAt});
    if(g!==generation.current)return;
    if(current.current&&!current.current.room.closed){const next={...current.current,room:{...current.current.room,...result},revision:revision.current};const changed=current.current.room.state.episode!==next.room.state.episode;current.current=next;setSync(next);if(changed)select.current?.(next.room.state.episode);}
    setNotice('');
@@ -44,7 +44,7 @@ export function usePlayerRoom(code:string|null,animeId:number|null,onEpisode?:(e
   finally{if(g===generation.current){working.current=false;setBusy(false);refresh.current();}}
  }
  const sound=useRoomSound(code,sync?.room);
- return {sync,notice,sound,publish:(patch:Patch)=>modify(patch),requestResume:()=>modify(null),messages,busy,reload:()=>refresh.current()};
+ return {sync,notice,sound,publish:(patch:Patch)=>modify(patch),requestResume:()=>modify(null),reportWait:(waiting:boolean)=>modify(null,waiting),messages,busy,reload:()=>refresh.current()};
 }
 export type PlayerRoomControl=ReturnType<typeof usePlayerRoom>;
 export const syncedPosition=(s:RoomSync)=>roomPosition(s.room.state,Date.now()+s.offset);

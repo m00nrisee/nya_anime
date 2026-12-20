@@ -43,6 +43,7 @@ const Quiz = lazy(() => import('./pages/Quiz'));
 const Swipe = lazy(() => import('./pages/Swipe'));
 const Clubs = lazy(() => import('./pages/Clubs'));
 const ClubPage = lazy(() => import('./pages/Clubs').then((m) => ({ default: m.ClubPage })));
+const Rooms = lazy(() => import('./pages/Rooms'));
 const RoomPage = lazy(() => import('./pages/Room'));
 const Challenges = lazy(() => import('./pages/Challenges'));
 const TierLists = lazy(() => import('./pages/TierLists'));
@@ -120,6 +121,7 @@ export default function App() {
           <Route path="/swipe" element={<Swipe />} />
           <Route path="/clubs" element={<Clubs />} />
           <Route path="/clubs/:slug" element={<ClubPage />} />
+          <Route path="/rooms" element={<Rooms />} />
           <Route path="/rooms/:code" element={<RoomPage />} />
           <Route path="/challenges" element={<Private><Challenges /></Private>} />
           <Route path="/tierlists" element={<TierLists />} />

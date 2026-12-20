@@ -131,3 +131,6 @@
 
 .watch-room-lock{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#0003;cursor:default}
 .watch-room-lock span{padding:9px 15px;border-radius:24px;background:#17151de6;color:white;font-size:14px;font-weight:600}
+
+.watch-room-seek{display:flex;gap:6px;align-items:center}
+.watch-room-seek input{width:86px;min-width:0;padding:6px 8px;font-size:12px}

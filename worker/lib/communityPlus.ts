@@ -67,7 +67,7 @@ export async function loadPolls(env: Env, kind: 'news' | 'club', ids: number[], 
 
 // ---------- Комнаты ----------
 const ROOM_TTL = 24 * 3600;
-type RoomRow = { id: number; code: string; host_id: number; anime_id: number; anime_url: string; anime_title: string; anime_poster: string | null; episode: number; playing: number; position: number; state_at: number; created_at: number; closed_at: number | null; pause_owner_id: number | null; resume_request_by: number | null };
+type RoomRow = { id: number; code: string; host_id: number; anime_id: number; anime_url: string; anime_title: string; anime_poster: string | null; episode: number; playing: number; position: number; state_at: number; created_at: number; closed_at: number | null; pause_owner_id: number | null; resume_request_by: number | null; wait_from: number | null };
 const roomClosed = (r: RoomRow) => !!r.closed_at || now() - r.created_at > ROOM_TTL;
 async function loadRoom(env: Env, code: string) {
   if (!/^[a-z0-9]{8}$/.test(code)) throw notFound('Комната не найдена');
@@ -79,9 +79,23 @@ const stateOf = (r: RoomRow): RoomState => ({ episode: r.episode, playing: !!r.p
 
 const pauseOf = (r: RoomRow, viewer: number): RoomPause => {
   const owner = r.pause_owner_id ?? r.host_id;
+  if (r.wait_from != null) return { byMe: false, canResume: false, requested: false, requestByMe: false };
   return { byMe: !r.playing && owner === viewer, canResume: !r.playing && owner === viewer,
     requested: !r.playing && r.resume_request_by != null, requestByMe: !r.playing && r.resume_request_by === viewer };
 };
+// Release automatic pauses only after every current blocker has recovered or left.
+async function releaseRoomWait(env: Env, id: number) {
+  await env.DB.prepare(`UPDATE watch_rooms SET playing = 1, state_at = MAX(state_at + 1, ?), wait_from = NULL
+    WHERE id = ? AND closed_at IS NULL AND wait_from IS NOT NULL AND NOT EXISTS
+    (SELECT 1 FROM watch_room_members m WHERE m.room_id = watch_rooms.id AND m.waiting_for = watch_rooms.wait_from AND m.seen_at > ?)`)
+    .bind(Date.now(), id, now() - 30).run();
+}
+async function waitingOf(env: Env, r: RoomRow, viewer: number) {
+  if (r.wait_from == null) return {count: 0, byMe: false};
+  const w = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(user_id = ?) AS mine FROM watch_room_members WHERE room_id = ? AND waiting_for = ? AND seen_at > ?')
+    .bind(viewer, r.id, r.wait_from, now() - 30).first<{n:number;mine:number}>();
+  return {count: w?.n ?? 0, byMe: !!w?.mine};
+}
 async function requireRoomMember(env: Env, r: RoomRow, viewer: number) {
   if (roomClosed(r)) throw new HttpError(410, 'Комната закрыта');
   if (viewer !== r.host_id && await env.DB.prepare('SELECT 1 FROM social_blocks WHERE (blocker_id = ?1 AND target_id = ?2) OR (blocker_id = ?2 AND target_id = ?1)').bind(viewer, r.host_id).first()) throw notFound('Комната не найдена');
@@ -170,6 +184,14 @@ export function registerCommunityPlus(router: Router<Ctx>) {
   });
 
   // ===== Совместный просмотр =====
+  router.get('/api/rooms', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const rows = await env.DB.prepare(`SELECT w.* FROM watch_rooms w JOIN watch_room_members m ON m.room_id = w.id
+      WHERE m.user_id = ?1 AND w.closed_at IS NULL AND w.created_at > ?2 AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = w.host_id) OR (b.blocker_id = w.host_id AND b.target_id = ?1))
+      ORDER BY w.created_at DESC LIMIT 30`).bind(u.id, now() - ROOM_TTL).all<RoomRow>();
+    return json({items: rows.results.map(r => ({code:r.code, anime:{id:r.anime_id,url:r.anime_url,title:r.anime_title,poster:r.anime_poster},episode:r.episode,host:r.host_id===u.id}))});
+  });
+
   router.post('/api/rooms', async (req, { env }) => {
     const { u } = await requireAuthor(req, env);
     const b = await body<{ animeId?: unknown; episode?: unknown }>(req);
@@ -190,13 +212,14 @@ export function registerCommunityPlus(router: Router<Ctx>) {
 
   router.get('/api/rooms/:code', async (req, { env, url }, { code }) => {
     const u = await requireUser(req, env);
-    const r = await loadRoom(env, code);
+    let r = await loadRoom(env, code);
     const after = intParam(url.searchParams.get('after'), 0, 0, 1e12);
     const t = now();
     if (!roomClosed(r)) {
       if (r.host_id !== u.id && (await env.DB.prepare('SELECT 1 FROM social_blocks WHERE (blocker_id = ?1 AND target_id = ?2) OR (blocker_id = ?2 AND target_id = ?1)').bind(u.id, r.host_id).first())) throw notFound('Комната не найдена');
-      await env.DB.prepare('INSERT INTO watch_room_members (room_id, user_id, joined_at, seen_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (room_id, user_id) DO UPDATE SET seen_at = ?3').bind(r.id, u.id, t).run();
+      await env.DB.prepare('INSERT INTO watch_room_members (room_id, user_id, joined_at, seen_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (room_id, user_id) DO UPDATE SET waiting_for = CASE WHEN seen_at <= ?3 - 30 THEN NULL ELSE waiting_for END, seen_at = ?3').bind(r.id, u.id, t).run();
     }
+    if (r.wait_from != null && !roomClosed(r)) { await releaseRoomWait(env, r.id); r = await loadRoom(env, code); }
     const [members, messages] = await Promise.all([
       env.DB.prepare(`SELECT m.user_id, m.seen_at, ${AUTHOR} FROM watch_room_members m LEFT JOIN social_profiles p ON p.user_id = m.user_id WHERE m.room_id = ?2 AND ${NOT_BLOCKED('m.user_id')} ORDER BY m.joined_at LIMIT 50`).bind(u.id, r.id).all<any>(),
       env.DB.prepare(`SELECT x.id, x.user_id, x.body, x.created_at, ${AUTHOR} FROM watch_room_messages x LEFT JOIN social_profiles p ON p.user_id = x.user_id
@@ -204,7 +227,7 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     ]);
     const room: Room = {
       code: r.code, anime: { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster },
-      state: stateOf(r), pause: pauseOf(r, u.id), host: r.host_id === u.id, closed: roomClosed(r),
+      state: stateOf(r), pause: pauseOf(r, u.id), waiting: await waitingOf(env,r,u.id), host: r.host_id === u.id, closed: roomClosed(r),
       members: members.results.map((m) => ({ author: toAuthor(m), host: m.user_id === r.host_id, online: t - m.seen_at < 30 })),
       messages: messages.results.reverse().map((m) => ({ id: m.id, author: toAuthor(m), body: m.body, at: m.created_at, mine: m.user_id === u.id })),
       serverNow: Date.now(),
@@ -216,6 +239,7 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     const u = await requireUser(req, env);
     const r = await loadRoom(env, code);
     await requireRoomMember(env, r, u.id);
+    if (r.wait_from != null) throw new HttpError(409, 'Ожидание участников');
     const b = await body<{ episode?: unknown; playing?: unknown; position?: unknown; expectedStateAt?: unknown }>(req);
     if (b.expectedStateAt !== undefined && b.expectedStateAt !== r.state_at) throw new HttpError(409, 'Состояние комнаты изменилось');
     if (b.playing !== undefined && typeof b.playing !== 'boolean') throw bad('Некорректное состояние');
@@ -240,10 +264,40 @@ export function registerCommunityPlus(router: Router<Ctx>) {
     return json({ state: stateOf(next), pause: pauseOf(next, u.id) });
   });
 
+  router.put('/api/rooms/:code/wait', async (req, { env }, { code }) => {
+    const u = await requireUser(req, env);
+    const r = await loadRoom(env, code);
+    await requireRoomMember(env, r, u.id);
+    const b = await body<{ waiting?: unknown; episode?: unknown; expectedStateAt?: unknown }>(req);
+    if (typeof b.waiting !== 'boolean' || b.episode !== r.episode || typeof b.expectedStateAt !== 'number' || !Number.isSafeInteger(b.expectedStateAt)) throw bad('Некорректное состояние ожидания');
+    if (b.expectedStateAt !== r.state_at && b.expectedStateAt !== r.wait_from) throw new HttpError(409, 'Состояние комнаты изменилось');
+    await limitAction(env, 'room:wait:' + u.id, 30, 60, 'Слишком часто');
+    const at = Math.max(Date.now(),r.state_at+1), t = now();
+    if (b.waiting) {
+      // Batch is atomic: capture the shared clock, then register the reporter.
+      // Small rewind covers detection and polling latency; never use guest time.
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE watch_rooms SET wait_from = state_at, playing = 0,
+          position = MAX(position, MIN(21600, position + MAX(0, (? - state_at)/1000.0 - 5))),
+          state_at = ?, pause_owner_id = NULL, resume_request_by = NULL
+          WHERE id = ? AND playing = 1 AND episode = ? AND state_at = ? AND closed_at IS NULL`).bind(at,at,r.id,r.episode,b.expectedStateAt),
+        env.DB.prepare(`UPDATE watch_room_members SET waiting_for = (SELECT wait_from FROM watch_rooms WHERE id = ?1), seen_at = ?2
+          WHERE room_id = ?1 AND user_id = ?3 AND EXISTS (SELECT 1 FROM watch_rooms WHERE id = ?1 AND episode = ?4 AND wait_from IS NOT NULL AND (wait_from = ?5 OR state_at = ?5) AND closed_at IS NULL)`).bind(r.id,t,u.id,r.episode,b.expectedStateAt),
+      ]);
+    } else {
+      await env.DB.prepare(`UPDATE watch_room_members SET waiting_for = NULL WHERE room_id = ? AND user_id = ? AND waiting_for = ?
+        AND EXISTS (SELECT 1 FROM watch_rooms WHERE id = ? AND wait_from = ? AND episode = ?)`).bind(r.id,u.id,r.wait_from,r.id,r.wait_from,r.episode).run();
+      await releaseRoomWait(env,r.id);
+    }
+    const next = await loadRoom(env,code);
+    return json({state:stateOf(next),pause:pauseOf(next,u.id),waiting:await waitingOf(env,next,u.id)});
+  });
+
   router.post('/api/rooms/:code/resume-request', async (req, { env }, { code }) => {
     const u = await requireUser(req, env);
     const r = await loadRoom(env, code);
     await requireRoomMember(env, r, u.id);
+    if (r.wait_from != null) throw new HttpError(409, 'Ожидание участников');
     const b = await body<{ expectedStateAt?: unknown }>(req);
     if (b.expectedStateAt !== undefined && b.expectedStateAt !== r.state_at) throw new HttpError(409, 'Состояние комнаты изменилось');
     if (r.playing || (r.pause_owner_id ?? r.host_id) === u.id) throw new HttpError(409, 'Запрос не нужен');

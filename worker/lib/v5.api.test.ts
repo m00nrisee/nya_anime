@@ -195,6 +195,26 @@ describe('Yummy Anime import', () => {
   });
 });
 
+describe('background writes', () => {
+  it('online mark is written at most every 150 s, session mark every 30 min', async () => {
+    const a = user('alice');
+    const t = Math.floor(Date.now() / 1000);
+    const seen = () => (D1.db.prepare("SELECT last_seen_at AS s FROM users WHERE login = 'alice'").get() as any).s;
+    const sess = () => (D1.db.prepare("SELECT last_seen_at AS s FROM sessions WHERE token = 'tok-alice'").get() as any).s;
+    await call('/api/community/counts', { as: a });
+    D1.db.prepare("UPDATE users SET last_seen_at = ? WHERE login = 'alice'").run(t - 100);
+    D1.db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token = 'tok-alice'").run(t - 1000);
+    await call('/api/community/counts', { as: a });
+    expect(seen()).toBe(t - 100);
+    expect(sess()).toBe(t - 1000);
+    D1.db.prepare("UPDATE users SET last_seen_at = ? WHERE login = 'alice'").run(t - 200);
+    D1.db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token = 'tok-alice'").run(t - 2000);
+    await call('/api/community/counts', { as: a });
+    expect(seen()).toBeGreaterThanOrEqual(t);
+    expect(sess()).toBeGreaterThanOrEqual(t);
+  });
+});
+
 describe('admin usage report', () => {
   it('is admin-only and splits media and writes by source', async () => {
     const a = user('alice'), boss = user('boss');

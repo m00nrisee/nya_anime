@@ -49,12 +49,12 @@ export async function openSession(env: Env, req: Request, userId: number, secure
   return cookie;
 }
 
-/** Отметка активности текущего сеанса (не чаще раза в 5 минут). */
+/** Отметка активности текущего сеанса (не чаще раза в 30 минут: время нужно только списку устройств). */
 export async function touchSession(req: Request, env: Env) {
   const token = readCookie(req);
   if (!token) return;
   const t = now();
-  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token = ? AND (last_seen_at IS NULL OR last_seen_at < ?)').bind(t, token, t - 300).run();
+  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token = ? AND (last_seen_at IS NULL OR last_seen_at < ?)').bind(t, token, t - 1800).run();
 }
 
 /** Публичный идентификатор сеанса: сам токен наружу не отдаём. */

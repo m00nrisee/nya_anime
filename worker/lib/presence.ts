@@ -14,13 +14,16 @@ export function nextStreak(prev: { day: string | null; streak: number; best: num
   return { streak, best: Math.max(prev.best, streak) };
 }
 
-/** Отметить визит: пишем не чаще раза в минуту. */
+/** Как часто обновлять отметку визита: в 2 раза чаще окна «онлайн», чтобы зелёная точка не мигала, и в 2,5 раза реже прежнего раза в минуту. */
+export const ONLINE_TOUCH = ONLINE_WINDOW / 2;
+
+/** Отметить визит: пишем не чаще раза в ONLINE_TOUCH секунд (и сразу — в новый день, для стрика). */
 export async function touchOnline(env: Env, userId: number) {
   const t = now();
   const r = await env.DB.prepare('SELECT last_seen_at, seen_day, seen_streak, seen_best, tz FROM users WHERE id = ?').bind(userId).first<{ last_seen_at: number | null; seen_day: string | null; seen_streak: number; seen_best: number; tz: string | null }>();
   if (!r) return;
   const today = dayOf(t, tzOffset(r.tz));
-  if (r.seen_day === today && r.last_seen_at && t - r.last_seen_at < 60) return;
+  if (r.seen_day === today && r.last_seen_at && t - r.last_seen_at < ONLINE_TOUCH) return;
   const s = nextStreak({ day: r.seen_day, streak: r.seen_streak, best: r.seen_best }, today);
   await env.DB.prepare('UPDATE users SET last_seen_at = ?, seen_day = ?, seen_streak = ?, seen_best = ? WHERE id = ?').bind(t, today, s.streak, s.best, userId).run();
 }

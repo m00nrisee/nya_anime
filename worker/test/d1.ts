@@ -32,7 +32,7 @@ class Stmt {
 export function createD1() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
-  const dir = fileURLToPath(new URL('../../migrations/', import.meta.url));
+  const dir = fileURLToPath(String(new URL('../../migrations/', import.meta.url)));
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) db.exec(readFileSync(dir + f, 'utf8'));
   return {
     db,

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { protectApi } from '../index';
 
 describe('заголовки защиты', () => {
   it('страницы и файлы сайта: CSP, запрет фреймов, HSTS', () => {
-    const h = readFileSync(new URL('../../public/_headers', import.meta.url), 'utf8');
+    const h = readFileSync(fileURLToPath(String(new URL('../../public/_headers', import.meta.url))), 'utf8');
     expect(h).toMatch(/^\/\*$/m);
     const csp = h.match(/Content-Security-Policy: (.+)/)?.[1] ?? '';
     expect(csp).toContain("script-src 'self';");

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createD1 } from '../test/d1';
 
 // Скрипты очистки тестовых данных перед открытием сайта (scripts/cleanup): удаляют чужое, не трогают владельца
-const sql = (f: string) => readFileSync(new URL('../../scripts/cleanup/' + f, import.meta.url), 'utf8');
+const sql = (f: string) => readFileSync(fileURLToPath(String(new URL('../../scripts/cleanup/' + f, import.meta.url))), 'utf8');
 let D1: ReturnType<typeof createD1>;
 const t = 1_700_000_000;
 const run = (q: string, ...a: unknown[]) => Number(D1.db.prepare(q).run(...(a as any[])).lastInsertRowid);

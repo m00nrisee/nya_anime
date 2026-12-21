@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1 } from '../test/d1';
 import franchises from '../data/franchises.json';
@@ -75,7 +76,7 @@ describe('превью ссылок', () => {
     expect(await metaFor(env(), u('/franchises/net-takoy'))).toBeNull();
   });
   it('заголовки страниц совпадают с public/_headers', () => {
-    const h = readFileSync(new URL('../../public/_headers', import.meta.url), 'utf8');
+    const h = readFileSync(fileURLToPath(String(new URL('../../public/_headers', import.meta.url))), 'utf8');
     for (const [k, v] of Object.entries(PAGE_HEADERS)) expect(h).toContain(`${k}: ${v}`);
   });
 });

@@ -63,6 +63,15 @@ npx wrangler secret put GIPHY_API_KEY
    Для большего лимита в панели GIPHY нажми «Upgrade to Production» — нужны скриншоты панели GIF с подписью «Powered by GIPHY» (она уже есть).
    Без ключа кнопка GIF показывает «GIF пока не подключены на сервере», остальное работает.
 
+5c. Токен приложения Yummy Anime (их API его требует). Создай приложение на yummyani.me/dev/applications,
+   возьми **публичный** токен («Посылать в X-Application header»; приватный не нужен и никуда не вставляется):
+
+```bash
+npx wrangler secret put YANI_APP_TOKEN
+```
+
+   Без токена сайт работает как раньше, но API Yummy может начать отклонять запросы без него.
+
 5a. Аватарка бота: в @BotFather отправь `/setuserpic`, выбери бота и пришли картинку
    `public/bot-avatar.png` из папки проекта.
 

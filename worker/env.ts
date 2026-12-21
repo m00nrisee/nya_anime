@@ -6,6 +6,8 @@ export interface Env {
   AI_DAILY_LIMIT: string;
   /** Только для локальной разработки */
   YANI_BASE?: string;
+  /** Публичный токен приложения Yummy для заголовка X-Application (wrangler secret put YANI_APP_TOKEN). */
+  YANI_APP_TOKEN?: string;
   /** Только для локальной проверки бота: поддельный сервер Telegram */
   TG_BASE?: string;
   /** Секреты: задаются через `wrangler secret put` */

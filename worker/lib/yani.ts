@@ -8,6 +8,11 @@ export const setYaniBase = (base?: string) => {
   if (base) API = base.replace(/\/$/, '');
 };
 
+/** Публичный токен приложения Yummy (заголовок X-Application), секрет YANI_APP_TOKEN. Без него API пока тоже отвечает. */
+let APP_TOKEN = '';
+export const setYaniApp = (token?: string) => { APP_TOKEN = (token ?? '').trim(); };
+export const yaniHeaders = (): Record<string, string> => ({ accept: 'application/json', 'user-agent': 'nya-anime/1.0', ...(APP_TOKEN ? { 'x-application': APP_TOKEN } : {}) });
+
 /** Жанры, которых не будет на сайте ни в каком виде (эротика). */
 export const BANNED_GENRES = new Set(['Эротика', 'Хентай']);
 export const BANNED_GENRE_IDS = ['100'];
@@ -21,7 +26,7 @@ export async function yani<T = any>(path: string, ttl = 3600): Promise<T> {
     const hit = await cache.match(key);
     if (hit) return (await hit.json() as any).response as T;
   }
-  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'nya-anime/1.0' } });
+  const res = await fetch(url, { headers: yaniHeaders() });
   if (!res.ok) throw new Error(`Yummy API ${res.status} на ${path}`);
   const text = await res.text();
   if (cache && ttl > 0) {

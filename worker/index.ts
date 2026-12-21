@@ -1,7 +1,7 @@
 import type { Env } from './env';
 import { router } from './routes';
 import { HttpError, json, now } from './lib/http';
-import { schedule, setYaniBase } from './lib/yani';
+import { schedule, setYaniApp, setYaniBase } from './lib/yani';
 import { sendCard, tg } from './lib/telegram';
 import { deliver, enqueue } from './lib/notifyQueue';
 import { buildReport, fetchAnnouncements } from './lib/report';
@@ -18,6 +18,7 @@ import { META_PATHS, pageWithMeta, siteOrigin, sitemap } from './lib/seo';
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
     setYaniBase(env.YANI_BASE);
+    setYaniApp(env.YANI_APP_TOKEN);
     const url = new URL(req.url);
     // www.nyani.uk → nyani.uk: один адрес, одна сессия
     if (url.hostname.startsWith('www.')) {
@@ -39,6 +40,7 @@ export default {
 
   async scheduled(ev: ScheduledController, env: Env, exec: ExecutionContext) {
     setYaniBase(env.YANI_BASE);
+    setYaniApp(env.YANI_APP_TOKEN);
     exec.waitUntil(env.DB.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now()).run().catch(() => console.warn('Auth limit cleanup failed')));
     if (ev.cron === '0 4 * * 1') {
       exec.waitUntil(tracked(env, 'weekly', () => weeklyReports(env).then(() => staleReminders(env))).catch(() => console.warn('Weekly jobs failed')));

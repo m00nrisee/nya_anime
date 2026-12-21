@@ -1,11 +1,12 @@
 // Своя аватарка: браузер уменьшает и обрезает картинку до квадрата, сервер проверяет тип по
 // сигнатуре файла и размеры по заголовку (защита от «картинок-бомб»), хранит в base64 в D1.
+// Анимированные GIF браузер обрезает покадрово (src/lib/gifCrop.ts) — для них лимит размера свой.
 
 export const AVATAR_MAX_BYTES = 300 * 1024;
 export const AVATAR_MAX_SIDE = 1024;
 export const AVATAR_PATH = '/api/avatars/';
 
-export type AvatarMime = 'image/webp' | 'image/jpeg' | 'image/png';
+export type AvatarMime = 'image/webp' | 'image/jpeg' | 'image/png' | 'image/gif';
 export interface ImageInfo { mime: AvatarMime; width: number; height: number }
 
 const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
@@ -14,9 +15,11 @@ const u24le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] <
 const u32be = (b: Uint8Array, i: number) => ((b[i] << 24) >>> 0) + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
 const ascii = (b: Uint8Array, i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
 
-/** Тип и размеры картинки по заголовку; null — не WebP/JPEG/PNG или повреждённый файл. */
+/** Тип и размеры картинки по заголовку; null — не WebP/JPEG/PNG/GIF или повреждённый файл. */
 export function imageInfo(b: Uint8Array): ImageInfo | null {
   if (b.length < 24) return null;
+  // GIF: сигнатура GIF87a/GIF89a, затем ширина и высота логического экрана
+  if (ascii(b, 0, 6) === 'GIF87a' || ascii(b, 0, 6) === 'GIF89a') return { mime: 'image/gif', width: u16le(b, 6), height: u16le(b, 8) };
   // PNG: сигнатура, затем чанк IHDR с шириной и высотой
   if (b[0] === 0x89 && ascii(b, 1, 3) === 'PNG' && ascii(b, 12, 4) === 'IHDR') {
     return { mime: 'image/png', width: u32be(b, 16), height: u32be(b, 20) };
@@ -54,16 +57,20 @@ export const BANNER_MAX_BYTES = 600 * 1024;
 export const BANNER_MAX_W = 2400, BANNER_MAX_H = 1000;
 
 /** Проверка загрузки: тип, размер файла и стороны. Текст ошибки — для пользователя. */
-export function checkImage(b: Uint8Array, maxBytes: number, maxW: number, maxH: number): { ok: true; info: ImageInfo } | { ok: false; error: string } {
+export function checkImage(b: Uint8Array, maxBytes: number, maxW: number, maxH: number, gifMaxBytes = 0): { ok: true; info: ImageInfo } | { ok: false; error: string } {
   if (!b.length) return { ok: false, error: 'Пустой файл' };
-  if (b.length > maxBytes) return { ok: false, error: `Картинка слишком большая: до ${Math.round(maxBytes / 1024)} КБ после сжатия` };
   const info = imageInfo(b);
-  if (!info) return { ok: false, error: 'Нужна картинка WebP, JPEG или PNG' };
+  const gif = info?.mime === 'image/gif' && gifMaxBytes > 0;
+  const limit = gif ? gifMaxBytes : maxBytes;
+  if (b.length > limit) return { ok: false, error: `Картинка слишком большая: до ${Math.round(limit / 1024)} КБ после сжатия` };
+  if (!info || (info.mime === 'image/gif' && !gif)) return { ok: false, error: gifMaxBytes ? 'Нужна картинка WebP, JPEG, PNG или GIF' : 'Нужна картинка WebP, JPEG или PNG' };
   if (!info.width || !info.height || info.width > maxW || info.height > maxH) return { ok: false, error: `Слишком большое разрешение: до ${maxW}×${maxH}` };
   return { ok: true, info };
 }
-export const checkAvatar = (b: Uint8Array) => checkImage(b, AVATAR_MAX_BYTES, AVATAR_MAX_SIDE, AVATAR_MAX_SIDE);
-export const checkBanner = (b: Uint8Array) => checkImage(b, BANNER_MAX_BYTES, BANNER_MAX_W, BANNER_MAX_H);
+/** Анимация весит больше: до 1,4 МБ (в base64 это меньше 2 МБ — предел строки D1). */
+export const GIF_MAX_BYTES = 1400 * 1024;
+export const checkAvatar = (b: Uint8Array) => checkImage(b, AVATAR_MAX_BYTES, AVATAR_MAX_SIDE, AVATAR_MAX_SIDE, GIF_MAX_BYTES);
+export const checkBanner = (b: Uint8Array) => checkImage(b, BANNER_MAX_BYTES, BANNER_MAX_W, BANNER_MAX_H, GIF_MAX_BYTES);
 
 export function toBase64(b: Uint8Array) {
   let s = '';

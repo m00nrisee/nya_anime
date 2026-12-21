@@ -2,7 +2,7 @@
 import type { Ctx } from '../routes';
 import { requireUser } from './auth';
 import { limitAction } from './auth-limit';
-import { AVATAR_MAX_BYTES, AVATAR_PATH, BANNER_MAX_BYTES, BANNER_PATH, checkAvatar, checkBanner, fromBase64, toBase64 } from './avatar';
+import { AVATAR_PATH, BANNER_PATH, GIF_MAX_BYTES, checkAvatar, checkBanner, fromBase64, toBase64 } from './avatar';
 import { bad, HttpError, json, notFound, now, type Router } from './http';
 
 const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -12,7 +12,7 @@ export function registerAvatarRoutes(router: Router<Ctx>) {
   router.put('/api/me/avatar', async (req, { env }) => {
     const u = await requireUser(req, env);
     const declared = Number(req.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > AVATAR_MAX_BYTES) throw new HttpError(413, 'Картинка слишком большая: до 300 КБ после сжатия');
+    if (Number.isFinite(declared) && declared > GIF_MAX_BYTES) throw new HttpError(413, 'Картинка слишком большая');
     await limitAction(env, 'avatar:' + u.id, 20, 86400, 'Аватарку можно менять до 20 раз в день');
     const bytes = new Uint8Array(await req.arrayBuffer());
     const c = checkAvatar(bytes);
@@ -55,7 +55,7 @@ export function registerAvatarRoutes(router: Router<Ctx>) {
   router.put('/api/me/banner', async (req, { env }) => {
     const u = await requireUser(req, env);
     const declared = Number(req.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > BANNER_MAX_BYTES) throw new HttpError(413, 'Картинка слишком большая: до 600 КБ после сжатия');
+    if (Number.isFinite(declared) && declared > GIF_MAX_BYTES) throw new HttpError(413, 'Картинка слишком большая');
     await limitAction(env, 'banner:' + u.id, 20, 86400, 'Баннер можно менять до 20 раз в день');
     const bytes = new Uint8Array(await req.arrayBuffer());
     const c = checkBanner(bytes);

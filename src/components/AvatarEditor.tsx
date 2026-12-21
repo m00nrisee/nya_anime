@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { FilePick } from './ds';
+import { cropGif, gifFrames, type GifAttempt } from '../lib/gifCrop';
 import { I, Modal } from './ui';
 
 const MAX_INPUT = 15 * 1024 * 1024;
@@ -13,6 +14,12 @@ const KIND: Record<Kind, { w: number; h: number; outW: number; outH: number; max
   banner: { w: 420, h: 140, outW: 1800, outH: 600, maxBytes: 590 * 1024, url: '/api/me/banner', title: 'Новый баннер', hint: 'Перетащи картинку, чтобы выбрать видимую полосу' },
 };
 let MAX_BYTES = 290 * 1024;
+/** Анимированный GIF сохраняем анимацией: размер меньше, лимит больше (сервер — до 1,4 МБ). */
+const GIF_MAX_BYTES = 1380 * 1024;
+const GIF_ATTEMPTS: Record<Kind, GifAttempt[]> = {
+  avatar: [[320, 320, 1], [256, 256, 1], [256, 256, 2], [200, 200, 2], [160, 160, 3]],
+  banner: [[960, 320, 1], [780, 260, 1], [780, 260, 2], [600, 200, 2], [480, 160, 3]],
+};
 
 async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   const as = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
@@ -34,6 +41,7 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
   const [zoom, setZoom] = useState(1);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
+  const [anim, setAnim] = useState<Awaited<ReturnType<typeof gifFrames>>>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   useEffect(() => {
@@ -44,7 +52,10 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
     i.onload = () => { setImg(i); setZoom(1); setPos({ x: 0, y: 0 }); };
     i.onerror = () => setError('Не получилось открыть картинку');
     i.src = url;
-    return () => URL.revokeObjectURL(url);
+    setAnim(null);
+    let live = true;
+    if (file.type === 'image/gif') void gifFrames(file).then((g) => { if (live) setAnim(g); });
+    return () => { live = false; URL.revokeObjectURL(url); };
   }, [file]);
 
   // Базовый масштаб: картинка целиком закрывает область
@@ -63,15 +74,20 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
     setBusy(true);
     setError('');
     try {
-      const c = document.createElement('canvas');
-      c.width = K.outW; c.height = K.outH;
-      const ctx = c.getContext('2d')!;
-      ctx.imageSmoothingQuality = 'high';
-      const k = K.outW / STAGE_W;
-      ctx.fillStyle = '#17141f';
-      ctx.fillRect(0, 0, K.outW, K.outH);
-      ctx.drawImage(img, (STAGE_W / 2 - w / 2 + pos.x) * k, (STAGE_H / 2 - h / 2 + pos.y) * k, w * k, h * k);
-      const blob = await encode(c);
+      // Положение картинки в долях итогового кадра — одинаково для любого размера результата
+      const rect = { x: (STAGE_W / 2 - w / 2 + pos.x) / STAGE_W, y: (STAGE_H / 2 - h / 2 + pos.y) / STAGE_H, w: w / STAGE_W, h: h / STAGE_H };
+      let blob: Blob;
+      if (anim) blob = await cropGif(anim, rect, GIF_ATTEMPTS[kind], GIF_MAX_BYTES);
+      else {
+        const c = document.createElement('canvas');
+        c.width = K.outW; c.height = K.outH;
+        const ctx = c.getContext('2d')!;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.fillStyle = '#17141f';
+        ctx.fillRect(0, 0, K.outW, K.outH);
+        ctx.drawImage(img, rect.x * K.outW, rect.y * K.outH, rect.w * K.outW, rect.h * K.outH);
+        blob = await encode(c);
+      }
       const res = await fetch(K.url, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type }, body: blob });
       const j = await res.json().catch(() => null);
       if (!res.ok) throw new ApiError(res.status, j?.error || 'Не удалось загрузить');
@@ -109,7 +125,8 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
             <input type="range" className="range" min={1} max={4} step={0.01} value={zoom} aria-label="Масштаб" style={{ ['--p' as string]: `${((zoom - 1) / 3) * 100}%` }} onChange={(e) => setZ(Number(e.target.value))} />
             <I.image size={20} className="faint" />
           </div>
-          <span className="faint" style={{ fontSize: 12, textAlign: 'center' }}>{K.hint}</span>
+          <span className="faint" style={{ fontSize: 12, textAlign: 'center' }}>{K.hint}{anim ? ' · анимация сохранится' : ''}</span>
+          {busy && anim ? <span className="faint" role="status" style={{ fontSize: 12 }}>Собираем анимацию — это может занять несколько секунд…</span> : null}
           {error ? <div className="notice-err" style={{ alignSelf: 'stretch' }}><I.alert size={16} />{error}</div> : null}
         </div>
       ) : !error ? <div className="skeleton" style={{ width: STAGE_W, height: STAGE_H, borderRadius: kind === 'banner' ? 14 : '50%', alignSelf: 'center' }} /> : null}

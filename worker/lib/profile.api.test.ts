@@ -74,6 +74,18 @@ describe('avatar files', () => {
     expect(checkAvatar(padded)).toMatchObject({ ok: false });
     expect(checkAvatar(png(256, 256))).toMatchObject({ ok: true });
   });
+  it('accepts animated GIF for avatars and banners with its own limit, not for post images', async () => {
+    const { checkImage, GIF_MAX_BYTES } = await import('./avatar');
+    const gif = (w: number, h: number, size = 40) => { const b = new Uint8Array(size); b.set([...new TextEncoder().encode('GIF89a'), w & 255, w >> 8, h & 255, h >> 8]); return b; };
+    expect(imageInfo(gif(320, 320))).toEqual({ mime: 'image/gif', width: 320, height: 320 });
+    expect(checkAvatar(gif(320, 320, 900 * 1024))).toMatchObject({ ok: true, info: { mime: 'image/gif' } });
+    expect(checkBanner(gif(960, 320, 900 * 1024))).toMatchObject({ ok: true });
+    expect(checkAvatar(gif(320, 320, GIF_MAX_BYTES + 1))).toMatchObject({ ok: false });
+    expect(checkAvatar(gif(4000, 4000))).toMatchObject({ ok: false });
+    const bigPng = new Uint8Array(400 * 1024); bigPng.set(png(100, 100));
+    expect(checkAvatar(bigPng)).toMatchObject({ ok: false }); // для PNG лимит прежний
+    expect(checkImage(gif(320, 320), 300 * 1024, 2000, 2000)).toMatchObject({ ok: false }); // без явного разрешения GIF не принимается
+  });
 });
 
 describe('time zones', () => {

@@ -113,12 +113,15 @@ export interface ProfileExtra {
   overview: ProfileOverview | null;
 }
 
+/** День активности: серии, минуты (время плеера или длительность серий) и тайтлы — только при открытых списках. */
+export interface ActivityDay { n: number; min: number; titles?: { title: string; n: number; min: number }[] }
+
 export interface ProfileOverview {
   /** Лучшие досмотренные (оценки не показываются); только при открытых списках. */
   favorites: ProfileListItem[];
   genres: { name: string; n: number }[];
-  /** Серии по дням за последние 12 недель (YYYY-MM-DD → число). */
-  activity: Record<string, number>;
+  /** Активность по дням за год (YYYY-MM-DD → день); пустые дни не приходят. */
+  activity: Record<string, ActivityDay>;
   hours: number;
   activeDays: number;
   timeByFormat: { name: string; hours: number }[];

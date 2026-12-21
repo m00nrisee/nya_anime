@@ -148,6 +148,20 @@ describe('import, journal and clearing', () => {
 });
 
 describe('profile additions', () => {
+  it('activity: day carries episodes, minutes and titles only while lists are visible', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice');
+    await profile(b, 'bob');
+    await call('/api/entries/3', { method: 'PUT', as: a, body: { status: 'watching', episode: 2 } });
+    const days = (await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity;
+    const [day] = Object.values(days) as any[];
+    expect(day).toMatchObject({ n: 2 });
+    expect(day.min).toBeGreaterThan(0);
+    expect(day.titles[0]).toMatchObject({ title: 'Тайтл 3', n: 2 });
+    await profile(a, 'alice', { listsAudience: 'none' });
+    const hidden = (await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity;
+    expect((Object.values(hidden)[0] as any).titles).toBeUndefined();
+  });
   it('shows links, presence, favorites and public collections', async () => {
     const a = user('alice'), b = user('bob');
     await profile(a, 'alice', { links: { values: { telegram: 'alice_tg', vk: 'alicevk' }, hidden: ['vk'] } });

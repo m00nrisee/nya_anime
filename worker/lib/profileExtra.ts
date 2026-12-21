@@ -1,6 +1,6 @@
 // Расширенные данные публичного профиля: «о себе», аватар, подписчики, открытые списки, можно ли написать.
 import type { Env } from '../env';
-import type { DmPolicy, ProfileExtra, ProfileListItem, ProfileLists, ProfileOverview } from '../../shared/community';
+import type { ActivityDay, DmPolicy, ProfileExtra, ProfileListItem, ProfileLists, ProfileOverview } from '../../shared/community';
 import { BANNED_GENRES } from './yani';
 import { dayOf } from './history';
 import { tzOffset } from '../../shared/timezone';
@@ -67,7 +67,7 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
     const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM dm_messages m JOIN dm_threads t ON t.id = m.thread_id WHERE t.user_lo = ?1 AND t.user_hi = ?2 AND m.sender_id = ?3) AS wrote').bind(lo, hi, id).first<{ wrote: number }>();
     canMessage = policyAllows(p.dm_policy ?? 'mutual', mutual, !!r?.wrote);
   }
-  const overview = p.show_stats ? await profileOverview(env, id, canSee && prefs.favorites && shown('completed')) : null;
+  const overview = p.show_stats ? await profileOverview(env, id, canSee && prefs.favorites && shown('completed'), canSee) : null;
   const showOnline = own || p.show_online !== 0;
   const t = Math.floor(Date.now() / 1000);
   const links = publicLinks(readLinks(p.links));
@@ -92,15 +92,20 @@ export async function profileExtra(env: Env, p: P, viewer: number | null, mayInt
   };
 }
 
-const WEEKS = 12;
+const ACTIVITY_DAYS = 371; // 53 недели: вид «Год»
 
-async function profileOverview(env: Env, id: number, withFavorites: boolean): Promise<ProfileOverview> {
+async function profileOverview(env: Env, id: number, withFavorites: boolean, withTitles: boolean): Promise<ProfileOverview> {
   const owner = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(id).first<{ tz: string | null }>();
   const TZ = tzOffset(owner?.tz ?? null);
-  const since = Math.floor(Date.now() / 1000) - WEEKS * 7 * 86400 - 86400;
+  const since = Math.floor(Date.now() / 1000) - ACTIVITY_DAYS * 86400 - 86400;
   const [rows, days, total] = await Promise.all([
     env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, score, genres, duration_min, kind, favorite_at FROM entries WHERE user_id = ?').bind(id).all<any>(),
-    env.DB.prepare(`SELECT (at + ${TZ}) / 86400 AS d, COUNT(*) AS n FROM watch_log WHERE user_id = ? AND at >= ? AND filler_skipped = 0 GROUP BY d`).bind(id, since).all<{ d: number; n: number }>(),
+    // По дням и тайтлам: отметки серий (их длительность) и реальное время в плеере сайта
+    env.DB.prepare(`SELECT d, anime_id, SUM(n) AS n, SUM(m) AS m, SUM(s) AS s, (SELECT title FROM entries e WHERE e.user_id = ?1 AND e.anime_id = x.anime_id) AS title FROM (
+        SELECT (at + ${TZ}) / 86400 AS d, anime_id, COUNT(*) AS n, SUM(minutes) AS m, 0 AS s FROM watch_log WHERE user_id = ?1 AND at >= ?2 AND filler_skipped = 0 GROUP BY d, anime_id
+        UNION ALL
+        SELECT (updated_at / 1000 + ${TZ}) / 86400 AS d, anime_id, 0, 0, SUM(played_seconds) FROM kodik_watch_time WHERE user_id = ?1 AND updated_at >= ?2 * 1000 GROUP BY d, anime_id
+      ) x GROUP BY d, anime_id`).bind(id, since).all<{ d: number; anime_id: number; n: number; m: number; s: number; title: string | null }>(),
     env.DB.prepare('SELECT COUNT(DISTINCT (at + ' + TZ + ') / 86400) AS n FROM watch_log WHERE user_id = ? AND filler_skipped = 0').bind(id).first<{ n: number }>(),
   ]);
   const genres = new Map<string, number>();
@@ -123,8 +128,16 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean): Pr
   const favorites: ProfileListItem[] = withFavorites
     ? [...explicit, ...byScore].slice(0, 6).map((r) => ({ id: r.anime_id, url: r.url, title: r.title, poster: r.poster, episode: r.episode, total: r.episodes_total }))
     : [];
-  const activity: Record<string, number> = {};
-  for (const d of days.results) activity[dayOf(d.d * 86400 - TZ, TZ)] = d.n;
+  const activity: Record<string, ActivityDay> = {};
+  for (const r of days.results) {
+    const min = Math.max(r.m || 0, Math.round((r.s || 0) / 60));
+    if (!min && !r.n) continue;
+    const day = (activity[dayOf(r.d * 86400 - TZ, TZ)] ??= { n: 0, min: 0, ...(withTitles ? { titles: [] } : {}) });
+    day.n += r.n || 0;
+    day.min += min;
+    if (day.titles && r.title) day.titles.push({ title: r.title, n: r.n || 0, min });
+  }
+  for (const d of Object.values(activity)) d.titles?.sort((a, b) => b.min - a.min).splice(4);
   return {
     favorites,
     genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n })),

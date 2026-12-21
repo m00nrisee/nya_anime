@@ -10,7 +10,7 @@ import { PCard } from '../components/layout';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { ago, countdown, dayWords, fmtDate, hhmm, MONTH_GEN, plural } from '../lib/format';
+import { ago, countdown, fmtDate, hhmm, MONTH_GEN, plural } from '../lib/format';
 import { NewsCard } from './News';
 import type { NewsPage } from '../../shared/news';
 import type { CollectionSummary } from '../../shared/platform';
@@ -18,6 +18,7 @@ import { AchievementGrid, BadgeShelf, LevelCard } from '../components/Achievemen
 import { SecretShelf, SecretsCard, ViewerTab } from '../components/FunProfile';
 import type { ListPrefs, ProfileOverview } from '../../shared/community';
 import { DEFAULT_LIST_PREFS, LINK_SERVICES } from '../../shared/community';
+import { ActivityCalendar } from '../components/ActivityCalendar';
 import { BrandIcon } from '../components/BrandIcon';
 import { ShareButton } from '../components/ShareCard';
 import { OwnerBadge } from '../components/OwnerBadge';
@@ -262,7 +263,7 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
           </section>
         ) : null}
         {ov ? <StatsBlocks ov={ov} counts={counts} streak={ach?.items.find((i) => i.id === 'streak')?.value ?? null} binge={ach?.items.find((i) => i.id === 'binge')?.value ?? null} /> : null}
-        {ov ? <Activity days={ov.activity} /> : null}
+        {ov ? <ActivityCalendar days={ov.activity} /> : null}
       </div>
       <aside className="col" style={{ gap: 16, minWidth: 0 }}>
         {total ? (
@@ -297,36 +298,6 @@ function Overview({ ov, lists, ach, onTab }: { ov: ProfileOverview | null; lists
         ) : null}
       </aside>
     </div>
-  );
-}
-
-/** Тепловая карта: 12 недель, столбец — неделя, строка — день недели. */
-function Activity({ days }: { days: Record<string, number> }) {
-  const cells: { d: string; n: number }[] = [];
-  const today = new Date();
-  const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
-  const wd = (end.getUTCDay() + 6) % 7;
-  const start = new Date(end.getTime() - (11 * 7 + wd) * 86400000);
-  for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
-    const d = new Date(t).toISOString().slice(0, 10);
-    cells.push({ d, n: days[d] ?? 0 });
-  }
-  const sum = cells.reduce((n, c) => n + c.n, 0);
-  const lvl = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 12 ? 3 : 4);
-  return (
-    <section className="col" style={{ gap: 12 }}>
-      <h2 className="h2">Активность</h2>
-      <div className="pf-act card">
-        <div className="pf-heat" role="img" aria-label={`${sum} серий за 12 недель`}>
-          {cells.map((c) => <i key={c.d} className={'l' + lvl(c.n)} title={`${dayWords(c.d)}: ${c.n} ${plural(c.n, 'серия', 'серии', 'серий')}`} />)}
-        </div>
-        <div className="pf-act-stats">
-          <div><b>{sum}</b><span>{plural(sum, 'серия', 'серии', 'серий')} за 12 недель</span></div>
-          <div><b>{Math.round(sum / 12)}</b><span>в среднем за неделю</span></div>
-          <div className="pf-heat-legend"><span>меньше</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} className={'l' + l} />)}<span>больше</span></div>
-        </div>
-      </div>
-    </section>
   );
 }
 

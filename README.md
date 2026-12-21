@@ -11,3 +11,7 @@
 - Вопросы к владельцу: [docs/DECISIONS.md](docs/DECISIONS.md)
 
 Стек: Cloudflare Workers + D1 + Workers AI, React + Vite + TypeScript.
+
+## Лицензия
+
+Код — [AGPL-3.0-or-later](LICENSE). Сторонние названия, логотипы, данные API и видео в лицензию не входят — подробности в [NOTICE.md](NOTICE.md).

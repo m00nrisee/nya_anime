@@ -7,7 +7,8 @@ import { STATUS_ORDER } from '../../shared/types';
 import { qs } from '../lib/api';
 import { useToast } from '../components/ui';
 import type { AnimeCard,Top100Item } from '../../shared/types';
-import type { RemoteItem } from '../../shared/importing';
+import type { RemoteItem, YummyActivitySummary } from '../../shared/importing';
+import { fmtMin } from '../components/ActivityCalendar';
 import { STATUS_LABEL } from '../../shared/types';
 import { parseListFile } from '../lib/importFile';
 import { api } from '../lib/api';
@@ -48,12 +49,16 @@ export function FileImport({ onBulk }: { onBulk: (items: RemoteItem[]) => void }
 
 // ---------- Новая страница: импорт по нику, из файла, экспорт и очистка ----------
 type Tab = 'remote' | 'file' | 'data';
+/** Загруженный профиль Yummy Anime: ник для переноса активности и её сводка. */
+export interface YummyLoaded { nick: string; nickname: string; activity: YummyActivitySummary }
+type Source = 'yummy' | 'shikimori' | 'mal' | 'anilist';
 type Phase = { done: number; total: number; matched: number; imported: number; updated: number; skipped: number; missed: RemoteItem[] };
 
 export default function ImportPage() {
   const [sp, setSp] = useSearchParams();
   const tab = (sp.get('tab') as Tab) || 'remote';
   const [bulk, setBulk] = useState<RemoteItem[] | null>(null);
+  const [yummy, setYummy] = useState<YummyLoaded | undefined>();
   return (
     <main className="wrap col" style={{ gap: 18, maxWidth: 960, paddingBottom: 64 }}>
       <PageHead title="Импорт и экспорт" side={<Link className="btn ghost sm" to="/settings#s-data"><I.gear size={14} />Настройки</Link>} />
@@ -62,20 +67,23 @@ export default function ImportPage() {
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setBulk(null); setSp(k === 'remote' ? {} : { tab: k }, { replace: true }); }}>{l}</button>
         ))}
       </div>
-      {bulk ? <BulkImport items={bulk} onBack={() => setBulk(null)} /> : tab === 'remote' ? <RemoteImport onLoaded={setBulk} /> : tab === 'file' ? <FileImport onBulk={setBulk} /> : <DataTools />}
+      {bulk ? <BulkImport items={bulk} yummy={yummy} onBack={() => setBulk(null)} /> : tab === 'remote' ? <RemoteImport onLoaded={(items, y) => { setYummy(y); setBulk(items); }} /> : tab === 'file' ? <FileImport onBulk={setBulk} /> : <DataTools />}
     </main>
   );
 }
 
-export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => void }) {
-  const [source, setSource] = useState<'shikimori' | 'mal' | 'anilist'>('shikimori');
+export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[], yummy?: YummyLoaded) => void }) {
+  const [source, setSource] = useState<Source>('yummy');
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = async () => {
     setBusy(true);
     setError('');
-    try { const r = await api.get<{ items: RemoteItem[] }>('/api/import/remote' + qs({ source, user: nick.trim() })); onLoaded(r.items); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try {
+      const r = await api.get<{ items: RemoteItem[]; yummy?: { nickname: string; activity: YummyActivitySummary } }>('/api/import/remote' + qs({ source, user: nick.trim() }));
+      onLoaded(r.items, r.yummy ? { nick: nick.trim(), ...r.yummy } : undefined);
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
     <section className="set-card">
@@ -83,26 +91,29 @@ export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[]) => 
         <span className="set-ico"><I.upload size={18} /></span>
         <div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Перенести список с другого сайта</h2><span className="faint" style={{ fontSize: 13 }}>Нужен открытый список. Пароль не нужен — только ник.</span></div>
       </div>
-      <RadioCards<'shikimori' | 'mal' | 'anilist'> label="Сайт" value={source} onChange={setSource} options={[
+      <RadioCards<Source> label="Сайт" value={source} onChange={setSource} options={[
+        { value: 'yummy', title: 'Yummy Anime', sub: 'ник или ссылка на профиль — списки и активность' },
         { value: 'shikimori', title: 'Shikimori', sub: 'shikimori.one — ник из адреса профиля' },
         { value: 'mal', title: 'MyAnimeList', sub: 'myanimelist.net — имя пользователя' },
         { value: 'anilist', title: 'AniList', sub: 'anilist.co — имя пользователя' },
       ]} />
       <form className="row" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); void load(); }}>
-        <span className="field-prefix grow" style={{ minWidth: 220 }}><span aria-hidden="true">@</span><input className="field" value={nick} onChange={(e) => setNick(e.target.value)} placeholder={source === 'shikimori' ? 'ник на Shikimori' : 'username'} aria-label="Ник" maxLength={40} required /></span>
+        <span className="field-prefix grow" style={{ minWidth: 220 }}><span aria-hidden="true">@</span><input className="field" value={nick} onChange={(e) => setNick(e.target.value)} placeholder={source === 'yummy' ? 'ник или ссылка на профиль' : source === 'shikimori' ? 'ник на Shikimori' : 'username'} aria-label="Ник" maxLength={source === 'yummy' ? 160 : 40} required /></span>
         <button className="btn primary" disabled={nick.trim().length < 2} aria-busy={busy}>Загрузить список</button>
       </form>
       {error ? <div className="notice-err"><I.alert size={16} />{error}</div> : null}
-      <span className="field-hint">Записи сопоставляются с каталогом по MAL ID. Твои текущие записи не меняются, если не выбрать «Обновлять существующие». История просмотров не придумывается — переносятся только списки, серии и оценки.</span>
+      {source === 'yummy' ? <span className="field-hint">Переносятся списки, избранное, оценки и активность за последние полгода. На какой серии ты сейчас, Yummy без входа не показывает — у «Смотрю» серию отметишь сам. Пароль не нужен.</span> : <span className="field-hint">Записи сопоставляются с каталогом по MAL ID. Твои текущие записи не меняются, если не выбрать «Обновлять существующие». История просмотров не придумывается — переносятся только списки, серии и оценки.</span>}
     </section>
   );
 }
 
 /** Массовый импорт: сопоставление пачками по 12 и добавление пачками по 25, с прогрессом. */
-export function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () => void }) {
+export function BulkImport({ items, yummy, onBack }: { items: RemoteItem[]; yummy?: YummyLoaded; onBack: () => void }) {
   const toast = useToast();
   const [statuses, setStatuses] = useState<Status[]>(['watching', 'planned', 'completed', 'paused', 'dropped']);
   const [overwrite, setOverwrite] = useState(false);
+  const [withActivity, setWithActivity] = useState(!!yummy?.activity.days);
+  const [activityDone, setActivityDone] = useState<YummyActivitySummary | null>(null);
   const [phase, setPhase] = useState<Phase | null>(null);
   const [running, setRunning] = useState(false);
   const stop = useRef(false);
@@ -114,19 +125,25 @@ export function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () 
     const p: Phase = { done: 0, total: chosen.length, matched: 0, imported: 0, updated: 0, skipped: 0, missed: [] };
     setPhase({ ...p });
     try {
+      if (yummy && withActivity) {
+        const r = await api.post<{ activity: YummyActivitySummary }>('/api/import/yummy-activity', { user: yummy.nick });
+        setActivityDone(r.activity);
+      }
       for (let i = 0; i < chosen.length && !stop.current; i += 12) {
         const part = chosen.slice(i, i + 12);
-        const m = await api.post<{ items: { externalId: number; anime: { id: number } | null }[] }>('/api/import/match', { items: part.map((x) => ({ externalId: x.externalId, title: x.title, titleRu: x.titleRu })) });
-        const found = part.flatMap((x) => { const hit = m.items.find((y) => y.externalId === x.externalId)?.anime; if (!hit) { p.missed.push(x); return []; } return [{ animeId: hit.id, status: x.status, episode: x.episode, score: x.score }]; });
+        // Yummy: id тайтла уже из каталога — сопоставлять не нужно
+        const direct = part.filter((x) => x.animeId), rest = part.filter((x) => !x.animeId);
+        const m: { items: { externalId: number; anime: { id: number } | null }[] } = !rest.length ? { items: [] } : await api.post<{ items: { externalId: number; anime: { id: number } | null }[] }>('/api/import/match', { items: rest.map((x) => ({ externalId: x.externalId, title: x.title, titleRu: x.titleRu })) });
+        const found = [...direct.map((x) => ({ animeId: x.animeId!, status: x.status, episode: x.episode, score: x.score, favorite: x.favorite })), ...rest.flatMap((x) => { const hit = m.items.find((y) => y.externalId === x.externalId)?.anime; if (!hit) { p.missed.push(x); return []; } return [{ animeId: hit.id, status: x.status, episode: x.episode, score: x.score, favorite: false }]; })];
         p.matched += found.length;
         if (found.length) {
-          const r = await api.post<{ results: { state: string }[] }>('/api/import/apply', { mode: overwrite ? 'overwrite' : 'skip', entries: found });
-          for (const x of r.results) { if (x.state === 'imported') p.imported++; else if (x.state === 'updated') p.updated++; else p.skipped++; }
+          const r = await api.post<{ results: { animeId: number; state: string }[] }>('/api/import/apply', { mode: overwrite ? 'overwrite' : 'skip', entries: found });
+          for (const x of r.results) { if (x.state === 'imported') p.imported++; else if (x.state === 'updated') p.updated++; else { const lost = x.state === 'error' ? direct.find((y) => y.animeId === x.animeId) : undefined; if (lost) p.missed.push(lost); else p.skipped++; } }
         }
         p.done = Math.min(chosen.length, i + 12);
         setPhase({ ...p, missed: [...p.missed] });
       }
-      toast({ text: `Готово: добавлено ${p.imported}, обновлено ${p.updated}`, kind: 'success' });
+      toast({ text: chosen.length ? `Готово: добавлено ${p.imported}, обновлено ${p.updated}` : 'Активность перенесена', kind: 'success' });
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setRunning(false); }
   };
   const pct = phase ? Math.round((phase.done / Math.max(1, phase.total)) * 100) : 0;
@@ -142,12 +159,14 @@ export function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () 
           <div className="set-checks">
             {counts.map(([s, n]) => <Checkbox key={s} label={`${STATUS_LABEL[s]} · ${n}`} checked={statuses.includes(s)} disabled={!n} onChange={(v) => setStatuses(v ? [...statuses, s] : statuses.filter((x) => x !== s))} />)}
           </div>
+          {yummy?.activity.days ? <Toggle on={withActivity} onChange={setWithActivity} label="Перенести активность за полгода" sub={`${yummy.activity.days} дн. · ${fmtMin(yummy.activity.minutes)} · серий: ${yummy.activity.episodes}. Появится в календаре профиля с пометкой «из Yummy Anime»; на достижения не влияет.`} /> : null}
           <Toggle on={overwrite} onChange={setOverwrite} label="Обновлять то, что уже есть в трекере" sub="Статус, серии и оценка возьмутся из импорта. Изменения попадут в журнал — их видно и можно отследить." />
-          <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!chosen.length} onClick={run}><I.upload size={15} />Импортировать {chosen.length}</button>
+          <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!chosen.length && !(yummy && withActivity)} onClick={run}><I.upload size={15} />{chosen.length ? `Импортировать ${chosen.length}` : 'Перенести активность'}</button>
         </>
       ) : (
         <div className="col" style={{ gap: 12 }}>
           <div className="imp-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: pct + '%' }} /></div>
+          {activityDone ? <span className="chip green" style={{ alignSelf: 'flex-start' }}>Активность перенесена: {activityDone.days} дн., {fmtMin(activityDone.minutes)}</span> : null}
           <div className="imp-stats">
             <span><b>{phase.done}</b> из {phase.total} обработано</span>
             <span className="ok"><b>{phase.imported}</b> добавлено</span>
@@ -159,7 +178,7 @@ export function BulkImport({ items, onBack }: { items: RemoteItem[]; onBack: () 
           {!running && phase.missed.length ? (
             <details className="imp-missed">
               <summary>Не нашлись в каталоге ({phase.missed.length}) — их можно найти поиском в шапке и добавить вручную</summary>
-              <ul>{phase.missed.map((m) => <li key={m.externalId}>{m.titleRu || m.title} <span className="faint">· {STATUS_LABEL[m.status]} · MAL {m.externalId}</span></li>)}</ul>
+              <ul>{phase.missed.map((m) => <li key={m.externalId}>{m.titleRu || m.title} <span className="faint">· {STATUS_LABEL[m.status]}{m.animeId ? '' : ' · MAL ' + m.externalId}</span></li>)}</ul>
             </details>
           ) : null}
         </div>
@@ -175,6 +194,12 @@ function DataTools() {
   const [busy, setBusy] = useState('');
   const [clearWhat, setClearWhat] = useState<Status | 'all'>('dropped');
   const [typed, setTyped] = useState('');
+  const yummy = useLoad(() => api.get<{ activity: YummyActivitySummary }>('/api/import/yummy-activity'), []);
+  const dropYummy = async () => {
+    if (!(await confirm({ title: 'Убрать активность из Yummy?', text: 'Перенесённые дни исчезнут из календаря профиля. Списки не изменятся.', ok: 'Убрать', danger: true }))) return;
+    setBusy('yummy');
+    try { await api.del('/api/import/yummy-activity'); yummy.reload(); toast({ text: 'Активность из Yummy убрана', kind: 'success' }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(''); }
+  };
   const download = (href: string) => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.append(a); a.click(); a.remove(); };
   const malExport = async () => {
     setBusy('mal');
@@ -200,6 +225,12 @@ function DataTools() {
           <button className="exp-card" onClick={() => download('/api/me/export')}><b>Резервная копия Nya</b><span>Всё: трекер, история, топы, коллекции</span></button>
         </div>
       </section>
+      {yummy.data?.activity.days ? (
+        <section className="set-card">
+          <div className="set-head"><span className="set-ico"><I.flame size={17} /></span><div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Активность из Yummy Anime</h2><span className="faint" style={{ fontSize: 13 }}>{yummy.data.activity.days} дн. · {fmtMin(yummy.data.activity.minutes)} · серий: {yummy.data.activity.episodes} — видно в календаре профиля</span></div>
+            <button className="btn ghost sm" aria-busy={busy === 'yummy'} onClick={dropYummy}>Убрать</button></div>
+        </section>
+      ) : null}
       <section className="set-card danger-zone">
         <div className="set-head"><span className="set-ico"><I.trash size={17} /></span><div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Очистить списки</h2><span className="faint" style={{ fontSize: 13 }}>Каждая удалённая запись остаётся в журнале — её можно вернуть</span></div></div>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>

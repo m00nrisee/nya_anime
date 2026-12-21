@@ -1,17 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1 } from '../test/d1';
-import { parseMal, parseShikimori, shikiStatus } from './importRoutes';
+import { parseMal, parseShikimori, parseYummyHistory, parseYummyLists, shikiStatus, yummyNick } from './importRoutes';
 import { nextStreak } from './presence';
 import { validLinks } from '../../shared/community';
 import { inQuiet, readNotifyPrefs } from '../../shared/notices';
 import { readUiPrefs } from '../../shared/uiPrefs';
 
 const sched = vi.hoisted(() => ({ items: [] as any[] }));
+// Публичный API Yummy Anime: профиль с активностью и списки
+const yummyApi = vi.hoisted(() => (path: string): any => {
+  const today = Math.floor(Date.now() / 86400000) * 86400;
+  if (path === '/users/kitsune' || path === '/users/id77') return { id: 77, nickname: 'kitsune', watches: { history: [{ when: today - 2 * 86400, ep_count: 3, duration: 4200 }, { when: today - 86400, ep_count: 0, duration: 0 }, { when: today, ep_count: 1, duration: 600 }] } };
+  if (path === '/users/77/lists') return [
+    { anime_id: 3, title: 'Тайтл 3', remote_ids: { myanimelist_id: 1003 }, user: { list: { is_fav: true, list: { href: 'watched' } }, rating: 9 } },
+    { anime_id: 4, title: 'Тайтл 4', user: { list: { is_fav: false, list: { href: 'watch_now' } }, rating: 0 } },
+    { anime_id: 5, title: 'Тайтл 5', user: { list: { list: { href: 'unknown' } } } },
+  ];
+  throw new Error('Yummy API 404 на ' + path);
+});
 vi.mock('./yani', async (orig) => ({
   ...(await orig<typeof import('./yani')>()),
   getAnime: async (id: string | number) => ({ id: Number(id), url: 'anime-' + id, title: 'Тайтл ' + id, poster: null, episodes: { count: 12, aired: 12, next: null, prev: null }, durationMin: 24, genres: ['Драма'], kind: 'ТВ', year: 2020, malId: 1000 + Number(id) }),
   schedule: async () => sched.items,
-  yani: async (path: string) => (path.startsWith('/search') ? [{ anime_id: 7, anime_url: 'anime-7', title: 'Тайтл 7', year: 2020, poster: { big: '//static.yani.tv/p.webp' }, remote_ids: { myanimelist_id: 5114 }, genres: [] }] : []),
+  yani: async (path: string) => (path.startsWith('/users/') ? yummyApi(path) : path.startsWith('/search') ? [{ anime_id: 7, anime_url: 'anime-7', title: 'Тайтл 7', year: 2020, poster: { big: '//static.yani.tv/p.webp' }, remote_ids: { myanimelist_id: 5114 }, genres: [] }] : []),
 }));
 const { default: worker, checkEpisodes } = await import('../index');
 
@@ -144,6 +155,43 @@ describe('import, journal and clearing', () => {
     await call('/api/history?animeId=3', { method: 'DELETE', as: a });
     expect((await call('/api/history', { as: a })).data.items).toHaveLength(0);
     expect((await call('/api/tracker-not-found', { as: a })).status).toBe(404);
+  });
+});
+
+describe('Yummy Anime import', () => {
+  it('parses lists, activity and profile links', () => {
+    expect(yummyNick('https://ru.yummy-ani.me/users/id77?tab=lists')).toBe('id77');
+    expect(yummyNick(' @kitsune ')).toBe('kitsune');
+    const items = parseYummyLists(yummyApi('/users/77/lists'));
+    expect(items).toEqual([
+      { externalId: 1003, animeId: 3, title: 'Тайтл 3', titleRu: 'Тайтл 3', status: 'completed', episode: 0, score: 9, total: null, favorite: true },
+      { externalId: 4, animeId: 4, title: 'Тайтл 4', titleRu: 'Тайтл 4', status: 'watching', episode: 0, score: null, total: null },
+    ]);
+    const days = parseYummyHistory(yummyApi('/users/id77').watches.history);
+    expect(days.size).toBe(2);
+    expect([...days.values()][0]).toEqual({ n: 3, sec: 4200 });
+  });
+  it('loads lists by nick, imports them directly and merges activity into the calendar', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice');
+    const r = await call('/api/import/remote?source=yummy&user=' + encodeURIComponent('https://ru.yummy-ani.me/users/id77'), { as: a });
+    expect(r.status).toBe(200);
+    expect(r.data.items).toHaveLength(2);
+    expect(r.data.yummy).toEqual({ nickname: 'kitsune', activity: { days: 2, episodes: 4, minutes: 80 } });
+    expect((await call('/api/import/remote?source=yummy&user=nobody', { as: a })).status).toBe(404);
+    // Просмотрено без серий → досмотрены все; избранное переносится
+    await call('/api/import/apply', { method: 'POST', as: a, body: { mode: 'skip', entries: [{ animeId: 3, status: 'completed', episode: 0, score: 9, favorite: true }] } });
+    expect(D1.db.prepare('SELECT episode, score, favorite_at IS NOT NULL AS fav FROM entries WHERE anime_id = 3').get()).toMatchObject({ episode: 12, score: 9, fav: 1 });
+    expect(D1.db.prepare('SELECT COUNT(*) AS n FROM watch_log').get()).toMatchObject({ n: 0 });
+    // Активность: перенос, повтор заменяет, видна в календаре с пометкой, удаляется
+    for (let i = 0; i < 2; i++) expect((await call('/api/import/yummy-activity', { method: 'POST', as: a, body: { user: 'kitsune' } })).data.activity.days).toBe(2);
+    expect((await call('/api/import/yummy-activity', { as: a })).data.activity).toEqual({ days: 2, episodes: 4, minutes: 80 });
+    const cal = (await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity;
+    const marked = Object.values(cal).filter((d: any) => d.yummy) as any[];
+    expect(marked.map((d) => [d.n, d.min]).sort()).toEqual([[1, 10], [3, 70]]);
+    expect((await call('/api/import/yummy-activity', { method: 'DELETE', as: a })).data.removed).toBe(2);
+    expect(Object.values((await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity).some((d: any) => d.yummy)).toBe(false);
+    expect((await call('/api/import/yummy-activity', { method: 'POST', body: { user: 'kitsune' } })).status).toBe(401);
   });
 });
 

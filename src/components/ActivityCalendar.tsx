@@ -75,6 +75,7 @@ export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }
                 <>
                   <span className="act-tip-sum"><b>{fmtMin(picked.a.min)}</b>{eps(picked.a.n)}</span>
                   {picked.a.titles?.length ? <ul>{picked.a.titles.map((t) => <li key={t.title}>{t.title} — {t.n ? eps(t.n) + ' · ' : ''}{fmtMin(t.min)}</li>)}</ul> : null}
+                  {picked.a.yummy ? <span className="faint act-tip-src">Перенесено из Yummy Anime</span> : null}
                 </>
               ) : <span className="faint">Не смотрел</span>}
             </div>

@@ -98,7 +98,7 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
   const owner = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(id).first<{ tz: string | null }>();
   const TZ = tzOffset(owner?.tz ?? null);
   const since = Math.floor(Date.now() / 1000) - ACTIVITY_DAYS * 86400 - 86400;
-  const [rows, days, total] = await Promise.all([
+  const [rows, days, total, yummy] = await Promise.all([
     env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, score, genres, duration_min, kind, favorite_at FROM entries WHERE user_id = ?').bind(id).all<any>(),
     // По дням и тайтлам: отметки серий (их длительность) и реальное время в плеере сайта
     env.DB.prepare(`SELECT d, anime_id, SUM(n) AS n, SUM(m) AS m, SUM(s) AS s, (SELECT title FROM entries e WHERE e.user_id = ?1 AND e.anime_id = x.anime_id) AS title FROM (
@@ -107,6 +107,8 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
         SELECT (updated_at / 1000 + ${TZ}) / 86400 AS d, anime_id, 0, 0, SUM(played_seconds) FROM kodik_watch_time WHERE user_id = ?1 AND updated_at >= ?2 * 1000 GROUP BY d, anime_id
       ) x GROUP BY d, anime_id`).bind(id, since).all<{ d: number; anime_id: number; n: number; m: number; s: number; title: string | null }>(),
     env.DB.prepare('SELECT COUNT(DISTINCT (at + ' + TZ + ') / 86400) AS n FROM watch_log WHERE user_id = ? AND filler_skipped = 0').bind(id).first<{ n: number }>(),
+    // Перенесённая из Yummy Anime активность (до 180 дней)
+    env.DB.prepare('SELECT day, n, sec FROM yummy_activity WHERE user_id = ? AND day >= ?').bind(id, dayOf(since, TZ)).all<{ day: string; n: number; sec: number }>(),
   ]);
   const genres = new Map<string, number>();
   let minutes = 0;
@@ -136,6 +138,15 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
     day.n += r.n || 0;
     day.min += min;
     if (day.titles && r.title) day.titles.push({ title: r.title, n: r.n || 0, min });
+  }
+  // День, который есть и здесь, и в Yummy, — скорее всего, тот же просмотр: берём большее, не складываем
+  for (const y of yummy.results) {
+    const ymin = Math.round(y.sec / 60);
+    if (!ymin && !y.n) continue;
+    const day = (activity[y.day] ??= { n: 0, min: 0, ...(withTitles ? { titles: [] } : {}) });
+    if (ymin > day.min || y.n > day.n) day.yummy = true;
+    day.n = Math.max(day.n, y.n);
+    day.min = Math.max(day.min, ymin);
   }
   for (const d of Object.values(activity)) d.titles?.sort((a, b) => b.min - a.min).splice(4);
   return {

@@ -3,7 +3,7 @@
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type { Status } from '../../shared/types';
-import type { RemoteItem, JournalItem } from '../../shared/importing';
+import type { RemoteItem, JournalItem, YummyActivitySummary } from '../../shared/importing';
 import { requireUser } from './auth';
 import { limitAction } from './auth-limit';
 import { getEntry, logEntryChange, logRemoval, type EntryRow } from './entries';
@@ -118,33 +118,99 @@ const MAL_STATUS: Record<Status, string> = { watching: 'Watching', planned: 'Pla
 const RU_STATUS: Record<Status, string> = { watching: 'Смотрю', planned: 'В планах', completed: 'Просмотрено', paused: 'На паузе', dropped: 'Брошено' };
 
 /** Записать в трекер одну запись из внешнего списка. История просмотров не выдумывается: меняются только списки. */
-export async function writeImported(env: Env, userId: number, a: Awaited<ReturnType<typeof getAnime>>, prev: EntryRow | null, status: Status, rawEpisode: unknown, rawScore: unknown, t: number) {
+export async function writeImported(env: Env, userId: number, a: Awaited<ReturnType<typeof getAnime>>, prev: EntryRow | null, status: Status, rawEpisode: unknown, rawScore: unknown, t: number, favorite = false) {
   const total = a.episodes?.count || null;
-  const episode = Math.min(int(rawEpisode, 100000), total || 100000);
+  // «Просмотрено» без числа серий (так отдаёт Yummy) — значит, досмотрены все
+  const episode = status === 'completed' && !int(rawEpisode, 100000) && total ? total : Math.min(int(rawEpisode, 100000), total || 100000);
   const score = rawScore ? Math.max(1, Math.min(10, int(rawScore, 10))) : null;
-  await env.DB.prepare(`INSERT INTO entries (user_id, anime_id, status, episode, score, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, completed_at, updated_at, mal_id)
-    VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
-    ON CONFLICT(user_id, anime_id) DO UPDATE SET status = ?3, episode = ?4, score = COALESCE(?5, entries.score), updated_at = ?16, completed_at = COALESCE(entries.completed_at, ?15), mal_id = COALESCE(?17, entries.mal_id)`)
-    .bind(userId, a.id, status, episode, score, a.title, a.url, a.poster, total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year, status === 'completed' ? t : null, t, a.malId ?? null).run();
+  await env.DB.prepare(`INSERT INTO entries (user_id, anime_id, status, episode, score, notify, title, url, poster, episodes_total, episodes_aired, duration_min, genres, kind, year, completed_at, updated_at, mal_id, favorite_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+    ON CONFLICT(user_id, anime_id) DO UPDATE SET status = ?3, episode = ?4, score = COALESCE(?5, entries.score), updated_at = ?16, completed_at = COALESCE(entries.completed_at, ?15), mal_id = COALESCE(?17, entries.mal_id), favorite_at = COALESCE(entries.favorite_at, ?18)`)
+    .bind(userId, a.id, status, episode, score, a.title, a.url, a.poster, total, a.episodes?.aired ?? null, a.durationMin ?? null, JSON.stringify(a.genres || []), a.kind, a.year, status === 'completed' ? t : null, t, a.malId ?? null, favorite ? t : null).run();
   // Был только в избранном — переносим отметку в запись
   const loose = prev ? null : await env.DB.prepare('SELECT created_at FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id).first<{ created_at: number }>();
   if (loose) await env.DB.batch([
     env.DB.prepare('UPDATE entries SET favorite_at = COALESCE(favorite_at, ?) WHERE user_id = ? AND anime_id = ?').bind(loose.created_at, userId, a.id),
     env.DB.prepare('DELETE FROM fav_only WHERE user_id = ? AND anime_id = ?').bind(userId, a.id),
   ]);
-  await logEntryChange(env, userId, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at || !!loose }, t, 'import');
+  await logEntryChange(env, userId, a, prev, { status, episode, score: score ?? prev?.score ?? null, favorite: !!prev?.favorite_at || !!loose || favorite }, t, 'import');
 }
+
+/** Yummy Anime: списки watch_now, will, watched, lost, postpone. */
+export function yummyStatus(s: unknown): Status | null {
+  return s === 'watch_now' ? 'watching' : s === 'will' ? 'planned' : s === 'watched' ? 'completed' : s === 'lost' ? 'dropped' : s === 'postpone' ? 'paused' : null;
+}
+
+/** Ответ Yummy /users/:id/lists → общий формат. Серий в списках Yummy нет; id тайтла — тот же, что в каталоге Nya. */
+export function parseYummyLists(raw: unknown): RemoteItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RemoteItem[] = [], seen = new Set<number>();
+  for (const r of raw) {
+    const animeId = int(r?.anime_id, 1e9), status = yummyStatus(r?.user?.list?.list?.href);
+    if (!animeId || !status || seen.has(animeId)) continue;
+    seen.add(animeId);
+    const ext = int(r?.remote_ids?.myanimelist_id, 1e9) || int(r?.remote_ids?.shikimori_id, 1e9);
+    const score = int(r?.user?.rating, 10);
+    out.push({ externalId: ext || animeId, animeId, title: text(r?.title), titleRu: text(r?.title) || null, status, episode: 0, score: score || null, total: null, ...(r?.user?.list?.is_fav === true ? { favorite: true } : {}) });
+  }
+  return out;
+}
+
+/** Активность профиля Yummy (watches.history): дни с сериями или временем → { 'YYYY-MM-DD': { n, sec } }. */
+export function parseYummyHistory(raw: unknown): Map<string, { n: number; sec: number }> {
+  const out = new Map<string, { n: number; sec: number }>();
+  if (!Array.isArray(raw)) return out;
+  for (const r of raw.slice(0, 400)) {
+    const when = int(r?.when, 4e9), n = int(r?.ep_count, 1000), sec = int(r?.duration, 86400);
+    if (!when || (!n && !sec)) continue;
+    // Yummy отдаёт полночь дня по UTC — берём саму дату
+    out.set(new Date(when * 1000).toISOString().slice(0, 10), { n, sec });
+  }
+  return out;
+}
+
+/** Ник или адрес профиля Yummy (…/users/id123 или …/users/nick) → ник для API. */
+export function yummyNick(v: string) {
+  const m = /\/users\/([^/?#\s]+)/.exec(v);
+  return (m ? decodeURIComponent(m[1]) : v).trim().replace(/^@/, '');
+}
+
+async function yummyUser(nick: string): Promise<{ id: number; nickname: string; history: unknown }> {
+  let u: any;
+  try { u = await yani(`/users/${encodeURIComponent(nick)}`, 0); } catch (e) {
+    if (/ 404 /.test(String((e as Error)?.message))) throw new HttpError(404, 'Пользователь Yummy Anime не найден');
+    throw new HttpError(502, 'Yummy Anime не ответил, попробуй позже');
+  }
+  const id = int(u?.id, 1e10);
+  if (!id) throw new HttpError(404, 'Пользователь Yummy Anime не найден');
+  return { id, nickname: text(u?.nickname).slice(0, 40), history: u?.watches?.history };
+}
+
+const summary = (m: Map<string, { n: number; sec: number }>): YummyActivitySummary => {
+  let episodes = 0, sec = 0;
+  for (const d of m.values()) { episodes += d.n; sec += d.sec; }
+  return { days: m.size, episodes, minutes: Math.round(sec / 60) };
+};
 
 export function registerImportRoutes(router: Router<Ctx>) {
   // ---------- Импорт по нику ----------
   router.get('/api/import/remote', async (req, { env, url }) => {
     const u = await requireUser(req, env);
     const source = url.searchParams.get('source');
-    const nick = (url.searchParams.get('user') ?? '').trim();
+    const raw = (url.searchParams.get('user') ?? '').trim();
+    const nick = source === 'yummy' ? yummyNick(raw) : raw;
     if (!NICK.test(nick)) throw bad('Укажи ник пользователя');
     await limitAction(env, 'import:remote:' + u.id, 15, 3600, 'Слишком много загрузок списков, попробуй через час');
     let items: RemoteItem[] = [];
-    if (source === 'shikimori') {
+    if (source === 'yummy') {
+      const y = await yummyUser(nick);
+      let lists: unknown;
+      try { lists = await yani(`/users/${y.id}/lists`, 0); } catch { throw new HttpError(502, 'Yummy Anime не отдал списки, попробуй позже'); }
+      items = parseYummyLists(lists);
+      const activity = summary(parseYummyHistory(y.history));
+      if (!items.length && !activity.days) throw bad('Списки пусты или скрыты, активности за полгода нет');
+      return json({ items, total: items.length, yummy: { nickname: y.nickname, activity } });
+    } else if (source === 'shikimori') {
       items = parseShikimori(await fetchJson(`https://shikimori.one/api/users/${encodeURIComponent(nick)}/anime_rates?limit=5000&censored=true`, {}));
     } else if (source === 'mal') {
       if (!env.MAL_CLIENT_ID) throw new HttpError(400, 'Импорт с MyAnimeList по нику ещё не настроен на сервере. Пока можно загрузить файл экспорта MAL (.xml).');
@@ -156,9 +222,38 @@ export function registerImportRoutes(router: Router<Ctx>) {
       }
     } else if (source === 'anilist') {
       items = parseAniList(await fetchAniList(nick));
-    } else throw bad('Источник: shikimori, mal или anilist');
+    } else throw bad('Источник: yummy, shikimori, mal или anilist');
     if (!items.length) throw bad('Список пуст или скрыт');
     return json({ items, total: items.length });
+  });
+
+  // ---------- Активность из Yummy Anime ----------
+  /** Перенести активность за последние 180 дней. Повторный перенос заменяет прежний. */
+  router.post('/api/import/yummy-activity', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const b = await body<{ user?: unknown }>(req, 4 * 1024);
+    const nick = yummyNick(text(b.user));
+    if (!NICK.test(nick)) throw bad('Укажи ник на Yummy Anime');
+    await limitAction(env, 'import:yummy-activity:' + u.id, 10, 3600, 'Слишком много переносов активности, попробуй через час');
+    const days = parseYummyHistory((await yummyUser(nick)).history);
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM yummy_activity WHERE user_id = ?').bind(u.id),
+      ...[...days].map(([day, d]) => env.DB.prepare('INSERT INTO yummy_activity (user_id, day, n, sec, imported_at) VALUES (?, ?, ?, ?, ?)').bind(u.id, day, d.n, d.sec, t)),
+    ]);
+    return json({ activity: summary(days) });
+  });
+
+  router.get('/api/import/yummy-activity', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const r = await env.DB.prepare('SELECT COUNT(*) AS days, COALESCE(SUM(n), 0) AS episodes, COALESCE(SUM(sec), 0) AS sec, MAX(imported_at) AS at FROM yummy_activity WHERE user_id = ?').bind(u.id).first<{ days: number; episodes: number; sec: number; at: number | null }>();
+    return json({ activity: { days: r?.days ?? 0, episodes: r?.episodes ?? 0, minutes: Math.round((r?.sec ?? 0) / 60) }, importedAt: r?.at ?? null });
+  });
+
+  router.del('/api/import/yummy-activity', async (req, { env }) => {
+    const u = await requireUser(req, env);
+    const r = await env.DB.prepare('DELETE FROM yummy_activity WHERE user_id = ?').bind(u.id).run();
+    return json({ removed: r.meta?.changes ?? 0 });
   });
 
   /** Сопоставить до 12 записей с каталогом по MAL ID. */
@@ -191,7 +286,7 @@ export function registerImportRoutes(router: Router<Ctx>) {
       if (prev && !overwrite) { results.push({ animeId, state: 'exists' }); continue; }
       const a = await getAnime(animeId).catch(() => null);
       if (!a) { results.push({ animeId, state: 'error' }); continue; }
-      await writeImported(env, u.id, a, prev, status, raw.episode, raw.score, t);
+      await writeImported(env, u.id, a, prev, status, raw.episode, raw.score, t, raw.favorite === true);
       results.push({ animeId, state: prev ? 'updated' : 'imported' });
     }
     return json({ results });

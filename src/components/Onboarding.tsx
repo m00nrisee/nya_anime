@@ -12,7 +12,7 @@ import { saveStep, savedStep, setWelcome } from '../lib/welcome';
 import { AvatarField, BannerField } from './AvatarEditor';
 import { Toggle } from './ds';
 import { I, Poster, Skeleton, useToast } from './ui';
-import { BulkImport, RemoteImport } from '../pages/ImportList';
+import { BulkImport, RemoteImport, type YummyLoaded } from '../pages/ImportList';
 import './onboarding.css';
 
 type Card = { id: number; url: string; title: string; poster: string | null };
@@ -214,6 +214,7 @@ function LinksStep({ shiki, imported, onImported, telegram, onRefresh }: { shiki
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [bulk, setBulk] = useState<RemoteItem[] | null>(null);
+  const [yummy, setYummy] = useState<YummyLoaded | undefined>();
   const [code, setCode] = useState<{ code: string; bot: string | null } | null>(null);
   const getCode = async () => { try { setCode(await api.post('/api/me/telegram/code')); } catch (e: any) { toast(e.message); } };
   return (
@@ -228,10 +229,10 @@ function LinksStep({ shiki, imported, onImported, telegram, onRefresh }: { shiki
         </article>
         <article className={'ob-link' + (imported ? ' ok' : '')}>
           <span className="ob-link-ico list"><I.upload size={18} /></span>
-          <div className="ob-link-txt"><b>Перенести по нику</b><span>Shikimori, MyAnimeList или AniList — только ник, без пароля.</span></div>
+          <div className="ob-link-txt"><b>Перенести по нику</b><span>Yummy Anime, Shikimori, MyAnimeList или AniList — только ник, без пароля.</span></div>
           {imported ? <span className="ob-ok"><I.check size={16} /></span> : <button type="button" className="btn ghost sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Свернуть' : 'Перенести'}</button>}
         </article>
-        {open && !imported ? <div className="ob-import">{bulk ? <BulkImport items={bulk} onBack={() => setBulk(null)} /> : <RemoteImport onLoaded={(items) => { setBulk(items); onImported(); }} />}</div> : null}
+        {open && !imported ? <div className="ob-import">{bulk ? <BulkImport items={bulk} yummy={yummy} onBack={() => setBulk(null)} /> : <RemoteImport onLoaded={(items, y) => { setYummy(y); setBulk(items); onImported(); }} />}</div> : null}
         <article className={'ob-link' + (telegram ? ' ok' : '')}>
           <span className="ob-link-ico tg"><I.send size={18} /></span>
           <div className="ob-link-txt"><b>Telegram</b><span>{telegram ? 'Подключён: бот пришлёт новую серию с кнопкой «+1».' : 'Бот пришлёт новую серию того, что смотришь, и кнопку «+1».'}</span></div>

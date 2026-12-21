@@ -114,7 +114,8 @@ export interface ProfileExtra {
 }
 
 /** День активности: серии, минуты (время плеера или длительность серий) и тайтлы — только при открытых списках. */
-export interface ActivityDay { n: number; min: number; titles?: { title: string; n: number; min: number }[] }
+/** День активности. yummy — часть дня перенесена из Yummy Anime. */
+export interface ActivityDay { n: number; min: number; titles?: { title: string; n: number; min: number }[]; yummy?: true }
 
 export interface ProfileOverview {
   /** Лучшие досмотренные (оценки не показываются); только при открытых списках. */

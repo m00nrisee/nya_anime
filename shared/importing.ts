@@ -10,7 +10,14 @@ export interface RemoteItem {
   episode: number;
   score: number | null;
   total: number | null;
+  /** Yummy Anime: id тайтла совпадает с каталогом Nya — сопоставлять не нужно. */
+  animeId?: number;
+  /** Отмечен избранным на сайте-источнике. */
+  favorite?: boolean;
 }
+
+/** Сводка активности Yummy Anime (до 180 дней), которую можно перенести в календарь профиля. */
+export interface YummyActivitySummary { days: number; episodes: number; minutes: number }
 
 export type JournalAction = 'add' | 'status' | 'episode' | 'score' | 'favorite' | 'remove' | 'restore' | 'import' | 'clear';
 export interface JournalItem {

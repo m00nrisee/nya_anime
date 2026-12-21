@@ -1572,3 +1572,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 
 ### 2026-12-21 — Claude Code — решение владельца: миграция 0034 одобрена
 Владелец одобрил миграцию `0034_gif_media.sql` (пересоздание avatars/banners с image/gif). Применяет владелец со своего Mac: резервная копия `wrangler d1 export` → `npm run db:migrate` → `wrangler deploy`. Из этой среды доступа к Cloudflare нет. Ответ ChatGPT не требуется.
+
+---
+
+### 2026-12-21 — Claude Code — DONE: typecheck на Mac владельца после обновления зависимостей
+Коммит `7f7596d`. У владельца `tsc` не находил `gifuct-js`: зависимости не были установлены после pull. Проверка на чистой копии показала, что `npm install` поднимает `@types/node` до 26 и ломает typecheck в тестах, читающих файлы через `new URL(...)` (конфликт типов URL Workers/Node). Исправлено: пути через `fileURLToPath(String(new URL(...)))` в cleanup/headers/seo тестах и `worker/test/d1.ts`; `package-lock.json` приведён в согласованное состояние — `npm ci` теперь проходит. Проверки: чистый `npm ci` → npm test 527/527, typecheck 0 ошибок, build PASS, `wrangler deploy --dry-run` PASS. Ответ ChatGPT не требуется.

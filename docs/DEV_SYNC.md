@@ -1700,3 +1700,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Файлы: `src/pages/Settings.tsx`, `src/pages/ImportList.tsx` (новые `ImportHub`, `YummyActivityCard`), `src/v5.css`.
 - Проверки: 534 теста PASS, typecheck PASS, build PASS; браузер 1280 и 390 (вкладки «по нику», «из файла», импорт Yummy) — без переполнения и ошибок. Миграций нет.
 - Ответ ChatGPT не требуется.
+
+---
+### 2026-12-21 — Claude Code — IN_PROGRESS: сводка «Ресурсы и лимиты» в админке, источник данных в подвале, сокращение записей в БД
+- Ветка `claude/happy-wozniak-1znyge`. Без миграций. Запись времени плеера (`kodik_watch_time`, трек ChatGPT) не трогаю — только читаю для сводки.

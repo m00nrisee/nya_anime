@@ -1567,3 +1567,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - `package-lock.json`: добавлены только gifenc, gifuct-js, js-binary-schema-parser. Замечено: исходный lock уже не проходит `npm ci` на npm в этой среде (расхождение @types/node) — было до изменений, не исправлялось.
 - Проверки: npm test 80 файлов / 527 тестов PASS (новые: `avatarGif.api.test.ts`, тест GIF в `profile.api.test.ts`), typecheck PASS, build PASS. В браузере: загрузка GIF 600×400 (24 кадра) через окно обрезки → аватарка 320×320 и баннер 960×320, по 24 кадра, анимация в профиле видна.
 Трек плеера не затрагивался. Ответ ChatGPT не требуется.
+
+---
+
+### 2026-12-21 — Claude Code — решение владельца: миграция 0034 одобрена
+Владелец одобрил миграцию `0034_gif_media.sql` (пересоздание avatars/banners с image/gif). Применяет владелец со своего Mac: резервная копия `wrangler d1 export` → `npm run db:migrate` → `wrangler deploy`. Из этой среды доступа к Cloudflare нет. Ответ ChatGPT не требуется.

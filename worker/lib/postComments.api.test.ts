@@ -104,3 +104,20 @@ describe('pikuco link', () => {
     expect(JSON.stringify(p.data)).toContain('https://pikuco.ru/user/alice');
   });
 });
+
+describe('pikuco link with a numeric id', () => {
+  it('labels a numeric profile address «Pikuco» and prefers the nickname given next to the link', async () => {
+    const { LINK_SERVICES, validLinks, pikucoParts, pikucoValue } = await import('../../shared/community');
+    const pk = LINK_SERVICES.find((s) => s.id === 'pikuco')!;
+    expect(pk.text!('https://pikuco.ru/user/123456')).toBe('Pikuco');
+    expect(pk.text!('https://pikuco.ru/id98765')).toBe('Pikuco');
+    const v = pikucoValue('https://pikuco.ru/user/123456', '@sunny_chan');
+    expect(v).toBe('https://pikuco.ru/user/123456 sunny_chan');
+    expect(validLinks({ values: { pikuco: v } })?.values.pikuco).toBe(v);
+    expect(pk.text!(v)).toBe('sunny_chan');
+    expect(pk.url!(v)).toBe('https://pikuco.ru/user/123456');
+    expect(pikucoParts('https://pik')).toEqual({ url: 'https://pik', nick: '' });
+    for (const bad of ['https://pikuco.ru/u/1 bad nick', 'https://evil.com/u sunny', 'sunny https://pikuco.ru/u/1', 'https://pikuco.ru/u/1 <b>'])
+      expect(validLinks({ values: { pikuco: bad } }), bad).toBeNull();
+  });
+});

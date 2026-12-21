@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BrandIcon } from '../components/BrandIcon';
 import { Link } from 'react-router-dom';
 import type { DmPolicy, ListPrefs, ListsAudience, ListSort } from '../../shared/community';
-import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, EMPTY_LINKS, LINK_SERVICES, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL } from '../../shared/community';
+import { BIO_MAX, DEFAULT_LIST_PREFS, DM_POLICY_LABEL, EMPTY_LINKS, LINK_SERVICES, LIST_SORT_LABEL, LISTS_AUDIENCE_LABEL, pikucoParts, pikucoValue } from '../../shared/community';
 import type { SocialMe, SocialSettings } from '../../shared/social';
 import type { Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
@@ -110,8 +110,21 @@ export default function ProfileSettings() {
                   <div key={sv.id} className="link-row">
                     <span className={'link-ico s-' + sv.id} aria-hidden="true"><BrandIcon id={sv.id} size={18} /></span>
                     <label className="lbl grow">{sv.label}
-                      <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={sv.max ?? 50}
-                        onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />
+                      {sv.id === 'pikuco' ? (() => {
+                        // Ссылка и ник отдельно: в адресе профиля Pikuco бывает номер, а подписать хочется ником
+                        const pk = pikucoParts(val), put = (url: string, nick: string) => set('links', { ...links, values: { ...links.values, pikuco: pikucoValue(url, nick) } });
+                        return (
+                          <span className="pk-pair">
+                            <input className="field" value={pk.url} disabled={off} placeholder="https://pikuco.ru/…" aria-invalid={bad} maxLength={120} inputMode="url"
+                              onChange={(e) => put(e.target.value.trim(), pk.nick)} />
+                            <input className="field" value={pk.nick} disabled={off} placeholder="ник для подписи" aria-label="Ник в Pikuco для подписи" maxLength={40}
+                              onChange={(e) => put(pk.url, e.target.value.replace(/\s/g, ''))} />
+                          </span>
+                        );
+                      })() : (
+                        <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={sv.max ?? 50}
+                          onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />
+                      )}
                       {bad ? <span className="field-hint err">Проверь написание</span> : null}
                     </label>
                     <button type="button" className={'icon-btn' + (hidden ? '' : ' ghost')} disabled={off || !val} aria-pressed={hidden} title={hidden ? 'Скрыта — показать в профиле' : 'Видна — скрыть из профиля'}

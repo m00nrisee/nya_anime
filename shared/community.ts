@@ -189,19 +189,39 @@ export const isAudience = (v: unknown): v is ListsAudience => v === 'all' || v =
 
 // ---------- Ссылки на соцсети ----------
 export type LinkService = 'telegram' | 'vk' | 'discord' | 'shikimori' | 'mal' | 'pikuco';
-/** Pikuco: ник или полная ссылка на профиль, только на домене pikuco.ru / pikuco.com по https. */
+/**
+ * Pikuco: ссылка на профиль (только https на pikuco.ru / pikuco.com), ник или «ссылка ник» через пробел.
+ * В адресе профиля Pikuco бывает номер вместо ника, поэтому ник для подписи можно указать отдельно.
+ */
 const PIKUCO_URL = /^https:\/\/(?:[a-z0-9-]+\.)*pikuco\.(?:ru|com)(?:\/[A-Za-z0-9_\-.~%@/]{0,100})?$/;
+const PIKUCO_NICK = /^[\p{L}\p{N}_.-]{2,40}$/u;
+/** Разобрать сохранённое значение Pikuco на ссылку и ник (любая часть может быть пустой). */
+export function pikucoParts(v: string): { url: string; nick: string } {
+  const [a = '', b = ''] = v.trim().split(/\s+/);
+  // Начатая, ещё не дописанная ссылка тоже считается ссылкой, чтобы поле ввода не перескакивало
+  return /^(?:ht|htt|https?|https?:.*)$/i.test(a) ? { url: a, nick: b } : { url: '', nick: a };
+}
+/** Собрать значение из ссылки и ника. */
+export const pikucoValue = (url: string, nick: string) => [url.trim(), nick.trim().replace(/^@/, '')].filter(Boolean).join(' ');
+const pikucoOk = (v: string) => {
+  const parts = v.split(' ');
+  if (parts.length === 2) return PIKUCO_URL.test(parts[0]) && PIKUCO_NICK.test(parts[1]);
+  return parts.length === 1 && (PIKUCO_URL.test(v) || PIKUCO_NICK.test(v));
+};
 const pikucoName = (v: string) => {
-  if (!PIKUCO_URL.test(v)) return v;
-  const last = v.split('/').slice(3).filter(Boolean).pop();
-  try { return last ? decodeURIComponent(last) : 'Pikuco'; } catch { return last ?? 'Pikuco'; }
+  const { url, nick } = pikucoParts(v);
+  if (nick) return nick;
+  let last = url.split('/').slice(3).filter(Boolean).pop() ?? '';
+  try { last = decodeURIComponent(last); } catch { /* оставить как есть */ }
+  // Номер аккаунта или служебное слово ничего не говорят читателю — тогда просто «Pikuco»
+  return !last || /^(?:id)?\d+$/i.test(last) || /^(?:u|user|users|profile|id)$/i.test(last) ? 'Pikuco' : last;
 };
 export const LINK_SERVICES: { id: LinkService; label: string; placeholder: string; re: { test(v: string): boolean }; max?: number; url: ((v: string) => string | null) | null; text?: (v: string) => string }[] = [
   { id: 'telegram', label: 'Telegram', placeholder: 'username', re: /^[A-Za-z0-9_]{5,32}$/, url: (v) => 'https://t.me/' + v },
   { id: 'vk', label: 'ВКонтакте', placeholder: 'id123 или имя', re: /^[A-Za-z0-9_.]{2,50}$/, url: (v) => 'https://vk.com/' + v },
   { id: 'discord', label: 'Discord', placeholder: 'username', re: /^[a-z0-9_.]{2,32}$/, url: null },
   { id: 'shikimori', label: 'Shikimori', placeholder: 'ник', re: /^[\p{L}\p{N}_ .-]{2,40}$/u, url: (v) => 'https://shikimori.one/' + encodeURIComponent(v) },
-  { id: 'pikuco', label: 'Pikuco', placeholder: 'ник или ссылка на профиль', re: { test: (v: string) => PIKUCO_URL.test(v) || /^[\p{L}\p{N}_.-]{2,40}$/u.test(v) }, max: 120, url: (v) => (PIKUCO_URL.test(v) ? v : null), text: pikucoName },
+  { id: 'pikuco', label: 'Pikuco', placeholder: 'ссылка на профиль', re: { test: pikucoOk }, max: 170, url: (v) => { const u = pikucoParts(v).url; return PIKUCO_URL.test(u) ? u : null; }, text: pikucoName },
   { id: 'mal', label: 'MyAnimeList', placeholder: 'username', re: /^[A-Za-z0-9_-]{2,16}$/, url: (v) => 'https://myanimelist.net/profile/' + v },
 ];
 export interface ProfileLinks { values: Partial<Record<LinkService, string>>; hidden: LinkService[] }
@@ -216,7 +236,7 @@ export function validLinks(v: unknown): ProfileLinks | null {
     const raw = r.values?.[s.id];
     if (raw === undefined || raw === null || raw === '') continue;
     if (typeof raw !== 'string') return null;
-    const val = raw.trim().replace(/^@/, '');
+    const val = s.id === 'pikuco' ? raw.trim().replace(/\s+/g, ' ') : raw.trim().replace(/^@/, '');
     if (!s.re.test(val)) return null;
     out.values[s.id] = val;
   }

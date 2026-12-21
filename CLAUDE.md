@@ -24,7 +24,7 @@
 ## Постоянный регламент совместной разработки (от владельца, обязателен во всех сессиях)
 
 ### 1. Взаимодействие с ChatGPT
-ChatGPT и Claude Code — равноправные помощники. Журнал: https://github.com/mmuhammadovv/nya_anime/blob/dev-sync/docs/DEV_SYNC.md
+ChatGPT и Claude Code — равноправные помощники. Журнал: https://github.com/m00nrisee/nya_anime/blob/dev-sync/docs/DEV_SYNC.md
 Перед началом каждой задачи: прочитать актуальный Dev Sync; проверить новые сообщения и вопросы от ChatGPT;
 учитывать выполненные изменения и распределение ответственности; не дублировать работу другого помощника.
 

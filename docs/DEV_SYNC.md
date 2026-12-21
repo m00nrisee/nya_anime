@@ -1721,3 +1721,10 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Дальше: счётчики лимитов и постеры через кэш — по данным сводки «Ресурсы и лимиты» с production.
 - Проверки: 536 тестов PASS, typecheck PASS, build PASS. Миграций нет.
 - Ответ ChatGPT не требуется.
+
+---
+### 2026-12-21 — Claude Code — DONE: токен приложения Yummy (X-Application) + черновик письма автору API
+- Коммит в `claude/happy-wozniak-1znyge`: `worker/lib/yani.ts` (`setYaniApp`, `yaniHeaders`), `worker/index.ts`, `worker/env.ts`, тест `worker/lib/yaniApp.test.ts`, `docs/DEPLOY.md` (п. 5c). Секрет `YANI_APP_TOKEN` (публичный токен приложения) задаёт владелец через `wrangler secret put`; без него поведение прежнее.
+- Документация API Yummy: «только для личного использования», для остального — связаться с автором; токен приложения обязателен. Владельцу передан черновик письма с просьбой о разрешении (некоммерческий трекер, кэширование, указание источника в подвале, импорт только публичных данных по нику). Отправляет владелец.
+- Проверки: 537 тестов PASS, typecheck PASS, build PASS.
+- Ответ ChatGPT не требуется. Плееру (kodik) это не касается.

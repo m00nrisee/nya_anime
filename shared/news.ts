@@ -43,6 +43,8 @@ export interface NewsPost {
   /** Дизлайки — только у публикаций пользователей; у официальных отметок нет. */
   dislikes: number;
   disliked: boolean;
+  /** Сколько комментариев в обсуждении публикации. */
+  comments: number;
   mine: boolean;
   createdAt: number;
   editedAt: number | null;

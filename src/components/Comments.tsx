@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Comment, CommentPage, CommentReason, CommentThread, CommenterState } from '../../shared/community';
-import { COMMENT_MAX, COMMENT_REASON_LABEL } from '../../shared/community';
+import { COMMENT_MAX, COMMENT_REASON_LABEL, discussionHref } from '../../shared/community';
 import type { SocialMe } from '../../shared/social';
 import { toggleVote, votesOf, type Mark, type Votes } from '../lib/vote';
 import { api } from '../lib/api';
@@ -24,6 +24,8 @@ type Sort = 'new' | 'top';
 const exact = (t: number) => `${fmtDate(t)}, ${hhmm(t)}`;
 
 /** Обсуждение серий: сколько серий посмотрено (для скрытия спойлеров) и переход к ветке серии. */
+/** Куда отправлять новые комментарии: обсуждение тайтла или публикации. */
+const BaseCtx = createContext('');
 const EpCtx = createContext<{ progress: number | null; pick?: (n: number) => void; maxSec: number; maxEpisode: number; single: boolean }>({ progress: null, maxSec: 0, maxEpisode: 0, single: false });
 const tcLabel = (c: Comment) => (c.timecode != null && c.episode ? fmtTimecode(c.timecode) : null);
 /** Таймкоды в тексте становятся ссылками, если понятно, к какой серии они относятся. */
@@ -33,12 +35,13 @@ function useTcLinks(c: Comment): TcLinks | undefined {
   return episode ? { max: ep.maxSec, seek: (sec) => seekTo(episode, sec) } : undefined;
 }
 
-/** Обсуждение тайтла: читать может любой, писать — с открытым профилем. episodes — сколько серий вышло, progress — сколько посмотрено. */
-export function Comments({ animeId, episodes = 0, progress = null, animeUrl, durationSec = 0, single = false }: { animeId: number; episodes?: number; progress?: number | null; animeUrl?: string; durationSec?: number; single?: boolean }) {
+/** Обсуждение тайтла или публикации (postId): читать может любой, писать — с открытым профилем. episodes — сколько серий вышло, progress — сколько посмотрено. */
+export function Comments({ animeId = 0, postId, episodes = 0, progress = null, animeUrl, durationSec = 0, single = false }: { animeId?: number; postId?: number; episodes?: number; progress?: number | null; animeUrl?: string; durationSec?: number; single?: boolean }) {
+  const base = postId ? `/api/news/${postId}/comments` : `/api/anime/${animeId}/comments`;
   const [sort, setSort] = useState<Sort>('new');
   const [episode, setEpisode] = useState<number | null>(null);
   const epq = episode ? `&episode=${episode}` : '';
-  const r = useLoad(() => api.get<CommentPage>(`/api/anime/${animeId}/comments?sort=${sort}${epq}`), [animeId, sort, episode]);
+  const r = useLoad(() => api.get<CommentPage>(`${base}?sort=${sort}${epq}`), [base, sort, episode]);
   const [more, setMore] = useState(false);
   const [fresh, setFresh] = useState<number | null>(null);
   const toast = useToast();
@@ -48,7 +51,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl, dur
     if (!page?.nextCursor) return;
     setMore(true);
     try {
-      const n = await api.get<CommentPage>(`/api/anime/${animeId}/comments?sort=${sort}${epq}&cursor=${page.nextCursor}`);
+      const n = await api.get<CommentPage>(`${base}?sort=${sort}${epq}&cursor=${page.nextCursor}`);
       r.setData((d) => d && { ...d, items: [...d.items, ...n.items.filter((x) => !d.items.some((y) => y.id === x.id))], nextCursor: n.nextCursor });
     } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setMore(false); }
   };
@@ -56,6 +59,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl, dur
   const maxEp = Math.min(5000, Math.max(episodes, episode ?? 0, ...counts.keys()));
   const pick = (n: number | null) => { setEpisode(n); document.getElementById('comments')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   return (
+    <BaseCtx.Provider value={base}>
     <EpCtx.Provider value={{ progress, pick: maxEp > 1 ? pick : undefined, maxSec: durationSec, maxEpisode: maxEp, single }}>
     <section className="c2" id="comments" aria-label="Обсуждение">
       <header className="c2-top">
@@ -90,7 +94,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl, dur
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {r.loading && !page ? <div className="col" style={{ gap: 14 }}>{[0, 1, 2].map((i) => <div key={i} className="row" style={{ gap: 12, alignItems: 'flex-start' }}><Skeleton w={40} h={40} r={20} /><div className="grow col" style={{ gap: 8 }}><Skeleton h={14} w="30%" /><Skeleton h={40} /></div></div>)}</div> : null}
       {page && !page.items.length ? (
-        <div className="c2-empty"><I.chat size={26} /><b>Пока тихо</b><span>{episode ? `Начни обсуждение ${episode}-й серии` : 'Начни обсуждение — поделись впечатлением о тайтле'}</span></div>
+        <div className="c2-empty"><I.chat size={26} /><b>Пока тихо</b><span>{episode ? `Начни обсуждение ${episode}-й серии` : postId ? 'Будь первым — поделись мнением о публикации' : 'Начни обсуждение — поделись впечатлением о тайтле'}</span></div>
       ) : null}
       <div className="c2-list">
         {page?.items.map((c) => (
@@ -100,6 +104,7 @@ export function Comments({ animeId, episodes = 0, progress = null, animeUrl, dur
       {page?.nextCursor ? <button className="btn ghost" style={{ alignSelf: 'center' }} aria-busy={more} onClick={loadMore}>Показать ещё</button> : null}
     </section>
     </EpCtx.Provider>
+    </BaseCtx.Provider>
   );
 }
 
@@ -128,6 +133,7 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   const found = withTc ? findTimecodes(text, ctx.maxSec) : [];
   const timestamp = found[0]?.sec ?? null;
   const player = useCommentPlayback(animeId);
+  const base = useContext(BaseCtx);
   const [draftEpisode, setDraftEpisode] = useState<number | null>(null);
   const timing = commentTiming({ discussionEpisode: episode, single: ctx.single, timestamp, draftEpisode, playerEpisode: player?.episode ?? null });
   // Freeze the inferred episode once a timestamp appears; later player changes must not rebind the draft.
@@ -164,7 +170,7 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
     try {
       const r = edit
         ? await api.put<{ comment: Comment }>(`/api/comments/${edit.id}`, { body, spoiler })
-        : await api.post<{ comment: Comment }>(`/api/anime/${animeId}/comments`, { body, spoiler, parentId, ...(!parentId && timing.episode !== null ? timing : {}) });
+        : await api.post<{ comment: Comment }>(base, { body, spoiler, parentId, ...(!parentId && timing.episode !== null ? timing : {}) });
       onPosted(r.comment);
       setText('');
       setDraftEpisode(null);
@@ -177,7 +183,7 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
   if (!open) return (
     <button type="button" className="c2-collapsed" onClick={() => setOpen(true)}>
       {author ? <Avatar a={author} size={36} /> : null}
-      <span>{episode ? `Что думаешь о ${episode}-й серии?` : 'Что думаешь о тайтле?'}</span>
+      <span>{episode ? `Что думаешь о ${episode}-й серии?` : base.startsWith('/api/news/') ? 'Что думаешь о публикации?' : 'Что думаешь о тайтле?'}</span>
       <I.edit size={16} />
     </button>
   );
@@ -186,7 +192,7 @@ function Editor({ animeId, episode, parentId, onPosted, onCancel, autoFocus, aut
       {author && !edit && !parentId ? <Avatar a={author} size={36} /> : null}
       <div className="c2-editor-box">
         {replyTo ? <span className="c2-replying"><I.reply size={13} />Ответ для <b>{replyTo}</b></span> : null}
-        <textarea ref={ref} value={text} maxLength={COMMENT_MAX} rows={parentId ? 2 : 3} placeholder={parentId ? 'Твой ответ' : episode ? `Что думаешь о ${episode}-й серии? Про следующие — под спойлер` : 'Что думаешь о тайтле? Без спойлеров — или отметь их'} aria-label="Текст комментария"
+        <textarea ref={ref} value={text} maxLength={COMMENT_MAX} rows={parentId ? 2 : 3} placeholder={parentId ? 'Твой ответ' : episode ? `Что думаешь о ${episode}-й серии? Про следующие — под спойлер` : base.startsWith('/api/news/') ? 'Что думаешь о публикации?' : 'Что думаешь о тайтле? Без спойлеров — или отметь их'} aria-label="Текст комментария"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send(); if (e.key === 'Escape' && onCancel) onCancel(); }} />
         {gif ? <GifChip gif={gif} onRemove={() => setGif(null)} /> : null}
@@ -439,7 +445,7 @@ export function FeedComment({ c }: { c: Comment }) {
           {c.author ? <Link className="c2-name" to={'/u/' + c.author.handle}>{c.author.displayName}</Link> : <span className="c2-name faint">Профиль закрыт</span>}
           <span className="c2-when" title={exact(c.createdAt)}>{ago(c.createdAt)}</span>
         </div>
-        {c.anime ? <Link className="c2-anime" to={'/anime/' + c.anime.url + '#comments'}><I.chat size={12} />{c.anime.title}{c.episode ? ` · серия ${c.episode}` : ''}</Link> : null}
+        {c.anime ? <Link className="c2-anime" to={discussionHref(c.anime)}><I.chat size={12} />{c.anime.title}{c.episode ? ` · серия ${c.episode}` : ''}</Link> : null}
         <div className={'c2-body' + (blur ? ' blur' : '')}>
           {c.body.length > 400 ? <p onClick={() => blur && setReveal(true)}>{cleanText(gifLabel(c.body).slice(0, 380) + '…')}</p> : <MsgBody text={c.body} onClick={() => blur && setReveal(true)} />}
           {blur ? <button className="c2-veil" onClick={() => setReveal(true)}><span className="c2-spoiler"><I.eye size={14} />Спойлер — нажми, чтобы прочитать</span></button> : null}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CommentReason, CommunityReport } from '../../shared/community';
-import { COMMENT_REASON_LABEL } from '../../shared/community';
+import { COMMENT_REASON_LABEL, discussionHref } from '../../shared/community';
 import { api } from '../lib/api';
 import { ago } from '../lib/format';
 import { useToast } from './ui';
@@ -28,7 +28,7 @@ export function CommunityModeration() {
         <div key={r.type + r.id} className="col" style={{ gap: 6, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
           <span className="faint" style={{ fontSize: 12 }}>
             {r.type === 'comment' ? 'Комментарий' : 'Личное сообщение'} · {r.author ? '@' + r.author.handle : 'профиль закрыт'} · {r.type === 'comment' ? COMMENT_REASON_LABEL[r.reason as CommentReason] ?? r.reason : 'жалоба получателя'} · жалоб {r.reports} · {ago(r.createdAt)}
-            {r.anime ? <> · <Link className="link" style={{ fontSize: 12 }} to={'/anime/' + r.anime.url + '#comments'}>{r.anime.title}</Link></> : null}
+            {r.anime ? <> · <Link className="link" style={{ fontSize: 12 }} to={discussionHref(r.anime)}>{r.anime.title}</Link></> : null}
           </span>
           <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14 }}>{r.body || <i className="faint">текст удалён</i>}</p>
           <span className="faint" style={{ fontSize: 12 }}>Жалоба: {r.state === 'open' ? 'открыта' : r.state === 'dismissed' ? 'отклонена' : 'принята'} · {r.targetState === 'hidden' ? 'скрыто' : r.targetState === 'deleted' ? 'удалено' : 'видно всем'}</span>

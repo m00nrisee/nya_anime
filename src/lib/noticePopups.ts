@@ -24,6 +24,7 @@ export function describeFresh(n: Fresh): { text: string; to: string } {
   const who = n.actor ?? 'Кто-то';
   switch (n.kind) {
     case 'reply': return { text: `${who} ответил(а) на твой комментарий`, to: '/notifications' };
+    case 'post_comment': return { text: `${who} прокомментировал(а) твою публикацию${n.post ? ` «${n.post.title}»` : ''}`, to: n.post ? '/news/' + n.post.id + '#comments' : '/notifications' };
     case 'like': return { text: `${who}: нравится твой комментарий`, to: '/notifications' };
     case 'follow': return { text: `${who} хочет в друзья`, to: '/people?tab=requests' };
     case 'friend': return { text: `${who} теперь в друзьях`, to: n.handle ? '/u/' + n.handle : '/people' };

@@ -110,7 +110,7 @@ export default function ProfileSettings() {
                   <div key={sv.id} className="link-row">
                     <span className={'link-ico s-' + sv.id} aria-hidden="true"><BrandIcon id={sv.id} size={18} /></span>
                     <label className="lbl grow">{sv.label}
-                      <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={50}
+                      <input className="field" value={val} disabled={off} placeholder={sv.placeholder} aria-invalid={bad} maxLength={sv.max ?? 50}
                         onChange={(e) => set('links', { ...links, values: { ...links.values, [sv.id]: e.target.value } })} />
                       {bad ? <span className="field-hint err">Проверь написание</span> : null}
                     </label>

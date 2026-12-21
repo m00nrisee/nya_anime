@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { NewsPage, NewsPost, OfficialTag, PostKind } from '../../shared/news';
 import { ARTICLE_MIN, bodyMax, imageKeys, imgToken, imgUrl, KIND_LABEL, NEWS_TITLE_MAX, OFFICIAL_TAGS, POST_IMAGES_MAX, REVIEW_MIN, stripImages } from '../../shared/news';
 import { PostBody } from '../components/PostBody';
+import { Comments } from '../components/Comments';
 import { uploadPostImage } from '../lib/postImage';
 import type { AnimeCard } from '../../shared/types';
 import { Avatar } from '../components/Avatar';
@@ -82,6 +83,7 @@ export function NewsPostPage() {
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Skeleton h={300} r={18} /> : null}
       {r.data ? <NewsCard n={r.data.post} full poll={polls[r.data.post.id] ?? null} onPoll={(p) => setPoll(r.data!.post.id, p)} onChange={(x) => (x ? r.setData(() => ({ post: x })) : nav('/news'))} /> : null}
+      {r.data ? <Comments key={r.data.post.id} postId={r.data.post.id} /> : null}
     </main>
   );
 }
@@ -185,6 +187,8 @@ export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; ful
             {n.disliked ? <I.heartCrackFill size={15} /> : <I.heartCrack size={15} />}<span>{n.dislikes || ''}</span>
           </button>
         </> : null}
+        {full ? <a className="c2-act" href="#comments" onClick={(e) => { e.preventDefault(); document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-label={`Комментарии${n.comments ? ', ' + n.comments : ''}`}><I.chat size={15} /><span>{n.comments || ''}</span></a>
+          : <Link className="c2-act" to={'/news/' + n.id + '#comments'} aria-label={`Комментарии${n.comments ? ', ' + n.comments : ''}`} title="Комментарии"><I.chat size={15} /><span>{n.comments || ''}</span></Link>}
         {!full ? <Link className="c2-act" to={'/news/' + n.id}><I.external size={14} />Открыть</Link> : null}
       </footer>
       {pollEdit && onPoll ? <PollDialog postId={n.id} onClose={() => setPollEdit(false)} onSaved={(p) => { setPollEdit(false); onPoll(p); }} /> : null}

@@ -57,6 +57,8 @@ export interface Comment {
   /** Только в ленте и в профиле: к какому тайтлу комментарий. */
   anime?: { id: number; url: string; title: string };
 }
+/** Куда ведёт обсуждение: у публикаций id отрицательный (−id публикации), у тайтлов — положительный. */
+export const discussionHref = (a: { id?: number; url: string }) => (a.id !== undefined && a.id < 0 ? `/news/${-a.id}#comments` : `/anime/${a.url}#comments`);
 export interface CommentThread extends Comment { latest: Comment[] }
 export interface CommentPage { total: number; items: CommentThread[]; nextCursor: number | null; me: CommenterState; /** Серии, у которых есть обсуждение, и число веток. */ episodes?: { episode: number; count: number }[] }
 /** Может ли текущий посетитель писать: гость, нет профиля, профиль закрыт или скрыт модератором. */
@@ -132,7 +134,7 @@ export interface CommunityReport {
   state: string;
   body: string;
   author: Author | null;
-  anime: { url: string; title: string } | null;
+  anime: { id?: number; url: string; title: string } | null;
   reports: number;
   createdAt: number;
   targetState: string;
@@ -186,12 +188,20 @@ export function readListPrefs(raw: unknown): ListPrefs {
 export const isAudience = (v: unknown): v is ListsAudience => v === 'all' || v === 'auth' || v === 'mutual' || v === 'none';
 
 // ---------- Ссылки на соцсети ----------
-export type LinkService = 'telegram' | 'vk' | 'discord' | 'shikimori' | 'mal';
-export const LINK_SERVICES: { id: LinkService; label: string; placeholder: string; re: RegExp; url: ((v: string) => string) | null }[] = [
+export type LinkService = 'telegram' | 'vk' | 'discord' | 'shikimori' | 'mal' | 'pikuco';
+/** Pikuco: ник или полная ссылка на профиль, только на домене pikuco.ru / pikuco.com по https. */
+const PIKUCO_URL = /^https:\/\/(?:[a-z0-9-]+\.)*pikuco\.(?:ru|com)(?:\/[A-Za-z0-9_\-.~%@/]{0,100})?$/;
+const pikucoName = (v: string) => {
+  if (!PIKUCO_URL.test(v)) return v;
+  const last = v.split('/').slice(3).filter(Boolean).pop();
+  try { return last ? decodeURIComponent(last) : 'Pikuco'; } catch { return last ?? 'Pikuco'; }
+};
+export const LINK_SERVICES: { id: LinkService; label: string; placeholder: string; re: { test(v: string): boolean }; max?: number; url: ((v: string) => string | null) | null; text?: (v: string) => string }[] = [
   { id: 'telegram', label: 'Telegram', placeholder: 'username', re: /^[A-Za-z0-9_]{5,32}$/, url: (v) => 'https://t.me/' + v },
   { id: 'vk', label: 'ВКонтакте', placeholder: 'id123 или имя', re: /^[A-Za-z0-9_.]{2,50}$/, url: (v) => 'https://vk.com/' + v },
   { id: 'discord', label: 'Discord', placeholder: 'username', re: /^[a-z0-9_.]{2,32}$/, url: null },
   { id: 'shikimori', label: 'Shikimori', placeholder: 'ник', re: /^[\p{L}\p{N}_ .-]{2,40}$/u, url: (v) => 'https://shikimori.one/' + encodeURIComponent(v) },
+  { id: 'pikuco', label: 'Pikuco', placeholder: 'ник или ссылка на профиль', re: { test: (v: string) => PIKUCO_URL.test(v) || /^[\p{L}\p{N}_.-]{2,40}$/u.test(v) }, max: 120, url: (v) => (PIKUCO_URL.test(v) ? v : null), text: pikucoName },
   { id: 'mal', label: 'MyAnimeList', placeholder: 'username', re: /^[A-Za-z0-9_-]{2,16}$/, url: (v) => 'https://myanimelist.net/profile/' + v },
 ];
 export interface ProfileLinks { values: Partial<Record<LinkService, string>>; hidden: LinkService[] }

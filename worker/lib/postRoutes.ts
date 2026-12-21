@@ -21,7 +21,8 @@ const AUTO_HIDE = 3;
  *  Официальные новости публикует модерация от имени сайта: им профиль не нужен и блокировки их не прячут. */
 const SELECT = `SELECT n.*, p.handle, p.display_name, p.avatar, p.enabled, p.moderated,
   EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = n.id AND l.user_id = ?1) AS liked,
-  EXISTS (SELECT 1 FROM post_dislikes d WHERE d.post_id = n.id AND d.user_id = ?1) AS disliked
+  EXISTS (SELECT 1 FROM post_dislikes d WHERE d.post_id = n.id AND d.user_id = ?1) AS disliked,
+  (SELECT COUNT(*) FROM comments c WHERE c.anime_id = -n.id AND c.state = 'visible') AS comments
   FROM posts n LEFT JOIN social_profiles p ON p.user_id = n.user_id`;
 const VISIBLE = `n.state = 'visible' AND (n.kind = 'official' OR (p.enabled = 1 AND p.moderated = 0
   AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE (b.blocker_id = ?1 AND b.target_id = n.user_id) OR (b.blocker_id = n.user_id AND b.target_id = ?1))))`;
@@ -38,7 +39,7 @@ function toPost(r: any, viewer: number, full: boolean): NewsPost | null {
     kind, score: kind === 'review' ? r.score ?? null : null, tag: kind === 'official' && r.tag in OFFICIAL_TAGS ? r.tag : null, pinned: !!r.pinned,
     id: r.id, title: r.title, ...bodyOf(r.body, full), cover: r.cover ?? (imageKeys(r.body)[0] ? imgUrl(imageKeys(r.body)[0]) : null), ownCover: !!r.cover,
     author, anime: r.anime_url ? { id: r.anime_id, url: r.anime_url, title: r.anime_title, poster: r.anime_poster } : null,
-    likes: kind === 'official' ? 0 : r.likes, liked: kind !== 'official' && !!r.liked, dislikes: kind === 'official' ? 0 : r.dislikes ?? 0, disliked: kind !== 'official' && !!r.disliked, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
+    likes: kind === 'official' ? 0 : r.likes, liked: kind !== 'official' && !!r.liked, dislikes: kind === 'official' ? 0 : r.dislikes ?? 0, disliked: kind !== 'official' && !!r.disliked, comments: r.comments ?? 0, mine: r.user_id === viewer, createdAt: r.created_at, editedAt: r.edited_at ?? null,
   };
 }
 

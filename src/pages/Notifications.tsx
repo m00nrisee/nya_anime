@@ -1,3 +1,4 @@
+import { discussionHref } from '../../shared/community';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Notice, NoticeKind } from '../../shared/notices';
@@ -13,7 +14,7 @@ type Page = { items: Notice[]; nextCursor: number | null };
 type Group = 'all' | 'talk' | 'friends' | 'episodes' | 'achievements';
 const GROUPS: [Group, string, NoticeKind[]][] = [
   ['all', 'Все', []],
-  ['talk', 'Общение', ['reply', 'like', 'post_like']],
+  ['talk', 'Общение', ['reply', 'post_comment', 'like', 'post_like']],
   ['friends', 'Друзья', ['follow', 'friend', 'news', 'rec', 'room_invite', 'race']],
   ['episodes', 'Серии', ['episode', 'stale']],
   ['achievements', 'Достижения', ['achievement', 'capsule']],
@@ -22,6 +23,7 @@ const GROUPS: [Group, string, NoticeKind[]][] = [
 /** У каждого типа свой цвет и значок — чтобы различать с первого взгляда. */
 const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => React.ReactNode }> = {
   reply: { cls: 'k-reply', icon: (p) => <I.reply {...p} /> },
+  post_comment: { cls: 'k-reply', icon: (p) => <I.chat {...p} /> },
   like: { cls: 'k-like', icon: (p) => <I.heartFill {...p} /> },
   post_like: { cls: 'k-like', icon: (p) => <I.heartFill {...p} /> },
   follow: { cls: 'k-follow', icon: (p) => <I.plus {...p} /> },
@@ -39,6 +41,7 @@ const KIND: Record<NoticeKind, { cls: string; icon: (p: { size?: number }) => Re
 function text(n: Notice): React.ReactNode {
   switch (n.kind) {
     case 'reply': return 'ответил(а) на твой комментарий';
+    case 'post_comment': return 'прокомментировал(а) твою публикацию';
     case 'like': return 'оценил(а) твой комментарий';
     case 'post_like': return 'оценил(а) твою новость';
     case 'follow': return n.state === 'friends' ? 'теперь у тебя в друзьях' : 'хочет добавить тебя в друзья';
@@ -54,7 +57,7 @@ function text(n: Notice): React.ReactNode {
   }
 }
 const linkOf = (n: Notice) =>
-  n.kind === 'room_invite' && n.data.roomCode ? '/rooms/' + n.data.roomCode : (n.kind === 'race' || n.kind === 'capsule') && n.anime ? '/anime/' + n.anime.url + (n.kind === 'race' ? '#t-race' : '#t-capsule') : n.kind === 'stale' ? '/plan' : n.comment ? '/anime/' + n.comment.anime.url + '#comments' : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
+  n.kind === 'room_invite' && n.data.roomCode ? '/rooms/' + n.data.roomCode : (n.kind === 'race' || n.kind === 'capsule') && n.anime ? '/anime/' + n.anime.url + (n.kind === 'race' ? '#t-race' : '#t-capsule') : n.kind === 'stale' ? '/plan' : n.comment ? discussionHref(n.comment.anime) : n.post ? '/news/' + n.post.id : n.anime ? '/anime/' + n.anime.url : n.kind === 'achievement' ? '/profile' : n.actor ? '/u/' + n.actor.handle : '/notifications';
 
 function dayLabel(t: number) {
   const d = new Date(t * 1000), now = new Date();
@@ -144,7 +147,7 @@ export default function Notifications() {
                       <span style={{ fontSize: 15 }}>
                         {n.actor ? <Link to={'/u/' + n.actor.handle} style={{ fontWeight: 700 }}>{n.actor.displayName}</Link> : null} <span className="muted">{text(n)}</span>
                         {n.comment ? <> · <Link to={link} className="nt-title">{n.comment.anime.title}</Link></> : null}
-                        {n.post ? <> · <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
+                        {n.post && !n.comment ? <> · <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
                         {n.anime && !n.comment ? <> · <Link to={link} className="nt-title">{n.anime.title}</Link></> : null}
                       </span>
                       <span className="faint" style={{ fontSize: 12, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{ago(n.at)}</span>

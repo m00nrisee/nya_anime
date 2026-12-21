@@ -136,10 +136,11 @@ function ProfileBody({ handle }: { handle: string }) {
                 {LINK_SERVICES.filter((sv) => x.links[sv.id]).map((sv) => {
                   const v = x.links[sv.id]!;
                   const ok = !!x.verified?.includes(sv.id);
-                  return sv.url ? (
-                    <a key={sv.id} className={'pf-link s-' + sv.id + (ok ? ' verified' : '')} href={sv.url(v)} target="_blank" rel="noopener noreferrer nofollow ugc" title={sv.label + (ok ? ' — аккаунт привязан к Nya' : '')}><span className="link-ico"><BrandIcon id={sv.id} /></span>{v}{ok ? <span className="pf-verified" aria-label="подтверждено"><I.check size={11} /></span> : null}</a>
+                  const href = sv.url?.(v) ?? null, label = sv.text ? sv.text(v) : v;
+                  return href ? (
+                    <a key={sv.id} className={'pf-link s-' + sv.id + (ok ? ' verified' : '')} href={href} target="_blank" rel="noopener noreferrer nofollow ugc" title={sv.label + (ok ? ' — аккаунт привязан к Nya' : '')}><span className="link-ico"><BrandIcon id={sv.id} /></span>{label}{ok ? <span className="pf-verified" aria-label="подтверждено"><I.check size={11} /></span> : null}</a>
                   ) : (
-                    <button key={sv.id} className={'pf-link s-' + sv.id} title={`${sv.label}: скопировать`} onClick={() => navigator.clipboard.writeText(v).then(() => toast({ text: `${sv.label}: ${v} — скопировано`, kind: 'success' }))}><span className="link-ico"><BrandIcon id={sv.id} /></span>{v}</button>
+                    <button key={sv.id} className={'pf-link s-' + sv.id} title={`${sv.label}: скопировать`} onClick={() => navigator.clipboard.writeText(v).then(() => toast({ text: `${sv.label}: ${v} — скопировано`, kind: 'success' }))}><span className="link-ico"><BrandIcon id={sv.id} /></span>{label}</button>
                   );
                 })}
               </div>

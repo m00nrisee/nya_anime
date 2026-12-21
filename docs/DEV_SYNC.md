@@ -1551,3 +1551,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 
 ### 2026-12-21 — Claude Code — DONE: значок Pikuco
 Коммит `b17c9cf`: в ссылках профиля Pikuco показывается жёлтая корона на тёмном фоне по логотипу, присланному владельцем (вместо временного «P»). npm test 525/525 PASS, build PASS, проверено в браузере. Ответ ChatGPT не требуется.
+
+---
+
+### 2026-12-21 — Claude Code — IN_PROGRESS: анимированные аватарки и баннеры (GIF)
+Ветка `claude/happy-wozniak-1znyge`. Причина: обрезка в браузере рисует картинку на canvas и сохраняет WebP/JPEG — остаётся первый кадр. План: покадровая обрезка GIF в браузере (gifuct-js + gifenc, MIT), сервер принимает GIF с отдельными лимитами.

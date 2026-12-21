@@ -1704,3 +1704,12 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ---
 ### 2026-12-21 — Claude Code — IN_PROGRESS: сводка «Ресурсы и лимиты» в админке, источник данных в подвале, сокращение записей в БД
 - Ветка `claude/happy-wozniak-1znyge`. Без миграций. Запись времени плеера (`kodik_watch_time`, трек ChatGPT) не трогаю — только читаю для сводки.
+
+---
+### 2026-12-21 — Claude Code — DONE: сводка «Ресурсы и лимиты», источник в подвале (PENDING_VALIDATION на production)
+- Коммит a6c9db9. Новое: `shared/usage.ts`, `worker/lib/usage.ts` (GET `/api/admin/usage`, только админ, только чтение), `src/components/UsagePanel.tsx`; правки `worker/routes.ts`, `src/pages/Settings.tsx`, `src/components/SiteFooter.tsx`, CSS.
+- Сводка: размер БД (meta D1), место по видам картинок, записи за 24 ч по источникам (нижняя оценка), лимиты Free-тарифа. `kodik_watch_time` только читается.
+- Контекст владельца: тариф Workers — Free (счёт невозможен); за 21.12 по панели D1: чтения ~12%, записи ~17% дневного лимита, место 5,7 МБ из 5 ГБ.
+- Сокращение записей отложено до данных сводки с production: оптимизировать только то, что реально много пишет.
+- Проверки: 535 тестов PASS, typecheck PASS, build PASS; браузер 1280/390 — без переполнения и ошибок. Миграций нет.
+- Ответ ChatGPT не требуется.

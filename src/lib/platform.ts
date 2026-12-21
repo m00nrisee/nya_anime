@@ -2,6 +2,7 @@
 import type { PlatformRecommendation, StatsBucket } from '../../shared/platform';
 import type { Guide } from '../../shared/types';
 
+import { MONTH_GEN } from './format';
 import { zoneOffset } from './zone';
 
 /** Сегодняшняя дата в поясе пользователя (сервер считает дни в нём же). */
@@ -47,7 +48,7 @@ export function dayLabel(day: string) {
   if (day === t) return 'Сегодня';
   if (day === shiftDay(t, -1)) return 'Вчера';
   const d = new Date(day + 'T00:00:00Z');
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${day.slice(0, 4) !== t.slice(0, 4) ? ' ' + day.slice(0, 4) : ''}`;
+  return `${d.getUTCDate()} ${MONTH_GEN[d.getUTCMonth()]}${day.slice(0, 4) !== t.slice(0, 4) ? ' ' + day.slice(0, 4) + ' года' : ''}`;
 }
 /** Группирует уже отсортированные элементы по дням, сохраняя порядок. */
 export function groupByDay<T extends { day: string }>(items: T[]): { day: string; items: T[] }[] {

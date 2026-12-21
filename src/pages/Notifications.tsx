@@ -64,7 +64,7 @@ function dayLabel(t: number) {
   const key = (x: Date) => x.toDateString();
   if (key(d) === key(now)) return 'Сегодня';
   if (key(d) === key(new Date(now.getTime() - 86400000))) return 'Вчера';
-  return `${d.getDate()} ${MONTH_GEN[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : ''}`;
+  return `${d.getDate()} ${MONTH_GEN[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() + ' года' : ''}`;
 }
 
 export default function Notifications() {

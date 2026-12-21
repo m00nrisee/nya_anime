@@ -10,7 +10,7 @@ import { PCard } from '../components/layout';
 import { ErrorBox, I, Poster, Skeleton, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { ago, countdown, fmtDate, hhmm, MONTH_GEN, plural } from '../lib/format';
+import { ago, countdown, dayWords, fmtDate, hhmm, MONTH_GEN, plural } from '../lib/format';
 import { NewsCard } from './News';
 import type { NewsPage } from '../../shared/news';
 import type { CollectionSummary } from '../../shared/platform';
@@ -318,7 +318,7 @@ function Activity({ days }: { days: Record<string, number> }) {
       <h2 className="h2">Активность</h2>
       <div className="pf-act card">
         <div className="pf-heat" role="img" aria-label={`${sum} серий за 12 недель`}>
-          {cells.map((c) => <i key={c.d} className={'l' + lvl(c.n)} title={`${c.d}: ${c.n}`} />)}
+          {cells.map((c) => <i key={c.d} className={'l' + lvl(c.n)} title={`${dayWords(c.d)}: ${c.n} ${plural(c.n, 'серия', 'серии', 'серий')}`} />)}
         </div>
         <div className="pf-act-stats">
           <div><b>{sum}</b><span>{plural(sum, 'серия', 'серии', 'серий')} за 12 недель</span></div>

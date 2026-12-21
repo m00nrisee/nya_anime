@@ -29,9 +29,16 @@ export function countdown(sec: number) {
 
 export const ord = (n: number) => `${n}-я`;
 
+/** Год к дате словами: в текущем году не пишем, иначе «2025 года» («10 ноября 2025 года»). */
+export const yearTail = (year: number, nowYear = tash(Math.floor(Date.now() / 1000)).getUTCFullYear()) => (year === nowYear ? '' : ` ${year} года`);
+/** «2026-11-10» → «10 ноября», дата прошлого года → «10 ноября 2025 года». */
+export const dayWords = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return `${d} ${MONTH_GEN[m - 1]}${yearTail(y)}`;
+};
 export const fmtDate = (unix: number) => {
   const d = tash(unix);
-  return `${d.getUTCDate()} ${MONTH_GEN[d.getUTCMonth()]}`;
+  return `${d.getUTCDate()} ${MONTH_GEN[d.getUTCMonth()]}${yearTail(d.getUTCFullYear())}`;
 };
 
 /** «5 мин назад», «вчера», «12 марта» — для комментариев и сообщений. */
@@ -42,8 +49,7 @@ export function ago(unix: number, nowSec = Math.floor(Date.now() / 1000)) {
   if (d < 86400) return `${Math.floor(d / 3600)} ч назад`;
   if (dayIndex(nowSec) - dayIndex(unix) === 1) return 'вчера, ' + hhmm(unix);
   const t = tash(unix);
-  const y = tash(nowSec).getUTCFullYear() === t.getUTCFullYear() ? '' : ' ' + t.getUTCFullYear();
-  return `${t.getUTCDate()} ${MONTH_GEN[t.getUTCMonth()]}${y}`;
+  return `${t.getUTCDate()} ${MONTH_GEN[t.getUTCMonth()]}${yearTail(t.getUTCFullYear(), tash(nowSec).getUTCFullYear())}`;
 }
 
 /** 14722800 → «14,7 млн», 8420 → «8,4 тыс.» */

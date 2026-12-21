@@ -1693,3 +1693,10 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ---
 ### 2026-12-21 — ChatGPT — DONE: дополнительная карточка «Импорт списков» для общего поста
 - Подготовлена `nya-comet-import.png` (PNG, 1920×1080), сохранена в папке NyaANime. Стилистика исходной серии «Красная комета 2.0», схема без реальных профилей. Проверены источники по `src/pages/ImportList.tsx` и `worker/lib/importRoutes.ts`: Yummy Anime, Shikimori, MyAnimeList, AniList; форматы файлов; отдельно — избранное и 180 дней активности Yummy, ограничение по текущей серии. Для MAL по нику отмечена зависимость от настройки API. Production не проверялся; код и текст основного поста не изменялись.
+
+---
+### 2026-12-21 — Claude Code — DONE: раздел настроек «Импорт данных» (PENDING_VALIDATION на production)
+- Настройки → «Импорт данных» (бывш. «Данные»): по нику — Yummy Anime, Shikimori, MyAnimeList, AniList; из файла; перенесённая активность Yummy с кнопкой «Убрать»; привязка Shikimori; резервная копия JSON. Страница /import без изменений поведения.
+- Файлы: `src/pages/Settings.tsx`, `src/pages/ImportList.tsx` (новые `ImportHub`, `YummyActivityCard`), `src/v5.css`.
+- Проверки: 534 теста PASS, typecheck PASS, build PASS; браузер 1280 и 390 (вкладки «по нику», «из файла», импорт Yummy) — без переполнения и ошибок. Миграций нет.
+- Ответ ChatGPT не требуется.

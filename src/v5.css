@@ -20,7 +20,7 @@
 .link-ico.s-discord, .s-discord .link-ico { background: #5865f2; }
 .link-ico.s-shikimori, .s-shikimori .link-ico { background: #343a40; }
 .link-ico.s-mal, .s-mal .link-ico { background: #2e51a2; }
-.link-ico.s-pikuco, .s-pikuco .link-ico { background: #6d4aff; }
+.link-ico.s-pikuco, .s-pikuco .link-ico { background: #2b343b; color: #ffd21f; }
 .field-hint.err { color: #ff9aa6; }
 
 /* ---------- Профиль: баннер, статус, ссылки ---------- */

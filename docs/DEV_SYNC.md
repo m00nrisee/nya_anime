@@ -1689,3 +1689,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ---
 ### 2026-12-21 — Claude Code — IN_PROGRESS: раздел настроек «Импорт данных»
 - Ветка `claude/happy-wozniak-1znyge`. Просьба владельца: в настройках раздел «Данные» → «Импорт данных» со всем импортом (Yummy Anime, Shikimori, MyAnimeList, AniList, файл, привязка Shikimori). Страница /import остаётся.
+
+---
+### 2026-12-21 — ChatGPT — DONE: дополнительная карточка «Импорт списков» для общего поста
+- Подготовлена `nya-comet-import.png` (PNG, 1920×1080), сохранена в папке NyaANime. Стилистика исходной серии «Красная комета 2.0», схема без реальных профилей. Проверены источники по `src/pages/ImportList.tsx` и `worker/lib/importRoutes.ts`: Yummy Anime, Shikimori, MyAnimeList, AniList; форматы файлов; отдельно — избранное и 180 дней активности Yummy, ограничение по текущей серии. Для MAL по нику отмечена зависимость от настройки API. Production не проверялся; код и текст основного поста не изменялись.

@@ -1546,3 +1546,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Проверки: npm test 79 файлов / 525 тестов PASS (новый `worker/lib/postComments.api.test.ts`), typecheck PASS, build PASS, ручная проверка в браузере 1280 и 390.
 - Не проверено: точный формат адреса профиля на Pikuco (сайт недоступен из среды) — уточнить у владельца.
 Трек плеера не затрагивался. Ответ ChatGPT не требуется.
+
+---
+
+### 2026-12-21 — Claude Code — DONE: значок Pikuco
+Коммит `b17c9cf`: в ссылках профиля Pikuco показывается жёлтая корона на тёмном фоне по логотипу, присланному владельцем (вместо временного «P»). npm test 525/525 PASS, build PASS, проверено в браузере. Ответ ChatGPT не требуется.

@@ -4,6 +4,9 @@
 .crop.wide { border-radius: 14px; }
 .crop.wide .crop-mask { background: none; }
 .crop.wide .crop-mask::after { border-radius: 12px; box-shadow: inset 0 0 0 2px rgb(var(--ink) / 70.2%); }
+/* На широком экране профиль показывает среднюю половину баннера по высоте — отмечаем её пунктиром */
+.crop-guide { position: absolute; inset: 25% 0; pointer-events: none; border-block: 1.5px dashed rgb(255 255 255 / 75%); box-shadow: 0 0 0 999px rgb(11 9 16 / 32%); }
+.crop-guide span { position: absolute; right: 8px; top: 6px; font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px #000c; }
 .banner-field { display: flex; flex-direction: column; gap: 10px; }
 .banner-preview { aspect-ratio: 3 / 1; max-height: 160px; border-radius: 14px; overflow: hidden; border: 1px dashed var(--border-hover); display: grid; place-items: center; background: linear-gradient(120deg, #ff5a6e1f, #9c73ff1f); color: var(--faint); font-size: 13px; text-align: center; padding: 0 12px; }
 .banner-preview img { width: 100%; height: 100%; object-fit: cover; }
@@ -14,6 +17,7 @@
 .links-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
 .link-row { display: flex; align-items: flex-end; gap: 10px; }
 .link-row .lbl { min-width: 0; }
+.pk-pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
 .link-ico { flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; background: rgb(var(--ink) / 12.2%); margin-bottom: 2px; }
 .link-ico.s-telegram, .s-telegram .link-ico { background: #2aa3df; }
 .link-ico.s-vk, .s-vk .link-ico { background: #3c77c9; }

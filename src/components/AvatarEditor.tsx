@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { FilePick } from './ds';
-import { cropGif, gifFrames, GIF_ATTEMPTS } from '../lib/gifCrop';
+import { cropAnimation, gifFrames } from '../lib/gifCrop';
 import { I, Modal } from './ui';
 
 const MAX_INPUT = 15 * 1024 * 1024;
@@ -11,7 +11,7 @@ const MAX_INPUT = 15 * 1024 * 1024;
 type Kind = 'avatar' | 'banner';
 const KIND: Record<Kind, { w: number; h: number; outW: number; outH: number; maxBytes: number; url: string; title: string; hint: string }> = {
   avatar: { w: 280, h: 280, outW: 512, outH: 512, maxBytes: 290 * 1024, url: '/api/me/avatar', title: 'Новая аватарка', hint: 'Перетащи картинку, чтобы выбрать, что попадёт в круг' },
-  banner: { w: 420, h: 140, outW: 1800, outH: 600, maxBytes: 590 * 1024, url: '/api/me/banner', title: 'Новый баннер', hint: 'Перетащи картинку, чтобы выбрать видимую полосу' },
+  banner: { w: 420, h: 140, outW: 2400, outH: 800, maxBytes: 590 * 1024, url: '/api/me/banner', title: 'Новый баннер', hint: 'Перетащи картинку, чтобы выбрать видимую полосу' },
 };
 let MAX_BYTES = 290 * 1024;
 /** Анимированный GIF сохраняем анимацией: размер меньше, лимит больше (сервер — до 1,4 МБ). */
@@ -20,7 +20,7 @@ const GIF_MAX_BYTES = 1380 * 1024;
 async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   const as = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
   // WebP, а если браузер его не кодирует — JPEG; качество снижаем, пока файл не уложится в лимит
-  for (const q of [0.88, 0.8, 0.7, 0.6, 0.5]) {
+  for (const q of [0.92, 0.86, 0.8, 0.72, 0.62, 0.5]) {
     let b = await as('image/webp', q);
     if (!b || b.type !== 'image/webp') b = await as('image/jpeg', q);
     if (b && b.size <= MAX_BYTES) return b;
@@ -37,6 +37,7 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
   const [zoom, setZoom] = useState(1);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [anim, setAnim] = useState<Awaited<ReturnType<typeof gifFrames>>>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
@@ -68,20 +69,24 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
   const save = async () => {
     if (!img) return;
     setBusy(true);
+    setSlow(false);
     setError('');
     try {
       // Положение картинки в долях итогового кадра — одинаково для любого размера результата
       const rect = { x: (STAGE_W / 2 - w / 2 + pos.x) / STAGE_W, y: (STAGE_H / 2 - h / 2 + pos.y) / STAGE_H, w: w / STAGE_W, h: h / STAGE_H };
       let blob: Blob;
-      if (anim) blob = await cropGif(anim, rect, GIF_ATTEMPTS[kind], GIF_MAX_BYTES);
+      if (anim) blob = await cropAnimation(anim, rect, kind, GIF_MAX_BYTES, () => setSlow(true));
       else {
+        // Маленькую картинку не растягиваем: браузер увеличит её при показе не хуже, а файл не распухнет
+        const fit = Math.min(1, img.naturalWidth / rect.w / K.outW, img.naturalHeight / rect.h / K.outH);
+        const ow = Math.max(64, Math.round(K.outW * fit)), oh = Math.max(64, Math.round(K.outH * fit));
         const c = document.createElement('canvas');
-        c.width = K.outW; c.height = K.outH;
+        c.width = ow; c.height = oh;
         const ctx = c.getContext('2d')!;
         ctx.imageSmoothingQuality = 'high';
         ctx.fillStyle = '#17141f';
-        ctx.fillRect(0, 0, K.outW, K.outH);
-        ctx.drawImage(img, rect.x * K.outW, rect.y * K.outH, rect.w * K.outW, rect.h * K.outH);
+        ctx.fillRect(0, 0, ow, oh);
+        ctx.drawImage(img, rect.x * ow, rect.y * oh, rect.w * ow, rect.h * oh);
         blob = await encode(c);
       }
       const res = await fetch(K.url, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type }, body: blob });
@@ -115,6 +120,7 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
             onWheel={(e) => setZ(zoom - Math.sign(e.deltaY) * 0.1)}>
             <img src={img.src} alt="" draggable={false} style={{ width: w, height: h, transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }} />
             <div className="crop-mask" aria-hidden="true" />
+            {kind === 'banner' ? <div className="crop-guide" aria-hidden="true"><span>видно на компьютере</span></div> : null}
           </div>
           <div className="row" style={{ gap: 10, width: STAGE_W }}>
             <I.image size={14} className="faint" />
@@ -122,7 +128,7 @@ export function AvatarEditor({ file, onClose, onSaved, kind = 'avatar' }: { file
             <I.image size={20} className="faint" />
           </div>
           <span className="faint" style={{ fontSize: 12, textAlign: 'center' }}>{K.hint}{anim ? ' · анимация сохранится' : ''}</span>
-          {busy && anim ? <span className="faint" role="status" style={{ fontSize: 12 }}>Собираем анимацию — это может занять несколько секунд…</span> : null}
+          {busy && anim && slow ? <span className="faint" role="status" style={{ fontSize: 12 }}>GIF большой — пересобираем анимацию, это займёт несколько секунд…</span> : null}
           {error ? <div className="notice-err" style={{ alignSelf: 'stretch' }}><I.alert size={16} />{error}</div> : null}
         </div>
       ) : !error ? <div className="skeleton" style={{ width: STAGE_W, height: STAGE_H, borderRadius: kind === 'banner' ? 14 : '50%', alignSelf: 'center' }} /> : null}

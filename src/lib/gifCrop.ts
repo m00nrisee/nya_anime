@@ -1,7 +1,10 @@
 // Анимированная аватарка и баннер: обычная обрезка рисует картинку на canvas и сохраняет WebP/JPEG,
 // поэтому от GIF остаётся первый кадр. Здесь GIF обрезается покадрово и собирается обратно в GIF.
+// Сначала — обрезка без пересжатия (gifLossless.ts): быстро и в исходном качестве. Пересборка с новой
+// палитрой — только запасной путь, если вырезанный кусок не влезает в лимит.
 // Разбор — gifuct-js, сборка и подбор палитры — gifenc (обе библиотеки MIT).
-import { decompressFrames, parseGIF, type ParsedFrame } from 'gifuct-js';
+import { decompressFrames, parseGIF, type ParsedFrameWithoutPatch } from 'gifuct-js';
+import { cropGifLossless } from './gifLossless';
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 
 /** Где лежит картинка на итоговом кадре: доли ширины и высоты результата. */
@@ -23,15 +26,47 @@ const MAX_PIXELS = 80e6; // кадры × площадь: защита от ог
 const MAX_OUT_FRAMES = 150; // длинную анимацию прореживаем сразу, а не после нескольких неудачных попыток
 
 /** Кадры анимации или null, если GIF неподвижный или не разбирается. */
-export async function gifFrames(file: Blob): Promise<{ width: number; height: number; frames: ParsedFrame[] } | null> {
+export interface GifSource { width: number; height: number; gct: number[][] | null; frames: ParsedFrameWithoutPatch[] }
+export async function gifFrames(file: Blob): Promise<GifSource | null> {
   try {
     const gif = parseGIF(await file.arrayBuffer());
-    const frames = decompressFrames(gif, true);
+    const frames = decompressFrames(gif, false);
     if (frames.length < 2) return null;
-    return { width: gif.lsd.width, height: gif.lsd.height, frames };
+    return { width: gif.lsd.width, height: gif.lsd.height, gct: gif.gct ?? null, frames };
   } catch {
     return null;
   }
+}
+
+/** RGBA одного кадра из номеров цветов; прозрачные пиксели — нулевая альфа. */
+function patchOf(f: ParsedFrameWithoutPatch) {
+  const n = f.pixels.length, out = new Uint8ClampedArray(n * 4), t = f.transparentIndex;
+  for (let i = 0; i < n; i++) {
+    const k = f.pixels[i];
+    if (k === t) continue;
+    const c = f.colorTable[k] ?? [0, 0, 0], q = i * 4;
+    out[q] = c[0]; out[q + 1] = c[1]; out[q + 2] = c[2]; out[q + 3] = 255;
+  }
+  return out;
+}
+
+/** Пределы сторон, которые принимает сервер. */
+export const GIF_MAX_SIDE: Record<'avatar' | 'banner', [number, number]> = { avatar: [1024, 1024], banner: [2400, 1000] };
+
+/**
+ * Обрезать анимацию для аватарки или баннера. rect — положение картинки в долях итогового кадра.
+ * Сначала обрезка без пересжатия; если кусок слишком большой — пересборка по ступеням attempts.
+ */
+export async function cropAnimation(src: GifSource, rect: CropRect, kind: 'avatar' | 'banner', maxBytes: number, onSlow?: () => void): Promise<Blob> {
+  const box = { x: (-rect.x / rect.w) * src.width, y: (-rect.y / rect.h) * src.height, w: src.width / rect.w, h: src.height / rect.h };
+  const [mw, mh] = GIF_MAX_SIDE[kind];
+  if (Math.round(box.w) <= mw && Math.round(box.h) <= mh) {
+    const bytes = cropGifLossless(src, box);
+    if (bytes.length <= maxBytes) return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' });
+  }
+  onSlow?.();
+  await tick();
+  return cropGif(src, rect, GIF_ATTEMPTS[kind], maxBytes);
 }
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -39,13 +74,16 @@ const tick = () => new Promise((r) => setTimeout(r));
 const depth = (n: number) => Math.max(2, Math.ceil(Math.log2(n)));
 
 /** Обрезать анимацию; первая попытка, что уложилась в maxBytes, — результат. */
-export async function cropGif(src: { width: number; height: number; frames: ParsedFrame[] }, rect: CropRect, attempts: GifAttempt[], maxBytes: number, background = '#17141f'): Promise<Blob> {
+export async function cropGif(src: GifSource, rect: CropRect, attempts: GifAttempt[], maxBytes: number, background = '#17141f'): Promise<Blob> {
   const { width: W, height: H, frames } = src;
   if (frames.length > MAX_FRAMES || W * H * frames.length > MAX_PIXELS) throw new Error('GIF слишком длинный или большой — выбери покороче');
   const full = canvas(W, H), fctx = full.getContext('2d', { willReadFrequently: true })!;
   const patch = canvas(1, 1), pctx = patch.getContext('2d')!;
   const minStep = Math.ceil(frames.length / MAX_OUT_FRAMES);
-  for (const [ow, oh, wantStep, colors, tol] of attempts) {
+  // Не растягивать больше исходника: увеличенная копия весит больше и выглядит не лучше, чем растянутая браузером
+  const fit = Math.min(1, W / rect.w / attempts[0][0], H / rect.h / attempts[0][1]);
+  for (const [aw, ah, wantStep, colors, tol] of attempts) {
+    const ow = Math.max(16, Math.round(aw * fit)), oh = Math.max(16, Math.round(ah * fit));
     const step = Math.max(wantStep, minStep);
     const out = canvas(ow, oh), octx = out.getContext('2d', { willReadFrequently: true })!;
     octx.imageSmoothingQuality = 'high';
@@ -59,7 +97,7 @@ export async function cropGif(src: { width: number; height: number; frames: Pars
       const saved = f.disposalType === 3 ? fctx.getImageData(0, 0, W, H) : null;
       // Кадр GIF может быть заплаткой поверх предыдущего, с прозрачными пикселями
       if (patch.width !== d.width || patch.height !== d.height) { patch.width = d.width; patch.height = d.height; }
-      pctx.putImageData(new ImageData(new Uint8ClampedArray(f.patch), d.width, d.height), 0, 0);
+      pctx.putImageData(new ImageData(patchOf(f), d.width, d.height), 0, 0);
       fctx.drawImage(patch, d.left, d.top);
       wait += f.delay || 100;
       if ((i + 1) % step === 0 || i === frames.length - 1) {

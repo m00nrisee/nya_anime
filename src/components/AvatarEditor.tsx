@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { FilePick } from './ds';
-import { cropGif, gifFrames, type GifAttempt } from '../lib/gifCrop';
+import { cropGif, gifFrames, GIF_ATTEMPTS } from '../lib/gifCrop';
 import { I, Modal } from './ui';
 
 const MAX_INPUT = 15 * 1024 * 1024;
@@ -16,10 +16,6 @@ const KIND: Record<Kind, { w: number; h: number; outW: number; outH: number; max
 let MAX_BYTES = 290 * 1024;
 /** Анимированный GIF сохраняем анимацией: размер меньше, лимит больше (сервер — до 1,4 МБ). */
 const GIF_MAX_BYTES = 1380 * 1024;
-const GIF_ATTEMPTS: Record<Kind, GifAttempt[]> = {
-  avatar: [[320, 320, 1], [256, 256, 1], [256, 256, 2], [200, 200, 2], [160, 160, 3]],
-  banner: [[960, 320, 1], [780, 260, 1], [780, 260, 2], [600, 200, 2], [480, 160, 3]],
-};
 
 async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   const as = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));

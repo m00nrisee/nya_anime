@@ -72,6 +72,43 @@ export default function ImportPage() {
   );
 }
 
+/** Импорт целиком (по нику с любого сайта или из файла) — для страницы импорта и настроек. */
+export function ImportHub() {
+  const [tab, setTab] = useState<'remote' | 'file'>('remote');
+  const [bulk, setBulk] = useState<RemoteItem[] | null>(null);
+  const [yummy, setYummy] = useState<YummyLoaded | undefined>();
+  if (bulk) return <div className="imp-hub"><BulkImport items={bulk} yummy={yummy} onBack={() => setBulk(null)} /></div>;
+  return (
+    <div className="imp-hub col" style={{ gap: 14 }}>
+      <div className="seg" role="tablist" aria-label="Откуда импортировать" style={{ alignSelf: 'flex-start' }}>
+        {([['remote', 'С сайта по нику'], ['file', 'Из файла']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === 'remote' ? <RemoteImport onLoaded={(items, y) => { setYummy(y); setBulk(items); }} /> : <FileImport onBulk={(items) => { setYummy(undefined); setBulk(items); }} />}
+    </div>
+  );
+}
+
+/** Перенесённая из Yummy активность: сводка и удаление. Ничего не показывает, если переноса не было. */
+export function YummyActivityCard() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const yummy = useLoad(() => api.get<{ activity: YummyActivitySummary }>('/api/import/yummy-activity'), []);
+  const drop = async () => {
+    if (!(await confirm({ title: 'Убрать активность из Yummy?', text: 'Перенесённые дни исчезнут из календаря профиля. Списки не изменятся.', ok: 'Убрать', danger: true }))) return;
+    setBusy(true);
+    try { await api.del('/api/import/yummy-activity'); yummy.reload(); toast({ text: 'Активность из Yummy убрана', kind: 'success' }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(false); }
+  };
+  const a = yummy.data?.activity;
+  if (!a?.days) return null;
+  return (
+    <section className="set-card">
+      <div className="set-head"><span className="set-ico"><I.flame size={17} /></span><div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Активность из Yummy Anime</h2><span className="faint" style={{ fontSize: 13 }}>{a.days} дн. · {fmtMin(a.minutes)} · серий: {a.episodes} — видно в календаре профиля</span></div>
+        <button className="btn ghost sm" aria-busy={busy} onClick={drop}>Убрать</button></div>
+    </section>
+  );
+}
+
 export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[], yummy?: YummyLoaded) => void }) {
   const [source, setSource] = useState<Source>('yummy');
   const [nick, setNick] = useState('');
@@ -86,7 +123,7 @@ export function RemoteImport({ onLoaded }: { onLoaded: (items: RemoteItem[], yum
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
-    <section className="set-card">
+    <section className="set-card imp-remote">
       <div className="set-head">
         <span className="set-ico"><I.upload size={18} /></span>
         <div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Перенести список с другого сайта</h2><span className="faint" style={{ fontSize: 13 }}>Нужен открытый список. Пароль не нужен — только ник.</span></div>
@@ -148,7 +185,7 @@ export function BulkImport({ items, yummy, onBack }: { items: RemoteItem[]; yumm
   };
   const pct = phase ? Math.round((phase.done / Math.max(1, phase.total)) * 100) : 0;
   return (
-    <section className="set-card">
+    <section className="set-card imp-bulk">
       <div className="set-head">
         <span className="set-ico"><I.list size={16} /></span>
         <div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Найдено записей: {items.length}</h2><span className="faint" style={{ fontSize: 13 }}>Выбери, что перенести</span></div>
@@ -194,12 +231,6 @@ function DataTools() {
   const [busy, setBusy] = useState('');
   const [clearWhat, setClearWhat] = useState<Status | 'all'>('dropped');
   const [typed, setTyped] = useState('');
-  const yummy = useLoad(() => api.get<{ activity: YummyActivitySummary }>('/api/import/yummy-activity'), []);
-  const dropYummy = async () => {
-    if (!(await confirm({ title: 'Убрать активность из Yummy?', text: 'Перенесённые дни исчезнут из календаря профиля. Списки не изменятся.', ok: 'Убрать', danger: true }))) return;
-    setBusy('yummy');
-    try { await api.del('/api/import/yummy-activity'); yummy.reload(); toast({ text: 'Активность из Yummy убрана', kind: 'success' }); } catch (e: any) { toast({ text: e.message, kind: 'error' }); } finally { setBusy(''); }
-  };
   const download = (href: string) => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.append(a); a.click(); a.remove(); };
   const malExport = async () => {
     setBusy('mal');
@@ -225,12 +256,7 @@ function DataTools() {
           <button className="exp-card" onClick={() => download('/api/me/export')}><b>Резервная копия Nya</b><span>Всё: трекер, история, топы, коллекции</span></button>
         </div>
       </section>
-      {yummy.data?.activity.days ? (
-        <section className="set-card">
-          <div className="set-head"><span className="set-ico"><I.flame size={17} /></span><div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Активность из Yummy Anime</h2><span className="faint" style={{ fontSize: 13 }}>{yummy.data.activity.days} дн. · {fmtMin(yummy.data.activity.minutes)} · серий: {yummy.data.activity.episodes} — видно в календаре профиля</span></div>
-            <button className="btn ghost sm" aria-busy={busy === 'yummy'} onClick={dropYummy}>Убрать</button></div>
-        </section>
-      ) : null}
+      <YummyActivityCard />
       <section className="set-card danger-zone">
         <div className="set-head"><span className="set-ico"><I.trash size={17} /></span><div className="col grow" style={{ gap: 2 }}><h2 className="h3" style={{ fontSize: 17 }}>Очистить списки</h2><span className="faint" style={{ fontSize: 13 }}>Каждая удалённая запись остаётся в журнале — её можно вернуть</span></div></div>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>

@@ -20,6 +20,7 @@ import { BuilderSettings, HomeBlocksSettings } from './SettingsBuilder';
 import { AppearanceSettings, FilterSettings, HiddenSettings, LanguageSettings } from './SettingsLook';
 import { SecuritySettings } from './SettingsSecurity';
 import { ShikimoriSettings } from './SettingsShikimori';
+import { ImportHub, YummyActivityCard } from './ImportList';
 import { DeleteAccount } from './SettingsDelete';
 import { CalendarFeed, TrackerSettings } from './SettingsTracker';
 
@@ -43,7 +44,7 @@ export default function Settings() {
         { id: 's-security', label: t('Безопасность'), icon: <I.shield size={15} /> },
         { id: 's-public', label: t('Публичный профиль'), icon: <I.eye size={15} /> },
         { id: 's-spoilers', label: t('Спойлеры'), icon: <I.lock size={15} /> },
-        { id: 's-data', label: t('Данные'), icon: <I.upload size={15} /> },
+        { id: 's-data', label: t('Импорт данных'), icon: <I.upload size={15} /> },
         { id: 's-delete', label: t('Удаление'), icon: <I.trash size={15} /> },
         ...(user.role === 'admin' ? [{ id: 's-admin', label: t('Модерация'), icon: <I.flag size={15} /> }] : []),
       ]} /></aside>
@@ -60,7 +61,12 @@ export default function Settings() {
       <div id="s-security" className="anchor"><SecuritySettings /></div>
       <div id="s-public" className="anchor"><Card title="Публичный профиль" sub="Аватарка, описание, открытые списки и кто может писать тебе" icon={<I.eye size={18} />}><Link className="btn ghost" style={{ alignSelf: 'flex-start' }} to="/profile">Настроить профиль</Link></Card></div>
       <div id="s-spoilers" className="anchor"><SpoilerSettings /></div>
-      <div id="s-data" className="anchor col" style={{ gap: 18 }}><ShikimoriSettings /><Data /></div>
+      <div id="s-data" className="anchor col" style={{ gap: 18 }}>
+        <Card title="Импорт данных" sub="Yummy Anime, Shikimori, MyAnimeList и AniList — по нику, без пароля; или из файла экспорта" icon={<I.upload size={17} />}><ImportHub /></Card>
+        <YummyActivityCard />
+        <ShikimoriSettings />
+        <Data />
+      </div>
       <div id="s-delete" className="anchor"><DeleteAccount /></div>
       {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /><ModTools /></div> : null}
       </div>
@@ -268,7 +274,7 @@ function Data() {
     <Card title="Мои данные" sub="Всё одним файлом: трекер, история, топы, коллекции" icon={<I.upload size={17} />}>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <a className="btn ghost sm" href="/api/me/export" download>Скачать JSON</a>
-        <Link className="btn ghost sm" to="/import">Импорт из других трекеров</Link>
+        <Link className="btn ghost sm" to="/import?tab=data">Выгрузка в MAL/CSV и очистка</Link>
         <button className="btn ghost sm" disabled={importing} onClick={() => file.current?.click()}>Загрузить из файла</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {const f=e.target.files?.[0];e.target.value="";if(f)void imp(f);}} />
       </div>
@@ -290,7 +296,7 @@ function Admin() {
   };
   return (
     <Card title="Админ" icon={<I.gear size={18} />}>
-      <div className="row" style={{ gap: 10 }}>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <button className="btn ghost sm" onClick={hook}><I.send size={14} />Подключить бота к сайту</button>
         <button className="btn ghost sm" onClick={seed}>Загрузить архив заново</button>
       </div>

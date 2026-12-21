@@ -275,3 +275,7 @@ a.news-cover:hover img { transform: scale(1.02); }
   .act-cal.year { gap: 1px; }
   .act-cal.year .act-m.odd { display: none; }
 }
+
+/* Импорт внутри карточки настроек: без второй рамки */
+.imp-hub .set-card, .imp-hub .card { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+.imp-hub .imp-remote > .set-head { display: none; }

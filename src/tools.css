@@ -78,3 +78,5 @@
 .rec-poster img, .rec-poster .poster { width: 92px; aspect-ratio: 2 / 3; height: auto; border-radius: 10px; object-fit: cover; }
 .rec-title { font-weight: 700; color: var(--text); line-height: 1.25; }
 .rec-note { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.site-footer-own { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.site-footer-src { color: var(--text-3, var(--text-2)); font-size: 12px; }

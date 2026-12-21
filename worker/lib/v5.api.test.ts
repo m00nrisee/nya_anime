@@ -195,6 +195,23 @@ describe('Yummy Anime import', () => {
   });
 });
 
+describe('admin usage report', () => {
+  it('is admin-only and splits media and writes by source', async () => {
+    const a = user('alice'), boss = user('boss');
+    D1.db.prepare("UPDATE users SET role = 'admin' WHERE login = 'boss'").run();
+    expect((await call('/api/admin/usage', { as: a })).status).toBe(403);
+    const t = Math.floor(Date.now() / 1000);
+    D1.db.prepare("INSERT INTO avatars (user_id, key, mime, data, size, updated_at) VALUES (1, 'k1', 'image/gif', ?, 6, ?)").run('R0lGODlh', t);
+    await call('/api/entries/3', { method: 'PUT', as: a, body: { status: 'watching', episode: 2 } });
+    const r = await call('/api/admin/usage', { as: boss });
+    expect(r.status).toBe(200);
+    expect(r.data.media.find((m: any) => m.key === 'avatarsGif')).toMatchObject({ count: 1, bytes: 8 });
+    expect(r.data.writes.find((w: any) => w.key === 'watch').rows).toBe(2);
+    expect(r.data.users).toMatchObject({ total: 2 });
+    expect(r.data.free.rowsWrittenPerDay).toBe(100000);
+  });
+});
+
 describe('profile additions', () => {
   it('activity: day carries episodes, minutes and titles only while lists are visible', async () => {
     const a = user('alice'), b = user('bob');

@@ -6,7 +6,7 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="wrap site-footer-in">
-        <span>© {new Date().getFullYear()} Nya Anime</span>
+        <span className="site-footer-own">© {new Date().getFullYear()} Nya Anime<span className="site-footer-src">Каталог и постеры — <a href="https://ru.yummy-ani.me" target="_blank" rel="noopener noreferrer">Yummy Anime</a></span></span>
         <nav aria-label="Документы">
           {LEGAL_TABS.map(([k, l]) => <Link key={k} to={'/' + k}>{l}</Link>)}
           <Link to="/status">Состояние сайта</Link>

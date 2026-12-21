@@ -279,3 +279,18 @@ a.news-cover:hover img { transform: scale(1.02); }
 /* Импорт внутри карточки настроек: без второй рамки */
 .imp-hub .set-card, .imp-hub .card { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
 .imp-hub .imp-remote > .set-head { display: none; }
+
+/* Админка: ресурсы и лимиты */
+.use-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 22px; }
+.use-meter { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.use-meter-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.use-meter-row span { min-width: 0; overflow-wrap: anywhere; }
+.use-meter-row b { color: var(--text); font-weight: 600; white-space: nowrap; }
+.use-bar { height: 8px; border-radius: 99px; background: #ffffff12; overflow: hidden; }
+.use-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #ff5c74); }
+.use-bar.warm i { background: #f5b84a; }
+.use-bar.hot i { background: #ff4d4d; }
+.use-users { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: var(--muted); }
+.use-users b { color: var(--text); }
+.use-h { font-size: 14px; font-weight: 600; margin: 0; }
+.use-bar.share i { background: rgb(var(--ink) / 40%); }

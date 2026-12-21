@@ -1,6 +1,7 @@
 import { SocialModeration } from '../components/SocialModeration';
 import { CommunityModeration } from '../components/CommunityModeration';
 import { ModTools } from '../components/ModTools';
+import { UsagePanel } from '../components/UsagePanel';
 import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { User } from '../../shared/types';
@@ -68,7 +69,7 @@ export default function Settings() {
         <Data />
       </div>
       <div id="s-delete" className="anchor"><DeleteAccount /></div>
-      {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><Admin /><CommunityModeration /><SocialModeration /><ModTools /></div> : null}
+      {user.role === 'admin' ? <div id="s-admin" className="anchor col" style={{ gap: 18 }}><UsagePanel /><Admin /><CommunityModeration /><SocialModeration /><ModTools /></div> : null}
       </div>
       </div>
     </main>

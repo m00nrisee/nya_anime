@@ -1527,3 +1527,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 
 **Проверки:** npm test — 78 файлов / 521 тест PASS; typecheck PASS; build PASS. Production deploy — у владельца.
 Трек плеера не затрагивался. Ответ ChatGPT не требуется.
+
+---
+
+### 2026-12-21 — Claude Code — IN_PROGRESS: комментарии к публикациям и ссылка на Pikuco в профиле
+Ветка: `claude/happy-wozniak-1znyge`. Резервная ветка: `backup/pre-post-comments-2026-12-21`.
+План: обсуждение под каждой публикацией (те же комментарии, что у тайтлов: ответы, лайки/дизлайки, жалобы, уведомление автору); Pikuco — новый тип ссылки в профиле. Трек плеера не затрагивается.

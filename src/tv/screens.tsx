@@ -19,6 +19,15 @@ type Sched = { now: number; items: (ScheduleItem & { mine: Mine })[] };
 const tvTo = (url: string) => '/tv/anime/' + url;
 const total = (n: number | null | undefined) => (n && n > 0 ? n : null);
 
+/** Есть ли у тайтла плеер — тот же ответ, по которому сайт показывает плеер на странице тайтла.
+ *  null — ещё неизвестно. Без плеера «Смотреть» привела бы на обычную страницу, где пульт не работает. */
+function usePlayable(id: number | undefined): boolean | null {
+  const r = useLoad(() => (id
+    ? api.get<{ animeId: number; available: boolean }>('/api/playback/public-availability/' + id).then((x) => x.animeId === id && x.available).catch(() => false)
+    : Promise.resolve(false)), [id]);
+  return id ? r.data : false;
+}
+
 export const entryCard = (e: Entry): CardData => {
   const t = total(e.episodesTotal);
   return { key: e.animeId, to: tvTo(e.url), title: e.title, poster: e.poster, badge: t ? `${e.episode} / ${t}` : e.episode ? `${e.episode} сер.` : null, progress: t ? e.episode / t : null };
@@ -68,6 +77,12 @@ function ContinueHero({ e, sched, onChange }: { e: Entry; sched: Sched | null; o
   const full = useLoad(() => api.get<{ anime: AnimeFull }>('/api/anime/' + e.url).then((r) => r.anime), [e.url]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const playable = usePlayable(e.animeId);
+  const actions = useRef<HTMLDivElement>(null);
+  // Кнопка «Смотреть» исчезла, пока на ней был фокус, — переносим фокус на соседнюю
+  useEffect(() => {
+    if (playable === false && document.activeElement === document.body) actions.current?.querySelector<HTMLElement>('[data-tv]')?.focus();
+  }, [playable]);
   const t = total(e.episodesTotal);
   const aired = e.episodesAired ?? t ?? e.episode + 1;
   const next = e.episode + 1;
@@ -89,12 +104,12 @@ function ContinueHero({ e, sched, onChange }: { e: Entry; sched: Sched | null; o
         </p>
         {t ? <div className="tv-hero-prog" aria-hidden="true"><i style={{ width: Math.min(100, (e.episode / t) * 100) + '%' }} /></div> : null}
         {full.data?.description ? <p className="tv-hero-desc">{full.data.description}</p> : null}
-        <div className="tv-hero-actions">
-          {!caughtUp ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(e.url, true)} autoFocus top>Смотреть серию {next}</Btn> : null}
-          {!caughtUp ? <Btn icon={<I.check size={30} />} onClick={plus} disabled={busy} top>Серия {next} просмотрена</Btn> : null}
+        <div className="tv-hero-actions" ref={actions}>
+          {!caughtUp && playable !== false ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(e.url, true)} autoFocus top>Смотреть серию {next}</Btn> : null}
+          {!caughtUp ? <Btn kind={playable === false ? 'primary' : undefined} icon={<I.check size={30} />} onClick={plus} disabled={busy} autoFocus={playable === false} top>Серия {next} просмотрена</Btn> : null}
           <Btn kind={caughtUp ? 'primary' : 'ghost'} icon={<I.info size={30} />} to={tvTo(e.url)} autoFocus={caughtUp} top>О тайтле</Btn>
         </div>
-        <p className="tv-hero-note" role="status">{note}</p>
+        <p className="tv-hero-note" role="status">{note || (!caughtUp && playable === false ? 'Плеера для этого тайтла пока нет — отмечай серии здесь' : '')}</p>
       </div>
       {poster ? <img className="tv-hero-poster" src={poster} alt="" /> : null}
     </section>
@@ -141,19 +156,21 @@ export function TvTitle() {
   const similar = useLoad(() => (animeId ? api.get<{ items: AnimeFull[] }>(`/api/anime/${animeId}/similar`).then((x) => x.items).catch(() => [] as AnimeFull[]) : Promise.resolve([] as AnimeFull[])), [animeId]);
   const [sheet, setSheet] = useState(false);
   const [note, setNote] = useState('');
+  const playable = usePlayable(animeId);
   const a = r.data?.anime;
   const e = r.data?.entry ?? null;
   const poster = a ? fullPoster(a.poster) || a.poster : null;
   useEffect(() => { setLight(poster); }, [poster]);
-  useEffect(() => { if (a) window.setTimeout(() => focusFirst(), 0); }, [a?.id]);
+  useEffect(() => { if (a && playable !== null) window.setTimeout(() => focusFirst(), 0); }, [a?.id, playable === null]);
   const close = useCallback(() => setSheet(false), []);
   if (r.error) return <Problem text={r.status === 404 ? 'Такого тайтла нет.' : 'Не удалось загрузить тайтл. ' + r.error} retry={r.reload} />;
-  if (!a) return <Loading />;
+  if (!a || playable === null) return <Loading />;
 
   const t = total(a.episodes?.count);
   const aired = a.episodes?.aired || t || 0;
   const next = (e?.episode ?? 0) + 1;
   const canWatchNext = !e || next <= Math.max(aired, 1);
+  const watch = canWatchNext && playable;
   const setStatus = async (s: Status | null) => {
     setSheet(false);
     try {
@@ -185,12 +202,12 @@ export function TvTitle() {
           {a.genres.length ? <p className="tv-genres">{a.genres.slice(0, 5).join(' · ')}</p> : null}
           <p className="tv-hero-desc">{a.description || 'Описания пока нет.'}</p>
           <div className="tv-hero-actions">
-            {canWatchNext ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(a.url, true)} autoFocus top>{e?.episode ? `Смотреть серию ${next}` : 'Смотреть'}</Btn> : null}
+            {watch ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(a.url, true)} autoFocus top>{e?.episode ? `Смотреть серию ${next}` : 'Смотреть'}</Btn> : null}
             {user && e && e.status === 'watching' && next <= Math.max(aired, 1) ? <Btn icon={<I.check size={30} />} onClick={plus} top>Серия {next} просмотрена</Btn> : null}
-            {user ? <Btn icon={<I.bookmark size={30} />} onClick={() => setSheet(true)} autoFocus={!canWatchNext} top>{e ? STATUS_NAME[e.status] : 'В список'}</Btn> : <Btn icon={<I.user size={30} />} to="/tv/login" top>Войти, чтобы отмечать</Btn>}
+            {user ? <Btn icon={<I.bookmark size={30} />} onClick={() => setSheet(true)} autoFocus={!watch} top>{e ? STATUS_NAME[e.status] : 'В список'}</Btn> : <Btn icon={<I.user size={30} />} to="/tv/login" top>Войти, чтобы отмечать</Btn>}
             {user ? <Btn icon={isFav ? <I.heartFill size={30} /> : <I.heart size={30} />} onClick={fav} top label={isFav ? 'Убрать из избранного' : 'В избранное'}>{isFav ? 'В избранном' : 'В избранное'}</Btn> : null}
           </div>
-          <p className="tv-hero-note" role="status">{note}</p>
+          <p className="tv-hero-note" role="status">{note || (canWatchNext && !playable ? 'Плеера для этого тайтла пока нет' : '')}</p>
         </div>
         {poster ? <img className="tv-hero-poster" src={poster} alt="" /> : null}
       </section>

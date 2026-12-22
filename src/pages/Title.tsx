@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { EpisodeRatings } from '../components/EpisodeRatings';
 import { noteNightEpisode, skippedText } from '../lib/afterPlus';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { tvModeFromSearch } from '../lib/tvPlayerRemote';
 import { CompactTitle } from '../components/CompactTitle';
 import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
@@ -47,6 +48,10 @@ export default function Title() {
   const localWatch=import.meta.env.DEV&&user?.role==='admin';
   const publicAccess=useLoad(()=>animeId&&!localWatch?api.get<{animeId:number;available:boolean}>('/api/playback/public-availability/'+animeId):Promise.resolve({animeId:animeId??0,available:false}),[animeId,localWatch]);
   const showWatch=localWatch||!!(publicAccess.data?.animeId===animeId&&publicAccess.data?.available);
+  // Пришли с телевизора (?tv=1), а плеера для тайтла нет — на обычной странице пульт бессилен, возвращаем на ТВ-страницу тайтла
+  const loc = useLocation(), navigate = useNavigate();
+  const tvNoPlayer = tvModeFromSearch(loc.search) && !localWatch && !!r.data && (publicAccess.data?.animeId === animeId && !publicAccess.data?.available || !!publicAccess.error);
+  useEffect(() => { if (tvNoPlayer && r.data) navigate('/tv/anime/' + r.data.anime.url, { replace: true }); }, [tvNoPlayer]);
   const reload = useRef(r.reload);
   reload.current = r.reload;
   useEffect(() => {

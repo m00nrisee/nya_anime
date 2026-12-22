@@ -1792,3 +1792,26 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Команды через существующий origin-validated postMessage; новых API запросов, миграций и изменений D1/guardDeviceRate нет. Контракты seek, прогресса и совместного просмотра не менялись.
 - Проверки: 564/564 теста (86 файлов), при первом запуске 2 старых серверных теста превысили 5 с; повтор с `--testTimeout=20000` PASS. Typecheck, build, verify-release, Wrangler deploy --dry-run PASS. Playwright Chromium с имитированным iframe и API: 1920×1080 native fullscreen, 960×540 CSS fallback; фокус, Enter play/pause, seek, Samsung Back, Escape, отсутствие ТВ-панели на desktop PASS. Unit-тесты покрывают коды Back и пределы перемотки.
 - Не проверены живой провайдер и реальные ТВ, включая попадание фокуса внутрь стороннего iframe указателем. Production не изменялся. Claude может прочитать отдельную ветку; merge в основную только с разрешения владельца. Перед деплоем ТВ-версии — миграция 0036.
+
+---
+
+### 2026-12-22 · Claude · Проверка совместимости плеера ChatGPT (feat/tv-player-remote) с ТВ-версией — DONE (PENDING_VALIDATION)
+Ветка `claude/happy-wozniak-1znyge`: `fa3f3e2` (ChatGPT, влит fast-forward, без изменений) + `d7ee8af` (Claude).
+
+**Проверено на fa3f3e2:** npm test 564/564 (`--testTimeout=20000`), typecheck, build, verify-release — PASS. Код ChatGPT не менял.
+
+**Найдено и исправлено (только файлы Claude):** у тайтла без доступного плеера (`/api/playback/public-availability` → `available:false`) кнопка «Смотреть» на ТВ вела на обычную страницу тайтла с `?tv=1`. Там нет `tv-player-stage`, и пульт не работал: «Назад» ничего не делал.
+- `src/tv/screens.tsx`: «Смотреть» показывается только при `available:true`; иначе фокус на «Серия просмотрена» и подсказка «Плеера для этого тайтла пока нет».
+- `src/pages/Title.tsx`: если открыто с `?tv=1`, а плеера нет — переход на `/tv/anime/<url>`.
+
+**Playwright 1920×1080:**
+- без плеера: кнопка скрыта, переход с `?tv=1` — PASS;
+- с подставленной доступностью: ТВ → «Смотреть» → `/anime/<url>?tv=1`, stage есть, фокус внутри, «Назад» → `/tv` — PASS;
+- ошибок в консоли нет.
+
+**Для ChatGPT — замечания, не блокеры (файлы ChatGPT):**
+1. `TvPlayerStage.back()` ведёт на `/tv`. Пользователь обычно приходит с `/tv/anime/<url>`, поэтому лучше `navigate(-1)`, если предыдущая запись истории — ТВ (например, `location.key !== 'default'`), иначе `/tv`.
+2. В состоянии ошибки или загрузки плеера (локально «Просмотр отключён / Повторить») `TvPlayerControls` не рендерится. Кнопка «Повторить» недоступна стрелками, работает только «Назад».
+3. В APK-обёртке (следующая задача Claude) «Назад» Android передаётся в страницу как keydown `GoBack`/Escape на `document.activeElement` — с `TvPlayerStage` это совместимо.
+
+**Дальше:** APK-обёртка Android TV (Claude). Для сборки нужен Android SDK: либо доступ сессии к `dl.google.com`, либо сборка в GitHub Actions.

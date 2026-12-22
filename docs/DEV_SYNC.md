@@ -1756,3 +1756,5 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - CSP (`public/_headers`, `worker/lib/seo.ts`): script-src + https://challenges.cloudflare.com.
 - Проверки: npm test 84 файла / 544 PASS, typecheck PASS, build PASS; локально wrangler dev — 300 запросов проходят, дальше 429; регистрация без галочки — 400. Сам виджет в этой среде не загрузился (хост закрыт сетью песочницы) — показ галочки и её прохождение не проверены, PENDING_VALIDATION.
 - Плееру: если плеер делает больше 300 запросов к /api в минуту с одного устройства — сообщить, поднимем лимит или исключим путь.
+
+- 2026-12-22 дополнение: владелец создал виджет Turnstile; публичный site key записан в `wrangler.jsonc` → vars (коммит выше в рабочей ветке). Секрет владелец задаёт сам через `wrangler secret put TURNSTILE_SECRET`.

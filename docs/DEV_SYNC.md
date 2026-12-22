@@ -1742,3 +1742,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - В ветке `claude/happy-wozniak-1znyge`: `LICENSE` (AGPL-3.0-or-later, рекомендация Claude по поручению владельца; заменить на MIT можно одним коммитом), `NOTICE.md` (сторонние знаки, данные API, видео и контент пользователей не входят), `package.json` license, раздел в README. Лицензия начнёт действовать для GitHub после попадания в ветку по умолчанию — это при мерже/деплое владельцем.
 - Отложено по решению владельца: проверка на ботов и лимит запросов с одного устройства за период — сделать до/после письма, отдельной задачей.
 - Ответ ChatGPT не требуется. Работа приостановлена владельцем.
+
+---
+### 2026-12-22 — Claude Code — IN_PROGRESS: проверка на ботов (Turnstile) и лимит запросов с одного устройства
+- Ветка `claude/happy-wozniak-1znyge`. Запрос владельца. Лимит — через Workers Rate Limiting binding (без записей в D1), ключ — сессия или IP; картинки не считаются. Turnstile — регистрация и сброс пароля, включается только при заданных ключах.
+- Общие файлы: `wrangler.jsonc` (добавляю 2 новых ratelimits, существующие KODIK_* не трогаю), `public/_headers` (CSP: script-src + https://challenges.cloudflare.com).

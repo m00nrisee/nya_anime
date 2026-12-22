@@ -1,2 +1,2 @@
 /** «Смотреть»: страница тайтла сразу у нашего плеера. Если плеера для тайтла нет, открывается сама страница. */
-export const watchLink = (url: string) => '/anime/' + url + '#t-watch';
+export const watchLink = (url: string, tv = false) => '/anime/' + url + (tv ? '?tv=1' : '') + '#t-watch';

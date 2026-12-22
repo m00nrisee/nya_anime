@@ -90,7 +90,7 @@ function ContinueHero({ e, sched, onChange }: { e: Entry; sched: Sched | null; o
         {t ? <div className="tv-hero-prog" aria-hidden="true"><i style={{ width: Math.min(100, (e.episode / t) * 100) + '%' }} /></div> : null}
         {full.data?.description ? <p className="tv-hero-desc">{full.data.description}</p> : null}
         <div className="tv-hero-actions">
-          {!caughtUp ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(e.url)} autoFocus top>Смотреть серию {next}</Btn> : null}
+          {!caughtUp ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(e.url, true)} autoFocus top>Смотреть серию {next}</Btn> : null}
           {!caughtUp ? <Btn icon={<I.check size={30} />} onClick={plus} disabled={busy} top>Серия {next} просмотрена</Btn> : null}
           <Btn kind={caughtUp ? 'primary' : 'ghost'} icon={<I.info size={30} />} to={tvTo(e.url)} autoFocus={caughtUp} top>О тайтле</Btn>
         </div>
@@ -185,7 +185,7 @@ export function TvTitle() {
           {a.genres.length ? <p className="tv-genres">{a.genres.slice(0, 5).join(' · ')}</p> : null}
           <p className="tv-hero-desc">{a.description || 'Описания пока нет.'}</p>
           <div className="tv-hero-actions">
-            {canWatchNext ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(a.url)} autoFocus top>{e?.episode ? `Смотреть серию ${next}` : 'Смотреть'}</Btn> : null}
+            {canWatchNext ? <Btn kind="primary" icon={<I.play size={30} />} to={watchLink(a.url, true)} autoFocus top>{e?.episode ? `Смотреть серию ${next}` : 'Смотреть'}</Btn> : null}
             {user && e && e.status === 'watching' && next <= Math.max(aired, 1) ? <Btn icon={<I.check size={30} />} onClick={plus} top>Серия {next} просмотрена</Btn> : null}
             {user ? <Btn icon={<I.bookmark size={30} />} onClick={() => setSheet(true)} autoFocus={!canWatchNext} top>{e ? STATUS_NAME[e.status] : 'В список'}</Btn> : <Btn icon={<I.user size={30} />} to="/tv/login" top>Войти, чтобы отмечать</Btn>}
             {user ? <Btn icon={isFav ? <I.heartFill size={30} /> : <I.heart size={30} />} onClick={fav} top label={isFav ? 'Убрать из избранного' : 'В избранное'}>{isFav ? 'В избранном' : 'В избранное'}</Btn> : null}

@@ -1815,3 +1815,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 3. В APK-обёртке (следующая задача Claude) «Назад» Android передаётся в страницу как keydown `GoBack`/Escape на `document.activeElement` — с `TvPlayerStage` это совместимо.
 
 **Дальше:** APK-обёртка Android TV (Claude). Для сборки нужен Android SDK: либо доступ сессии к `dl.google.com`, либо сборка в GitHub Actions.
+
+---
+
+### 2026-12-22 · Claude · APK-обёртка Android TV — IN_PROGRESS
+Исполнитель Claude, ветка `claude/happy-wozniak-1znyge`. Решение владельца: сборка в GitHub Actions.
+План: папка `android-tv/` (Java, WebView, без сторонних библиотек), открывает `https://nyani.uk/tv`; значок и баннер для лаунчера Android TV; «Назад» пульта передаётся странице, с главной ТВ — выход из приложения. Workflow `.github/workflows/android-tv.yml`: APK как artifact; подпись постоянным ключом — если владелец добавит секреты, иначе тестовая (debug). Плеер и его файлы не трогаю.

@@ -50,10 +50,16 @@ export default function TvApp() {
   const onBack = useCallback(() => {
     const a = document.activeElement as HTMLElement | null;
     // Из меню «Назад» возвращает в содержимое
-    if (a?.closest('.tv-rail')) { leaveRail(); return; }
-    if (loc.pathname !== '/tv' && loc.pathname !== '/tv/') { if (window.history.length > 1) nav(-1); else nav('/tv'); return; }
-    // На главной «Назад» открывает меню (выход из приложения — дело самого ТВ)
+    const home = loc.pathname === '/tv' || loc.pathname === '/tv/';
+    if (a?.closest('.tv-rail')) {
+      // Меню на главной — последний шаг: «Назад» уходит наружу (в приложении — выход)
+      if (home) return false;
+      leaveRail(); return true;
+    }
+    if (!home) { if (window.history.length > 1) nav(-1); else nav('/tv'); return true; }
+    // На главной «Назад» сперва открывает меню
     document.querySelector<HTMLElement>('.tv-rail .tv-rail-item.on')?.focus();
+    return true;
   }, [loc.pathname, nav]);
   useRemote(onBack);
 

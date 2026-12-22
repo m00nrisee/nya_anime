@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Номер сборки: в GitHub Actions — номер запуска, чтобы каждое обновление ставилось поверх старого.
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+// Адрес сайта можно переопределить для проверки: -PsiteUrl=https://...
+def siteUrl = (project.findProperty('siteUrl') ?: 'https://nyani.uk').toString().replaceAll('/+$', '')
+
+// Постоянный ключ подписи приходит из секретов GitHub (см. android-tv/README.md).
+def keystoreFile = System.getenv('NYA_KEYSTORE_FILE')
+def hasReleaseKey = keystoreFile && file(keystoreFile).exists()
+
+android {
+    namespace 'uk.nyani.tv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'uk.nyani.tv'
+        minSdk 21
+        targetSdk 35
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+        buildConfigField 'String', 'SITE_URL', "\"${siteUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystoreFile)
+                storePassword System.getenv('NYA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('NYA_KEY_ALIAS')
+                keyPassword System.getenv('NYA_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

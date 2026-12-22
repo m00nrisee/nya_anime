@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Тёмный фон сайта, без заголовка и системных панелей: пока страница грузится, экран не мигает белым. -->
+    <style name="NyaTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/nya_bg</item>
+        <item name="android:colorBackground">@color/nya_bg</item>
+        <item name="android:colorAccent">@color/nya_coral</item>
+        <item name="android:statusBarColor">@color/nya_bg</item>
+        <item name="android:navigationBarColor">@color/nya_bg</item>
+    </style>
+</resources>

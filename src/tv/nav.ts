@@ -118,8 +118,9 @@ export function moveFocus(dir: Dir) {
   return focusEl(next);
 }
 
-/** Подключить пульт к странице. onBack вернёт true, если «Назад» обработан сам (закрыто окно и т. п.). */
-export function useRemote(onBack: () => void) {
+/** Подключить пульт к странице. onBack вернёт false, если «Назад» обрабатывать нечем:
+ *  тогда событие не отменяется, и его забирает тот, кто снаружи (браузер ТВ или приложение — выход). */
+export function useRemote(onBack: () => boolean) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -131,8 +132,7 @@ export function useRemote(onBack: () => void) {
         return;
       }
       if ((BACK_KEYS.has(e.key) && !(e.key === 'Backspace' && typing)) || BACK_CODES.has(e.keyCode)) {
-        e.preventDefault();
-        onBack();
+        if (onBack()) e.preventDefault();
       }
     };
     const onFocus = (e: FocusEvent) => {

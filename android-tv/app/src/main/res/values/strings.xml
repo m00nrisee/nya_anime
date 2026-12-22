@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nya Anime</string>
+    <string name="external_link">Эта ссылка открывается только в браузере</string>
+</resources>

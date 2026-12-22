@@ -40,7 +40,9 @@
   "vars": {
     "SITE_URL": "https://nyani.uk",
     "AI_DAILY_LIMIT": "30",
-    "ANISKIP_PUBLIC": "1"
+    "ANISKIP_PUBLIC": "1",
+    // Публичный ключ Turnstile (галочка «я не бот»); работает только вместе с секретом TURNSTILE_SECRET
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG8Dqx1g_7RY4eg-"
   },
   "observability": { "enabled": true }
 }

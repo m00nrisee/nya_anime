@@ -12,6 +12,7 @@ import { useAuth } from '../lib/auth';
 import { loginWithPasskey, passkeysSupported } from '../lib/passkey';
 import { I } from '../components/ui';
 import { t } from '../lib/i18n';
+import { HumanCheck } from '../components/HumanCheck';
 
 export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const { setUser } = useAuth();
@@ -28,8 +29,13 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const [email, setEmail] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
-  const cfg = useLoad(() => api.get<{ email: boolean }>('/api/auth/config'), []);
+  const cfg = useLoad(() => api.get<{ email: boolean; turnstile?: string | null }>('/api/auth/config'), []);
   const needEmail = !!cfg.data?.email;
+  // Проверка на бота: регистрация и сброс пароля (там уходят письма и сообщения)
+  const siteKey = cfg.data?.turnstile || '';
+  const [human, setHuman] = useState('');
+  const [humanTry, setHumanTry] = useState(0);
+  const needHuman = !!siteKey && !human;
   const reg = mode === 'register';
   const next = safeNext(sp.get('next'));
 
@@ -38,7 +44,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     setErr('');
     setBusy(true);
     try {
-      const r = await api.post<{ user?: User; pending?: boolean; email?: string }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone(), ...(needEmail ? { email } : {}) } : { login, password });
+      const r = await api.post<{ user?: User; pending?: boolean; email?: string }>(reg ? '/api/auth/register' : '/api/auth/login', reg ? { login, name, password, tz: browserZone(), human, ...(needEmail ? { email } : {}) } : { login, password });
       if (reg) setWelcome('pending');
       if (r.pending) { setPending(r.email ?? email); return; }
       setUser(r.user!);
@@ -46,6 +52,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     } catch (e: any) {
       setErr(e.message);
       setUnverified(!reg && e instanceof ApiError && e.status === 403);
+      if (reg && siteKey) setHumanTry((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -63,11 +70,11 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
     setBusy(true);
     try {
       if (reset === 'ask') {
-        const r = await api.post<{ message: string }>('/api/auth/reset/start', { login });
+        const r = await api.post<{ message: string }>('/api/auth/reset/start', { login, human });
         setInfo(r.message);
         setReset('code');
       } else done((await api.post<{ user: User }>('/api/auth/reset/finish', { login, code, password })).user);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e: any) { setErr(e.message); if (reset === 'ask' && siteKey) setHumanTry((n) => n + 1); } finally { setBusy(false); }
   };
 
   const resend = async () => {
@@ -119,8 +126,9 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
               </label>
             </>
           ) : null}
+          {reset === 'ask' && siteKey ? <HumanCheck siteKey={siteKey} onToken={setHuman} nonce={humanTry} /> : null}
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reset === 'ask' ? t('Прислать ссылку') : t('Сохранить и войти')}</button>
+          <button className="btn primary" disabled={busy || (reset === 'ask' && needHuman)} type="submit">{busy ? t('Секунду…') : reset === 'ask' ? t('Прислать ссылку') : t('Сохранить и войти')}</button>
           <div className="row" style={{ justifyContent: 'space-between', fontSize: 14 }}>
             <button type="button" className="link-btn" onClick={() => { setReset(null); setErr(''); setCode(''); }}>{t('← Ко входу')}</button>
             {reset === 'code' ? <button type="button" className="link-btn" disabled={busy} onClick={() => { setReset('ask'); setCode(''); setErr(''); }}>{t('Прислать заново')}</button> : null}
@@ -159,9 +167,10 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
             <input className="field" type="password" autoComplete={reg ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={reg ? 8 : 1} maxLength={1024} />
             {reg ? <span className="faint" style={{ fontSize: 13, fontWeight: 400 }}>{t('Не короче 8 символов')}</span> : null}
           </label>
+          {reg && siteKey ? <HumanCheck siteKey={siteKey} onToken={setHuman} nonce={humanTry} /> : null}
           {err ? <div className="err" role="alert" style={{ fontSize: 15 }}>{err}</div> : null}
           {unverified ? <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="btn ghost sm" disabled={busy} onClick={resend}>{t('Прислать письмо ещё раз')}</button>{info ? <span className="faint" style={{ fontSize: 13 }}>{info}</span> : null}</div> : null}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? t('Секунду…') : reg ? t('Создать аккаунт') : t('Войти')}</button>
+          <button className="btn primary" disabled={busy || (reg && needHuman)} type="submit">{busy ? t('Секунду…') : reg ? t('Создать аккаунт') : t('Войти')}</button>
           {!reg && passkeysSupported() ? (
             <>
               <div className="or-line"><span>{t('или')}</span></div>

@@ -42,6 +42,12 @@ export interface Env {
   KODIK_EDGE_READ?: {limit(options:{key:string}):Promise<{success:boolean}>};
   KODIK_EDGE_WRITE?: {limit(options:{key:string}):Promise<{success:boolean}>};
   KODIK_EDGE_TOTAL?: {limit(options:{key:string}):Promise<{success:boolean}>};
+  /** Лимит запросов к API с одного устройства (чтение / изменения), см. worker/lib/edgeLimit.ts. */
+  API_RATE?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  API_WRITE_RATE?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  /** Cloudflare Turnstile — проверка на бота: публичный ключ (vars) и секрет (wrangler secret put TURNSTILE_SECRET). */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
   /** Необязательно: Client ID приложения MyAnimeList для импорта списка по нику (секрет) */
   MAL_CLIENT_ID?: string;
   /** Приложение Shikimori (OAuth) для привязки аккаунта: секреты */

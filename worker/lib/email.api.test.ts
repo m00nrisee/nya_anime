@@ -37,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('регистрация с подтверждением почты', () => {
   it('без подтверждения войти нельзя; ссылка из письма входит один раз', async () => {
-    expect((await call('/api/auth/config')).data).toEqual({ email: true });
+    expect((await call('/api/auth/config')).data).toEqual({ email: true, turnstile: null });
     expect((await call('/api/auth/register', { method: 'POST', body: { login: 'mira', password: 'password-1' } })).status).toBe(400);
     const r = await call('/api/auth/register', { method: 'POST', body: { login: 'mira', password: 'password-1', email: ' Mira@Example.com ' } });
     expect(r.status).toBe(200);
@@ -110,7 +110,7 @@ describe('регистрация с подтверждением почты', ()
 
   it('без ключа почты регистрация работает как раньше', async () => {
     mailOn = false;
-    expect((await call('/api/auth/config')).data).toEqual({ email: false });
+    expect((await call('/api/auth/config')).data).toEqual({ email: false, turnstile: null });
     const r = await call('/api/auth/register', { method: 'POST', body: { login: 'mira', password: 'password-1' } });
     expect(r.status).toBe(200);
     expect(r.data.user.login).toBe('mira');

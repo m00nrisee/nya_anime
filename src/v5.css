@@ -294,3 +294,7 @@ a.news-cover:hover img { transform: scale(1.02); }
 .use-users b { color: var(--text); }
 .use-h { font-size: 14px; font-weight: 600; margin: 0; }
 .use-bar.share i { background: rgb(var(--ink) / 40%); }
+
+/* Галочка «я не бот» (Turnstile): фиксированная высота — форма не прыгает, пока виджет грузится */
+.human-check { min-height: 65px; display: flex; justify-content: center; }
+.human-check iframe { max-width: 100%; }

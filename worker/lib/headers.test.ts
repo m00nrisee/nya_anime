@@ -8,7 +8,7 @@ describe('заголовки защиты', () => {
     const h = readFileSync(fileURLToPath(String(new URL('../../public/_headers', import.meta.url))), 'utf8');
     expect(h).toMatch(/^\/\*$/m);
     const csp = h.match(/Content-Security-Policy: (.+)/)?.[1] ?? '';
-    expect(csp).toContain("script-src 'self';");
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com;");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).not.toMatch(/'unsafe-eval'/);

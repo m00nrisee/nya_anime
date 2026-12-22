@@ -72,6 +72,20 @@ npx wrangler secret put YANI_APP_TOKEN
 
    Без токена сайт работает как раньше, но API Yummy может начать отклонять запросы без него.
 
+5d. Защита от ботов и лимит запросов.
+   - Лимит запросов с одного устройства включается сам при деплое (`API_RATE` 300 чтений и `API_WRITE_RATE`
+     90 изменений в минуту на сессию или IP; картинки не считаются). Это встроенный бесплатный ограничитель
+     Cloudflare, в базу ничего не пишет. Числа меняются в `wrangler.jsonc` → `ratelimits`.
+   - Галочка «я не бот» (Cloudflare Turnstile) на регистрации и сбросе пароля — необязательная.
+     В панели Cloudflare: Turnstile → Add widget, домен `nyani.uk`, режим Managed. Затем:
+
+```bash
+npx wrangler secret put TURNSTILE_SECRET
+```
+
+     (вставить Secret key), а Site key (публичный) — в `wrangler.jsonc` → `vars` → `"TURNSTILE_SITE_KEY": "…"`,
+     и `npx wrangler deploy`. Пока нет обоих ключей, формы работают без галочки.
+
 5a. Аватарка бота: в @BotFather отправь `/setuserpic`, выбери бота и пришли картинку
    `public/bot-avatar.png` из папки проекта.
 

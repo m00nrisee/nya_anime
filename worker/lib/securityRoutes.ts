@@ -1,4 +1,5 @@
 // Безопасность аккаунта: активные сеансы, журнал входов, ключи доступа (WebAuthn) и сброс пароля через Telegram.
+import { checkHuman } from './turnstile';
 import { issueToken, MAILS, mailEnabled, normEmail, sendMail } from './mail';
 import type { Env } from '../env';
 import type { Ctx } from '../routes';
@@ -230,8 +231,10 @@ export function registerSecurityRoutes(router: Router<Ctx>) {
   // ---------- Сброс пароля через Telegram ----------
   const SAME_ANSWER = { ok: true, message: 'Если к аккаунту привязана почта или Telegram, мы отправили туда ссылку или код. Код из Telegram действует 15 минут, ссылка из письма — 30.' };
   router.post('/api/auth/reset/start', async (req, { env, url }) => {
-    const login = String((await body<{ login?: string }>(req)).login || '').trim().slice(0, 254);
+    const b = await body<{ login?: string; human?: string }>(req);
+    const login = String(b.login || '').trim().slice(0, 254);
     await limitAuth(req, env, 'login', 'reset:' + login);
+    await checkHuman(env, req, b.human);
     if (!login) throw bad('Введи логин или почту');
     // Можно ввести логин или почту
     const u = await env.DB.prepare(`SELECT id, login, tg_chat_id, email, email_verified_at, email_pending FROM users WHERE ${login.includes('@') ? 'email = ?' : 'login = ?'}`)

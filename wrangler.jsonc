@@ -24,7 +24,9 @@
   "ratelimits": [
     { "name": "KODIK_EDGE_READ", "namespace_id": "631901", "simple": { "limit": 90, "period": 60 } },
     { "name": "KODIK_EDGE_WRITE", "namespace_id": "631902", "simple": { "limit": 45, "period": 60 } },
-    { "name": "KODIK_EDGE_TOTAL", "namespace_id": "631903", "simple": { "limit": 1200, "period": 60 } }
+    { "name": "KODIK_EDGE_TOTAL", "namespace_id": "631903", "simple": { "limit": 1200, "period": 60 } },
+    { "name": "API_RATE", "namespace_id": "631904", "simple": { "limit": 300, "period": 60 } },
+    { "name": "API_WRITE_RATE", "namespace_id": "631905", "simple": { "limit": 90, "period": 60 } }
   ],
   // Свой домен: Cloudflare сам создаёт DNS-запись и сертификат при деплое
   "routes": [

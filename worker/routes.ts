@@ -1,3 +1,4 @@
+import { checkHuman } from './lib/turnstile';
 import { registerKodikRoutes } from './lib/kodikRoutes';
 import { registerSocialRoutes } from './lib/socialRoutes';
 import { registerPlatformRoutes } from './lib/platformRoutes';
@@ -87,7 +88,8 @@ const aiAllowed = (env: Env, u: UserRow) => takeAiQuota(env, u).then(() => true,
 
 router.post('/api/auth/register', async (req, { env, url }) => {
   await limitAuth(req, env, 'register');
-  const b = await body<{ login?: string; name?: string; password?: string; tz?: string; email?: string }>(req);
+  const b = await body<{ login?: string; name?: string; password?: string; tz?: string; email?: string; human?: string }>(req);
+  await checkHuman(env, req, b.human);
   const login = String(b.login || '').trim();
   // С настроенной почтой регистрация только с подтверждением адреса: меньше ботов и есть сброс пароля
   const mail = mailEnabled(env);

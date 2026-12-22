@@ -1,4 +1,5 @@
 // Почта аккаунта: подтверждение при регистрации, повторное письмо, сброс пароля по ссылке, смена адреса.
+import { turnstileSiteKey } from './turnstile';
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import { hashPassword, requireUser, safeEqual, toUser, userById } from './auth';
@@ -16,7 +17,7 @@ const BAD_LINK = 'Ссылка устарела или уже использов
 
 export function registerEmailRoutes(router: Router<Ctx>) {
   /** Что умеет сервер — форма регистрации спрашивает почту, только если письма уходят. */
-  router.get('/api/auth/config', async (_req, { env }) => json({ email: mailEnabled(env) }));
+  router.get('/api/auth/config', async (_req, { env }) => json({ email: mailEnabled(env), turnstile: turnstileSiteKey(env) }));
 
   /** Переход по ссылке из письма: подтверждение регистрации (сразу входим) или нового адреса. */
   router.post('/api/auth/email/verify', async (req, { env, url }) => {

@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { router } from './routes';
+import { guardDeviceRate } from './lib/edgeLimit';
 import { HttpError, json, now } from './lib/http';
 import { schedule, setYaniApp, setYaniBase } from './lib/yani';
 import { sendCard, tg } from './lib/telegram';
@@ -63,6 +64,7 @@ export function protectApi(res: Response, keepCache = false): Response {
 async function handle(req: Request, env: Env, url: URL, exec: ExecutionContext) {
   try {
     await guardPlaybackEdge(req,env,url);
+    await guardDeviceRate(req, env, url);
     if (req.method !== 'GET') await loadStopWords(env);
     const m = router.match(req.method, url.pathname);
     if (!m) return json({ error: 'Нет такого адреса' }, { status: 404 });

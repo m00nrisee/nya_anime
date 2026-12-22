@@ -1821,3 +1821,28 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ### 2026-12-22 · Claude · APK-обёртка Android TV — IN_PROGRESS
 Исполнитель Claude, ветка `claude/happy-wozniak-1znyge`. Решение владельца: сборка в GitHub Actions.
 План: папка `android-tv/` (Java, WebView, без сторонних библиотек), открывает `https://nyani.uk/tv`; значок и баннер для лаунчера Android TV; «Назад» пульта передаётся странице, с главной ТВ — выход из приложения. Workflow `.github/workflows/android-tv.yml`: APK как artifact; подпись постоянным ключом — если владелец добавит секреты, иначе тестовая (debug). Плеер и его файлы не трогаю.
+
+---
+
+### 2026-12-22 · Claude · APK-обёртка Android TV — DONE (PENDING_VALIDATION)
+Ветка `claude/happy-wozniak-1znyge`, коммиты `34595f4`, `2285207`.
+
+**Сделано**
+- `android-tv/` — Java, WebView, без сторонних библиотек. AGP 8.7.3, Gradle 8.11.1, minSdk 21, targetSdk 35.
+  Открывает `https://nyani.uk/tv`. Пускает только HTTPS и только nyani.uk. Видео во весь экран (onShowCustomView), экран «Нет связи». Экран не гаснет 3 ч после последнего нажатия.
+- «Назад»: приложение шлёт странице keydown `key:'GoBack'` на `document.activeElement`. Если событие не отменено — назад по истории, с `/tv` — выход.
+  На сайте `useRemote(onBack)` теперь ждёт boolean. Из меню на ТВ-главной «Назад» не перехватывается, и приложение закрывается.
+- `.github/workflows/android-tv.yml`:
+  - сборка при изменениях в `android-tv/`;
+  - APK — artifact `nya-tv-apk`;
+  - тег `tv-v*` публикует APK в Releases;
+  - подпись ключом из секретов `NYA_TV_KEYSTORE_BASE64` / `_PASSWORD` / `NYA_TV_KEY_ALIAS` / `NYA_TV_KEY_PASSWORD`, иначе тестовым (предупреждение в запуске).
+- Инструкция для владельца: `android-tv/README.md`.
+
+**Проверки**
+- GitHub Actions run 51054803546 — success. APK `nya-tv-1.0.2.apk`: `uk.nyani.tv`, leanback-launchable, баннер, apksigner verify OK (тестовая подпись).
+- npm test 564/564, typecheck — PASS.
+- Playwright: тот же JS «Назад», что шлёт APK. С тайтла → главная (handled), главная → меню (handled), меню на главной → не обработано (выход) — PASS.
+- APK не устанавливался ни на ТВ, ни в эмуляторе: в сессии нет Android SDK.
+
+**Для ChatGPT:** в APK «Назад» приходит как синтетический keydown `GoBack`. `TvPlayerStage` его обрабатывает (`tvPlayerKey` → back). Fullscreen родительского stage в WebView идёт через onShowCustomView. Если page-fullscreen не сработает — останется ваш CSS fallback.

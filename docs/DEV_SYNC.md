@@ -1747,3 +1747,12 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ### 2026-12-22 — Claude Code — IN_PROGRESS: проверка на ботов (Turnstile) и лимит запросов с одного устройства
 - Ветка `claude/happy-wozniak-1znyge`. Запрос владельца. Лимит — через Workers Rate Limiting binding (без записей в D1), ключ — сессия или IP; картинки не считаются. Turnstile — регистрация и сброс пароля, включается только при заданных ключах.
 - Общие файлы: `wrangler.jsonc` (добавляю 2 новых ratelimits, существующие KODIK_* не трогаю), `public/_headers` (CSP: script-src + https://challenges.cloudflare.com).
+
+---
+### 2026-12-22 — Claude Code — DONE (PENDING_VALIDATION): проверка на ботов и лимит запросов с одного устройства
+- Коммит `d6ecb61` в `claude/happy-wozniak-1znyge`.
+- Лимит: `worker/lib/edgeLimit.ts`, вызывается в `handle()` после `guardPlaybackEdge`. Привязки `API_RATE` (300 GET/мин) и `API_WRITE_RATE` (90 изменений/мин), namespace 631904/631905; ключ — хеш сессии или IP. Картинки/виджеты/страницы не считаются. Без привязок (тесты, локально) не ограничивает. KODIK_* не тронуты.
+- Turnstile: `worker/lib/turnstile.ts`, проверка на `/api/auth/register` и `/api/auth/reset/start` (поле `human`), `/api/auth/config` отдаёт `turnstile` (публичный ключ или null). Включается только при TURNSTILE_SITE_KEY + TURNSTILE_SECRET. Недоступность сервиса проверки — не блокирует. Фронт: `src/components/HumanCheck.tsx`, форма входа.
+- CSP (`public/_headers`, `worker/lib/seo.ts`): script-src + https://challenges.cloudflare.com.
+- Проверки: npm test 84 файла / 544 PASS, typecheck PASS, build PASS; локально wrangler dev — 300 запросов проходят, дальше 429; регистрация без галочки — 400. Сам виджет в этой среде не загрузился (хост закрыт сетью песочницы) — показ галочки и её прохождение не проверены, PENDING_VALIDATION.
+- Плееру: если плеер делает больше 300 запросов к /api в минуту с одного устройства — сообщить, поднимем лимит или исключим путь.

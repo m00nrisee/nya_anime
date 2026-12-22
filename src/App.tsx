@@ -61,6 +61,8 @@ const Celebration = lazy(() => import('./components/Celebration'));
 const Cemetery = lazy(() => import('./pages/Cemetery'));
 const CharWeek = lazy(() => import('./pages/CharWeek'));
 const Collections = lazy(() => import('./pages/Collections'));
+const TvApp = lazy(() => import('./tv/TvApp'));
+const TvCode = lazy(() => import('./pages/TvCode'));
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
 /** Страница только для вошедших: гостя отправляем на вход и возвращаем обратно. */
@@ -104,6 +106,8 @@ export default function App() {
     }, 100);
     return () => window.clearInterval(tick);
   }, [loc.pathname, loc.hash]);
+  // ТВ-версия — свой интерфейс для пульта, без шапки и подвала сайта
+  if (/^\/tv(\/|$)/.test(loc.pathname)) return <Suspense fallback={null}><Routes><Route path="/tv/*" element={<TvApp key={lang} />} /></Routes></Suspense>;
   return (
     <Fragment key={lang}>
       <Header />
@@ -167,6 +171,7 @@ export default function App() {
           <Route path="/collections/:id" element={<Private><CollectionPage /></Private>} />
           <Route path="/reports" element={<Private><Reports /></Private>} />
           <Route path="/settings" element={<Private><Settings /></Private>} />
+          <Route path="/tv-code" element={<Private><TvCode /></Private>} />
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
           <Route path="/verify-email" element={<VerifyEmail />} />

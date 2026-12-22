@@ -1,3 +1,4 @@
+import { registerTvRoutes } from './lib/tvRoutes';
 import { checkHuman } from './lib/turnstile';
 import { registerKodikRoutes } from './lib/kodikRoutes';
 import { registerSocialRoutes } from './lib/socialRoutes';
@@ -70,6 +71,7 @@ registerPostRoutes(router);
 registerImportRoutes(router);
 registerUsageRoutes(router);
 registerSecurityRoutes(router);
+registerTvRoutes(router);
 registerDesignRoutes(router);
 registerShikimoriRoutes(router);
 registerEmailRoutes(router);
@@ -355,7 +357,12 @@ router.get('/api/franchises/:key', async (req, { env }, { key }) => {
 router.get('/api/anime/search', async (req, { url }) => {
   const q = (url.searchParams.get('q') || '').trim();
   if (q.length < 2) return json({ items: [] });
-  return json({ items: await search(q.slice(0, 80), intParam(url.searchParams.get('limit'), 12, 1, 30)) });
+  // Yummy отвечает 400 на некоторые короткие запросы — для поиска это просто «ничего не нашлось»
+  const items = await search(q.slice(0, 80), intParam(url.searchParams.get('limit'), 12, 1, 30)).catch((e) => {
+    if (/Yummy API 4\d\d/.test(String(e?.message))) return [];
+    throw e;
+  });
+  return json({ items });
 });
 
 const HOOKS = new Map((top100 as any[]).map((t) => [t.id, t.hooks]));

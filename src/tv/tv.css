@@ -1,0 +1,260 @@
+/* ТВ-версия: смотрят с 2–3 метров, в темноте. Всё в rem: 1rem = 1/120 ширины экрана (16px на 1920×1080).
+   Цвета и шрифт — как у сайта; фокус — коралловое кольцо с лёгким подъёмом. */
+html.tv-mode { scrollbar-width: none; background: #17141f; }
+html.tv-mode::-webkit-scrollbar, html.tv-mode body::-webkit-scrollbar { display: none; }
+html.tv-mode body { background: #17141f; }
+
+.tv {
+  --bg: #17141f; --text: #f4f1fa; --muted: #d6d0e2; --muted-2: #c4bdd3; --faint: #a59fb3;
+  --accent: #ff5a6e; --accent-pale: #ffd3da; --surf: #221d2c; --line: rgb(255 255 255 / 12%);
+  --tv-ring: 0 0 0 0.25rem var(--bg), 0 0 0 0.5rem var(--accent);
+  --ring: none; /* общий стиль фокуса сайта здесь не нужен */
+  --lift: 0 1rem 2.5rem rgb(0 0 0 / 45%);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: relative;
+  min-height: 100vh;
+  color: var(--text);
+  font-size: 1.75rem;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+:where(.tv) button { font: inherit; color: inherit; border: 0; background: none; margin: 0; cursor: pointer; }
+.tv :focus { outline: none; }
+.tv :focus-visible { outline: none; }
+
+/* ---------- Фон: постер в фокусе ---------- */
+.tv-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--bg); }
+/* Слой втрое меньше экрана и растянут — мягкое размытие дёшево обходится слабым ТВ */
+.tv-bg-layer {
+  position: absolute; left: 0; top: 0; width: 34%; height: 34%;
+  transform-origin: 0 0; transform: scale(3);
+  background: center 25% / cover no-repeat;
+  filter: blur(14px) saturate(1.25);
+  opacity: 0; transition: opacity 0.9s var(--ease);
+}
+.tv-bg-layer.on { opacity: 0.6; }
+.tv-bg-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgb(23 20 31 / 97%) 0%, rgb(23 20 31 / 84%) 38%, rgb(23 20 31 / 52%) 100%),
+    linear-gradient(180deg, rgb(23 20 31 / 0%) 35%, rgb(23 20 31 / 92%) 78%);
+}
+
+/* ---------- Меню слева ---------- */
+.tv-rail {
+  position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: 8rem;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1rem;
+  padding: 3.25rem 1.25rem 3.25rem 1.75rem;
+  background: linear-gradient(90deg, rgb(23 20 31 / 90%), rgb(23 20 31 / 0%));
+  transition: width 0.28s var(--ease), background 0.28s var(--ease);
+}
+.tv-rail:focus-within { width: 24rem; background: rgb(23 20 31 / 97%); box-shadow: 1.5rem 0 4rem rgb(0 0 0 / 50%); }
+.tv-logo { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; padding-left: 0.6rem; margin-bottom: 2.5rem; white-space: nowrap; }
+.tv-logo b { color: var(--accent); }
+.tv-rail-items { display: flex; flex-direction: column; gap: 0.75rem; width: 100%; }
+.tv-rail-item {
+  display: flex; align-items: center; gap: 1.25rem; width: 100%; height: 4.5rem; padding: 0 1.1rem;
+  border-radius: 99rem; color: var(--muted-2); text-decoration: none; white-space: nowrap; overflow: hidden;
+  font-size: 1.625rem; font-weight: 600;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+}
+.tv-rail-item svg { flex: none; }
+.tv-rail-item span { opacity: 0; transition: opacity 0.2s var(--ease); }
+.tv-rail:focus-within .tv-rail-item span { opacity: 1; }
+.tv-rail-item.on { color: var(--accent); }
+.tv-rail-item:focus { background: var(--text); color: var(--bg); }
+.tv-rail-me { margin-top: auto; }
+
+/* ---------- Содержимое ---------- */
+.tv-main { position: relative; z-index: 1; padding-left: 10rem; }
+.tv-page { min-height: 100vh; }
+.tv-pad { padding: 4rem 6rem 5rem 2rem; }
+.tv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem 2rem; margin-bottom: 2.5rem; }
+.tv-h1 { margin: 0 1rem 0 0; font-size: 3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.tv-h2 { margin: 0 0 1.5rem; font-size: 2.25rem; font-weight: 750; letter-spacing: -0.01em; }
+.tv-muted { color: var(--muted-2); font-size: 1.5rem; margin: 0 0 1.5rem; max-width: 46rem; line-height: 1.45; }
+.tv-muted b { color: var(--text); font-weight: 700; }
+.tv-empty { color: var(--faint); font-size: 1.625rem; margin: 2rem 0; }
+.tv-err { color: #ff8a98; font-size: 1.5rem; min-height: 2.2rem; margin: 1rem 0 0; }
+
+/* ---------- Большой экран тайтла («Продолжить» / страница тайтла) ---------- */
+.tv-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 5rem;
+  min-height: 48rem; padding: 6rem 6rem 3rem 2rem;
+}
+.tv-hero-empty { display: flex; align-items: center; justify-content: center; }
+.tv-hero-text { max-width: 66rem; }
+.tv-hero-title {
+  margin: 0 0 1.25rem; font-size: 4.75rem; font-weight: 800; line-height: 1.04; letter-spacing: -0.025em; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tv-hero-meta { margin: 0 0 1rem; font-size: 1.875rem; font-weight: 600; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; }
+.tv-dot::before { content: '·'; margin: 0 0.7rem; color: var(--faint); }
+.tv-dot { color: var(--muted-2); font-weight: 500; display: inline-flex; align-items: center; }
+.tv-rating { color: #ffc94d; gap: 0.35rem; font-weight: 700; }
+.tv-hero-state { margin: 0 0 0.75rem; font-size: 1.5rem; color: var(--accent-pale); font-weight: 600; }
+.tv-genres { margin: 0 0 1rem; font-size: 1.5rem; color: var(--muted-2); }
+.tv-hero-prog { width: 30rem; height: 0.5rem; border-radius: 1rem; background: rgb(255 255 255 / 16%); overflow: hidden; margin: 0.25rem 0 1.5rem; }
+.tv-hero-prog i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.tv-hero-desc {
+  margin: 0 0 2.25rem; max-width: 56rem; font-size: 1.5rem; line-height: 1.5; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tv-hero-actions { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+.tv-hero-note { min-height: 2.2rem; margin: 1.25rem 0 0; font-size: 1.5rem; color: var(--accent-pale); }
+.tv-hero-poster {
+  width: 22rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 1.25rem;
+  box-shadow: 0 2rem 4rem rgb(0 0 0 / 55%);
+}
+
+/* ---------- Кнопки ---------- */
+.tv-btn {
+  display: inline-flex; align-items: center; gap: 0.85rem; height: 4.25rem; padding: 0 2.25rem 0 1.85rem;
+  border-radius: 99rem; font-size: 1.625rem !important; font-weight: 700; white-space: nowrap;
+  background: rgb(255 255 255 / 11%); color: var(--text);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease), background 0.18s var(--ease);
+}
+.tv-btn.primary { background: var(--accent); color: #fff; }
+.tv-btn:focus { transform: scale(1.06); box-shadow: var(--tv-ring), var(--lift); }
+.tv-btn.ghost:focus { background: var(--text); color: var(--bg); }
+.tv-btn:disabled { opacity: 0.5; }
+
+/* ---------- Ряды и карточки ---------- */
+.tv-shelves { padding: 0 0 5rem; }
+.tv-shelf { margin-top: 1.5rem; }
+.tv-shelf-title { margin: 0 0 0.25rem 2rem; font-size: 2rem; font-weight: 750; letter-spacing: -0.01em; }
+.tv-track {
+  position: relative; display: flex; gap: 1.75rem; overflow-x: auto; scrollbar-width: none;
+  padding: 1.5rem 6rem 2rem 2rem;
+}
+.tv-track::-webkit-scrollbar { display: none; }
+.tv-card {
+  flex: none; width: 14.5rem; display: flex; flex-direction: column; gap: 0.75rem; text-align: left;
+  transition: transform 0.2s var(--ease);
+  transform-origin: 50% 40%;
+}
+.tv-grid .tv-card { width: auto; }
+.tv-card-img {
+  position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 1rem; overflow: hidden;
+  background: rgb(255 255 255 / 7%);
+  transition: box-shadow 0.2s var(--ease);
+}
+.tv-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tv-card-empty { display: grid; place-items: center; height: 100%; font-size: 4rem; font-weight: 800; color: var(--faint); }
+.tv-card-badge {
+  position: absolute; left: 0.75rem; top: 0.75rem; padding: 0.3rem 0.8rem; border-radius: 99rem;
+  background: rgb(23 20 31 / 86%); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.tv-card-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 0.4rem; background: rgb(0 0 0 / 50%); }
+.tv-card-prog i { display: block; height: 100%; background: var(--accent); }
+.tv-card-title {
+  font-size: 1.5rem; font-weight: 650; line-height: 1.25; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tv-card-note { margin-top: -0.4rem; font-size: 1.25rem; color: var(--faint); }
+.tv-card:focus { transform: scale(1.08); }
+.tv-card:focus .tv-card-img { box-shadow: var(--tv-ring), var(--lift); }
+.tv-card:focus .tv-card-title { color: var(--text); }
+.tv-card.ghost .tv-card-img { animation: tv-pulse 1.4s ease-in-out infinite alternate; }
+
+.tv-grid { display: grid; gap: 2.5rem 1.75rem; padding: 0.5rem 0 2rem; }
+
+/* ---------- Вкладки ---------- */
+.tv-tabs { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.tv-tab {
+  height: 3.75rem; padding: 0 1.75rem; border-radius: 99rem; font-size: 1.5rem !important; font-weight: 650;
+  color: var(--muted-2); background: rgb(255 255 255 / 6%);
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  transition: transform 0.18s var(--ease), background 0.18s var(--ease), color 0.18s var(--ease);
+}
+.tv-tab.on { color: var(--text); background: rgb(255 90 110 / 22%); }
+.tv-tab:focus { background: var(--text); color: var(--bg); transform: scale(1.05); box-shadow: var(--lift); }
+.tv-tab-n { font-size: 1.25rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+/* ---------- Панель выбора ---------- */
+.tv-sheet-wrap { position: fixed; inset: 0; z-index: 40; background: rgb(10 8 14 / 55%); display: flex; justify-content: flex-end; }
+.tv-sheet {
+  width: 40rem; height: 100%; overflow-y: auto; scrollbar-width: none; padding: 4.5rem 3.5rem;
+  background: var(--surf); box-shadow: -2rem 0 5rem rgb(0 0 0 / 55%);
+  display: flex; flex-direction: column; gap: 0.75rem;
+  animation: tv-sheet-in 0.28s var(--ease);
+}
+.tv-sheet-title { margin: 0 0 1.5rem; font-size: 2.5rem; font-weight: 800; }
+.tv-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%;
+  min-height: 4.5rem; padding: 0.75rem 1.75rem; border-radius: 1rem; text-align: left;
+  font-size: 1.75rem !important; font-weight: 600; color: var(--muted);
+}
+.tv-opt.on { color: var(--text); }
+.tv-opt.on svg { color: var(--accent); }
+.tv-opt:focus { background: var(--text); color: var(--bg); }
+.tv-opt:focus svg { color: var(--accent); }
+.tv-opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.tv-opt-grid .tv-opt { font-size: 1.5rem !important; min-height: 4rem; padding: 0.5rem 1.25rem; }
+
+/* ---------- Клавиатура ---------- */
+.tv-kb { display: flex; flex-direction: column; gap: 0.6rem; }
+.tv-kb-row { display: flex; gap: 0.6rem; }
+.tv-key {
+  min-width: 4.25rem; height: 4.25rem; padding: 0 0.75rem; border-radius: 0.85rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 1.75rem !important; font-weight: 650; background: rgb(255 255 255 / 8%); color: var(--text);
+  transition: transform 0.14s var(--ease), background 0.14s var(--ease);
+}
+.tv-key.wide { min-width: 8.5rem; font-size: 1.375rem !important; }
+.tv-key.space { min-width: 13rem; font-size: 1.375rem !important; }
+.tv-key.go { background: var(--accent); color: #fff; }
+.tv-key.on { background: rgb(255 90 110 / 30%); }
+.tv-key:focus { background: var(--text); color: var(--bg); transform: scale(1.1); box-shadow: var(--lift); position: relative; z-index: 1; }
+.tv-key.go:focus { box-shadow: var(--tv-ring), var(--lift); background: var(--accent); color: #fff; }
+
+/* ---------- Поиск ---------- */
+.tv-search { display: grid; grid-template-columns: 52rem minmax(0, 1fr); gap: 4rem; align-items: start; }
+.tv-search-left { position: sticky; top: 4rem; }
+.tv-query {
+  display: flex; align-items: center; min-height: 5.25rem; margin: 1.5rem 0 2rem; padding: 0 1.75rem;
+  border-radius: 1rem; background: rgb(0 0 0 / 30%); border: 0.15rem solid var(--line);
+  font-size: 2.25rem; font-weight: 650; overflow: hidden; white-space: nowrap;
+}
+.tv-query.is-empty { color: var(--faint); font-weight: 500; }
+.tv-caret { display: inline-block; width: 0.2rem; height: 1.1em; margin-left: 0.2rem; background: var(--accent); animation: tv-blink 1s steps(1) infinite; }
+.tv-search-right { padding-top: 5.5rem; }
+
+/* ---------- Вход ---------- */
+.tv-login { display: grid; grid-template-columns: 42rem minmax(0, 1fr); gap: 4rem; align-items: start; }
+.tv-code-box { display: flex; align-items: center; gap: 2.5rem; margin-top: 1rem; }
+.tv-qr { width: 18rem; height: 18rem; border-radius: 1rem; flex: none; display: grid; place-items: center; }
+.tv-qr.ghost { background: rgb(255 255 255 / 6%); }
+.tv-code { font-size: 3.5rem; font-weight: 800; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; margin-bottom: 1rem; white-space: nowrap; }
+.tv-login-pass { padding-top: 0.5rem; }
+.tv-fields { display: flex; flex-direction: column; gap: 1rem; margin-bottom: 2rem; max-width: 44rem; }
+.tv-field {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; width: 100%;
+  padding: 1rem 1.5rem; border-radius: 1rem; background: rgb(0 0 0 / 30%); border: 0.15rem solid var(--line); text-align: left;
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+.tv-field.on { border-color: rgb(255 90 110 / 55%); }
+.tv-field:focus { box-shadow: var(--tv-ring); transform: scale(1.02); }
+.tv-field-lbl { font-size: 1.25rem; color: var(--faint); font-weight: 600; }
+.tv-field-val { font-size: 2rem; font-weight: 650; display: flex; align-items: center; min-height: 2.6rem; }
+.tv-field-val.is-empty { color: var(--faint); font-weight: 500; }
+
+.tv-profile .tv-muted { margin-bottom: 3rem; }
+
+/* ---------- Загрузка и ошибки ---------- */
+.tv-loading { display: flex; justify-content: center; gap: 1rem; padding: 6rem 0; }
+.tv-loading span { width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--accent); animation: tv-pulse 0.9s ease-in-out infinite alternate; }
+.tv-loading span:nth-child(2) { animation-delay: 0.2s; }
+.tv-loading span:nth-child(3) { animation-delay: 0.4s; }
+.tv-problem { min-height: 70vh; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2rem; padding: 0 6rem 0 2rem; }
+.tv-problem p { margin: 0; font-size: 2.25rem; font-weight: 650; max-width: 60rem; }
+
+@keyframes tv-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+@keyframes tv-blink { 50% { opacity: 0; } }
+@keyframes tv-sheet-in { from { transform: translateX(3rem); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tv *, .tv *::before { transition: none !important; animation: none !important; }
+  .tv-card:focus, .tv-btn:focus, .tv-tab:focus, .tv-key:focus { transform: none; }
+}

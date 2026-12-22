@@ -11,7 +11,7 @@ type Session = { id: string; agent: string; createdAt: number | null; lastSeenAt
 type LoginEv = { method: string; agent: string; at: number };
 type Passkey = { id: string; name: string; createdAt: number; lastUsedAt: number | null };
 
-const METHOD: Record<string, string> = { password: t('Пароль'), register: t('Регистрация'), passkey: t('Ключ доступа'), reset: t('Сброс пароля') };
+const METHOD: Record<string, string> = { password: t('Пароль'), register: t('Регистрация'), passkey: t('Ключ доступа'), reset: t('Сброс пароля'), tv: t('Код на телевизоре') };
 
 /** Имя ключа по умолчанию — по устройству, на котором его создают. */
 function deviceName() {

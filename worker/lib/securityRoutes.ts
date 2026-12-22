@@ -36,7 +36,7 @@ export function describeAgent(ua: string | null) {
 }
 
 /** Новый сеанс с отметкой устройства и записью в журнал входов. */
-export async function openSession(env: Env, req: Request, userId: number, secure: boolean, method: 'password' | 'register' | 'passkey' | 'reset') {
+export async function openSession(env: Env, req: Request, userId: number, secure: boolean, method: 'password' | 'register' | 'passkey' | 'reset' | 'tv') {
   const cookie = await createSession(env, userId, secure);
   const token = cookie.slice(cookie.indexOf('=') + 1, cookie.indexOf(';'));
   const agent = describeAgent(req.headers.get('user-agent'));

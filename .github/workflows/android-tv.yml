@@ -71,7 +71,8 @@ jobs:
           if ! sig=$("${tools}apksigner" verify --print-certs "out/$name" 2>&1); then
             note "apksigner" "$sig"; echo "::error title=Подпись::APK не прошёл apksigner verify"; exit 1
           fi
-          note "Подпись" "$(printf '%s\n' "$sig" | grep -E 'certificate (DN|SHA-256)' || printf '%s' "$sig" | head -5)"
+          # Только отпечаток: имя владельца ключа (DN) в публичный лог не выводим
+          note "Подпись" "$(printf '%s\n' "$sig" | grep -E 'certificate SHA-256' || echo 'отпечаток не найден')"
           note "Пакет" "$("${tools}aapt2" dump badging "out/$name" 2>&1 | grep -E "^package:|leanback|^application-label:|^sdkVersion|^targetSdkVersion|banner" || true)"
           note "SHA-256" "$(sha256sum "out/$name" | tee "out/$name.sha256")"
           echo "name=$name" >> "$GITHUB_OUTPUT"

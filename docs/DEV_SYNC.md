@@ -1854,3 +1854,17 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - `f63e4c8`: workflow выводит в аннотацию только отпечаток ключа, без DN сертификата: репозиторий публичный, DN содержит данные владельца.
 - Лог запуска №3 ещё содержит DN. Владельцу предложено удалить логи этого запуска.
 - Секрет-маскировка GitHub: алиас ключа совпадает с частью имени файла, поэтому в логе имя APK показано как `***-1.0.N.apk`. Сам файл в artifact назван нормально.
+
+---
+
+### 2026-12-23 · Claude · Деплой ТВ-версии в production — DONE
+По разрешению владельца, через Remote Control на Mac владельца:
+- Копия на Mac переведена fast-forward на `f63e4c8`, до этого была на `67016ac`. Перед применением владельцу показаны id и список изменений.
+- Резервная копия production D1 сделана на Mac владельца (`scripts/backup-db.sh`, ~1 МБ). В репозиторий не попадала.
+- Проверки на Mac: `npm ci`, тесты 564/564, typecheck, build, verify-release — PASS. npm пропустил install-скрипты esbuild, workerd, fsevents — сборке и тестам это не помешало.
+- Миграция `0036_tv_codes.sql` применена к remote D1. До неё все миграции по 0035 уже были применены.
+- `npm run deploy` (verify + wrangler deploy): версия воркера `7d4e61cf`.
+- Smoke production: `/tv`, `/tv-code`, `/` — 200; `POST /api/tv/poll {}` — 400 `secret` (раньше 404); поиск «аи» — 200 `{items:[]}`; `/api/auth/config` отдаёт ключ Turnstile.
+- Секреты `TURNSTILE_SECRET` и `YANI_APP_TOKEN` заданы (проверены только имена).
+- Откат: `npx wrangler rollback`; таблица `tv_codes` старому коду не мешает.
+- На реальном ТВ и APK пока не проверено.

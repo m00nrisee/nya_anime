@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { ActivityDay } from '../../shared/community';
 import { dayWords, plural, WEEKDAY } from '../lib/format';
 import { shiftDay, todayTashkent } from '../lib/platform';
-import {  } from './ui';
+import { I } from './ui';
 
 const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -54,10 +54,10 @@ export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }
         </div>
       </div>
       <div className="act-stats">
-        <div><b>{fmtMin(v.min)}</b><span>{weeks === 26 ? 'смотрел за полгода' : 'смотрел за год'}</span></div>
-        <div><b>{eps(v.n)}</b><span>отмечено</span></div>
-        <div><b>{v.best ? fmtMin(v.best.min) : '—'}</b><span>{v.best ? `рекорд — ${dayWords(v.best.d)}` : 'рекорда пока нет'}</span></div>
-        <div><b>{v.streak} {plural(v.streak, 'день', 'дня', 'дней')}</b><span>подряд без пропусков</span></div>
+        <div><span className="act-ico" aria-hidden="true"><I.clock size={18} /></span><b>{fmtMin(v.min)}</b><span>{weeks === 26 ? 'смотрел за полгода' : 'смотрел за год'}</span></div>
+        <div><span className="act-ico" aria-hidden="true"><I.play size={18} /></span><b>{eps(v.n)}</b><span>отмечено</span></div>
+        <div><span className="act-ico" aria-hidden="true"><I.trophy size={18} /></span><b>{v.best ? fmtMin(v.best.min) : '—'}</b><span>{v.best ? `рекорд — ${dayWords(v.best.d)}` : 'рекорда пока нет'}</span></div>
+        <div><span className="act-ico" aria-hidden="true"><I.flame size={18} /></span><b>{v.streak} {plural(v.streak, 'день', 'дня', 'дней')}</b><span>подряд без пропусков</span></div>
       </div>
       <div className="act-card card" onMouseLeave={() => setPick(null)}>
         <div className={'act-cal' + (weeks === 53 ? ' year' : '')} style={{ ['--weeks' as string]: weeks }}>

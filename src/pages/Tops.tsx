@@ -39,14 +39,14 @@ export default function Tops() {
         {list.map((t) => {
           const on = !isNew && t.id === sel?.id;
           return (
-            <button key={t.id} role="tab" aria-selected={on} onClick={() => pick(t.id)} className="row" style={{ gap: 8, height: 44, padding: '0 14px 0 6px', borderRadius: 999, border: 0, cursor: 'pointer', background: on ? 'var(--sel)' : 'var(--card)', color: on ? 'var(--hi)' : 'var(--text)' }}>
+            <button key={t.id} role="tab" aria-selected={on} onClick={() => pick(t.id)} className="row" style={{ gap: 8, height: 44, padding: '0 14px 0 6px', borderRadius: 999, border: 0, cursor: 'pointer', background: on ? '#fff' : 'var(--card)', color: on ? 'var(--bg)' : 'var(--text)' }}>
               <span className="row" style={{ gap: 0 }}>
                 {t.items.slice(0, 3).map((c, i) => (
-                  <Poster key={c.id} src={c.poster} alt="" style={{ width: 22, height: 32, borderRadius: 999, marginLeft: i ? -8 : 0, border: '2px solid var(--surf-2)' }} />
+                  <Poster key={c.id} src={c.poster} alt="" style={{ width: 22, height: 32, borderRadius: 999, marginLeft: i ? -8 : 0, border: `2px solid ${on ? '#fff' : '#2a2433'}` }} />
                 ))}
               </span>
               <span style={{ fontWeight: 600, fontSize: 13 }}>{t.name}</span>
-              <span style={{ fontSize: 12, color: 'var(--muted-2)' }}>{t.items.length}</span>
+              <span style={{ fontSize: 12, color: on ? '#5b5468' : 'var(--muted-2)' }}>{t.items.length}</span>
             </button>
           );
         })}
@@ -162,7 +162,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
           <span className="muted" style={{ fontSize: 13, marginRight: 4 }}>Тайтлов</span>
           {(['auto', ...COUNT_CHOICES] as CountChoice[]).map((c) => (
             <button key={c} type="button" role="radio" aria-checked={count === c} className="chip" disabled={!!busy} onClick={() => setCount(c)}
-              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ cursor: 'pointer', border: 0, ...(count === c ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--on-accent)' } : null) }}>
+              title={c === 'auto' ? (top ? 'Как раньше или как написано в запросе' : 'Как написано в запросе, иначе 20') : undefined} style={{ cursor: 'pointer', border: 0, ...(count === c ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' } : null) }}>
               {c === 'auto' ? (top && requested ? `Как было (${requested})` : 'Авто') : c}
             </button>
           ))}
@@ -192,7 +192,7 @@ function Editor({ top, mine = {}, setMine, onSaved, onDeleted }: { top: Top | nu
               <li key={it.id} className="hcard" style={{ gridTemplateColumns: '90px minmax(0, 1fr)', height: '100%' }}>
                 <Link to={'/anime/' + it.url} className="pz" style={{ position: 'relative', borderRadius: 10 }} tabIndex={-1} aria-hidden="true">
                   <Poster src={it.poster} alt="" />
-                  <span className="chip badge-l" style={{ background: i < 3 ? 'var(--accent)' : 'var(--scrim)', color: i < 3 ? 'var(--on-accent)' : '#fff' }}>{i + 1}</span>
+                  <span className="chip badge-l" style={{ background: i < 3 ? 'var(--accent)' : '#000000b3', color: '#fff' }}>{i + 1}</span>
                 </Link>
                 <span className="col" style={{ gap: 6, minWidth: 0 }}>
                   <Link to={'/anime/' + it.url} className="ht">{it.title}</Link>

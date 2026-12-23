@@ -4,7 +4,7 @@ export function useCompactTitle(value:string){
  useEffect(()=>{setExpanded(false);},[value]);
  useEffect(()=>{
   const el=ref.current;if(!el||expanded)return;
-  const measure=()=>setOverflow(el.scrollHeight>el.clientHeight+12);
+  const measure=()=>setOverflow(el.scrollHeight>el.clientHeight+1);
   measure();const observer=new ResizeObserver(measure);observer.observe(el);
   document.fonts?.ready.then(measure).catch(()=>{});
   return()=>observer.disconnect();

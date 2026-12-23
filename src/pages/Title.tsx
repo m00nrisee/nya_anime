@@ -7,7 +7,6 @@ import { CompactTitle } from '../components/CompactTitle';
 import { TitleReviews } from '../components/TitleReviews';
 import type { AnimeFull, Entry, Guide, Status } from '../../shared/types';
 import { STATUS_LABEL, STATUS_ORDER } from '../../shared/types';
-import { EpTrack } from '../components/EpTrack';
 import { ArcBar } from '../components/ArcBar';
 import { Ambient, ErrorBox, I, Modal, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -78,7 +77,7 @@ export default function Title() {
     return () => { document.title = 'Nya Anime'; };
   }, [r.data]);
 
-  if (r.error) return <main className="wrap" style={{ paddingTop: 24 }}><ErrorBox text={r.error} retry={r.reload} /></main>;
+  if (r.error) return <main className="wrap"><ErrorBox text={r.error} retry={r.reload} /></main>;
   if (!r.data || (r.loading && r.data.anime.url !== id && String(r.data.anime.id) !== id)) return (
     <main className="wrap row" style={{ gap: 40, alignItems: 'flex-start', paddingTop: 36 }}>
       <Skeleton w={270} h={405} r={18} />
@@ -193,8 +192,7 @@ export default function Title() {
                 </button>
               ) : null}
             </div>
-            {entry && !single && total ? <div className="t-track"><EpTrack episode={ep} aired={a.episodes?.aired || total} total={total} done={entry.status === 'completed'} /></div> : null}
-            {next ? <div className="t-next"><I.clock size={15} /><span>{(a.episodes!.aired || 0) + 1}-я серия через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b> <span className="nowrap">({fmtDate(next)}, {hhmm(next)})</span></span></div> : null}
+            {next ? <div className="t-next"><I.clock size={15} /><span>{(a.episodes!.aired || 0) + 1}-я серия через <b>{countdown(next - Math.floor(Date.now() / 1000))}</b> <span className="muted nowrap">· {fmtDate(next)}, {hhmm(next)}</span></span></div> : null}
             {entry?.status === 'dropped' && entry.dropReason ? <div className="muted" style={{ fontSize: 13 }}>Почему бросил: {entry.dropReason}</div> : null}
             <SpoilerGate enabled={readStrictSpoilers()} label="Описание"><About a={a} /></SpoilerGate>
           </div>
@@ -203,7 +201,7 @@ export default function Title() {
         {showWatch?<section id="t-watch" className="anchor"><Suspense fallback={<Skeleton h={360} r={16}/>}><InlineWatch key={a.id+':'+(user?.id??'guest')+':'+localWatch} publicMode={!localWatch} accountAllowed={!!user} data={{anime:a,entry}} requested={null} embedded onSynced={()=>reload.current()}/></Suspense></section>:null}
 
         <div className="title-details">
-          <div className="t-blocks">
+          <div className="col" style={{ gap: 28, minWidth: 0 }}>
             <FunTitle key={'f' + a.id} a={a} entry={entry} />
             <TitleDetails key={a.id} a={a} episode={ep} single={single} skipFillers={entry ? skipFillers : undefined} />
             {!single && total > 1 ? <Fold id="t-eprate" store="t-eprate" title="Оценки серий" icon={<I.chart size={17} />} hint="какие серии зрителям понравились"><EpisodeRatings key={'e' + a.id} animeId={a.id} episodes={a.episodes?.aired || total} progress={entry ? (entry.status === 'completed' ? Math.max(ep, total) : ep) : null} /></Fold> : null}
@@ -213,11 +211,11 @@ export default function Title() {
           </div>
           <aside className="t-aside">
             <SectionNav items={nav} variant="rail" />
-            <section className="col t-info">
+            <section className="card pad col" style={{ gap: 10 }}>
               <h2 className="h3">Информация</h2>
               <Facts a={a} />
             </section>
-            {a.otherTitles.length > 1 ? <div className="faint" style={{ fontSize: 13, padding: '0 6px', lineHeight: 1.5 }}>Другие названия: {a.otherTitles.slice(0, 4).join('; ')}</div> : null}
+            {a.otherTitles.length > 1 ? <div className="faint" style={{ fontSize: 13, padding: '0 6px', lineHeight: 1.5 }}>Другие названия: {a.otherTitles.slice(0, 4).join(' · ')}</div> : null}
           </aside>
         </div>
       </main>
@@ -264,9 +262,9 @@ function EpisodeInput({ value, max, onSave, onPlus }: { value: number; max: numb
     else setV(String(value));
   };
   return (
-    <label className="row t-ep" style={{ gap: 8, padding: '0 7px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
+    <label className="row t-ep" style={{ gap: 8, height: 40, padding: '0 6px 0 14px', borderRadius: 999, background: 'var(--pill)', fontSize: 13, fontWeight: 600 }}>
       Серия
-      <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 56, height: 32, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
+      <input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Сколько серий просмотрено" style={{ width: 64, height: 36, padding: '0 10px', textAlign: 'center', borderRadius: 999 }} />
       <span className="muted">из {max || '?'}</span>
       <button type="button" className="ep-plus" aria-label="Отметить следующую серию" title="+1 серия" disabled={!!max && value >= max} onClick={onPlus}><I.plus size={14} /></button>
     </label>
@@ -388,7 +386,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
       </div>
       {hasSkip ? <div className="guide-legend">
         <span><i style={{ background: 'var(--accent)' }} />Просмотрено</span>
-        <span><i style={{ background: 'rgb(var(--ink) / 14%)' }} />Осталось</span>
+        <span><i style={{ background: '#ffffff25' }} />Осталось</span>
         <span><i style={{ background: 'var(--yellow)' }} />Можно пропустить · {skipCount}</span>
       </div> : null}
       {(() => {
@@ -416,9 +414,9 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
             const label = skip ? s.kind === 'recap' ? 'Пересказ' : len === 1 ? 'Филлер' : 'Филлеры' : x ? hidden ? `Арка ${s.arcIndex! + 1}` : x.name : 'Серии вне размеченных арок';
             return (
               <div key={s.from} className={`guide-row${skip ? ' guide-row-skip' : ''}${now ? ' guide-row-current' : ''}`}>
-                <span className="guide-row-name"><i style={{ background: skip ? 'var(--yellow)' : done ? 'var(--accent)' : now ? 'var(--hi)' : 'rgb(var(--ink) / 25%)' }} /><span>{label}</span></span>
+                <span className="guide-row-name"><i style={{ background: skip ? 'var(--yellow)' : done ? 'var(--accent)' : now ? '#fff' : '#ffffff40' }} /><span>{label}</span></span>
                 <span className="guide-row-range">{episodeRange(s.from, s.to)}</span>
-                <span className="guide-row-status" style={{ color: skip ? 'var(--yellow)' : done ? 'var(--green)' : now ? 'var(--hi)' : 'var(--faint)' }}>{tag}</span>
+                <span className="guide-row-status" style={{ color: skip ? 'var(--yellow)' : done ? 'var(--green)' : now ? '#fff' : 'var(--faint)' }}>{tag}</span>
               </div>
             );
           })}
@@ -427,7 +425,7 @@ function GuideCard({ anime, episode, g, rebuild, skipFillers }: { anime: AnimeFu
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>{state.kind === 'guest-pending' ? 'Войди, чтобы увидеть арки.' : 'Арок пока нет.'}</p>
       )}
       {state.kind === 'partial' && user?.role === 'admin' ? (
-        <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 14, background: 'rgb(var(--ink) / 4%)', alignItems: 'center' }}>
+        <div className="row" style={{ gap: 14, padding: '12px 16px', borderRadius: 14, background: '#ffffff0a', alignItems: 'center' }}>
           <span className="col grow" style={{ gap: 4, fontSize: 14, color: 'var(--muted)', lineHeight: 1.4 }}>
             <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>Гайд собран не полностью</span>
             <span>{partialText(state.missing)}</span>
@@ -479,7 +477,7 @@ function Order({ a, guide, loading, rebuild }: { a: AnimeFull; guide?: Guide; lo
             <Poster src={o.poster} alt="" style={{ width: 44, borderRadius: 8, flexShrink: 0 }} />
             <span className="col grow" style={{ gap: 3 }}>
               <span style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.25 }} className="clamp2">{o.title}</span>
-              <span style={{ fontSize: 13, color: 'var(--muted)' }}>{[o.kind, o.year, o.current ? 'эта страница' : null].filter(Boolean).join(', ')}</span>
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>{[o.kind, o.year, o.current ? 'эта страница' : null].filter(Boolean).join(' · ')}</span>
               {optional ? <span style={{ fontSize: 12, color: 'var(--yellow)' }}>Необязательно</span> : null}
               {note ? <span style={{ fontSize: 13, color: 'var(--muted)' }}>{note}</span> : null}
             </span>
@@ -539,10 +537,10 @@ function Similar({ id }: { id: number }) {
   if (!items.length) return null;
   return (
     <section className="sec">
-      <SecHead title="Похожие" />
-      <div className="grid5">
-        {items.slice(0, 5).map((x) => (
-          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(', ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} onHide={user ? () => notSimilar(x) : undefined} hideLabel="Не похоже" />
+      <SecHead icon={<I.grid size={16} />} tone="blue" title="Похожие" />
+      <div className="grid6">
+        {items.slice(0, 6).map((x) => (
+          <PCard key={x.id} to={'/anime/' + x.url} poster={x.poster} title={x.title} meta={[x.kind, x.year].filter(Boolean).join(' · ')} badge={x.rating ? <Rating v={x.rating} /> : undefined} onHide={user ? () => notSimilar(x) : undefined} hideLabel="Не похоже" />
         ))}
       </div>
     </section>

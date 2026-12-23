@@ -13,7 +13,7 @@
 .pl-card { padding: 22px; gap: 14px; min-width: 0; }
 .pl-chart { display: flex; align-items: flex-end; gap: 3px; height: 130px; }
 .pl-col { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
-.pl-bar { width: 100%; border-radius: 4px 4px 1px 1px; background: var(--accent); }
+.pl-bar { width: 100%; border-radius: 4px 4px 1px 1px; background: linear-gradient(#ff9baa, var(--accent)); }
 .pl-bar.none, .pl-swatch.none { background: repeating-linear-gradient(135deg, rgb(var(--ink) / 6.3%) 0 4px, transparent 4px 8px); border: 1px dashed rgb(var(--ink) / 14.9%); }
 .pl-axis { justify-content: space-between; font-size: 13px; }
 .pl-legend { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -40,7 +40,7 @@
 
 /* Привязка Shikimori */
 .shk-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.shk-logo { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 20px; color: var(--muted); background: rgb(var(--ink) / 6%); border: 1px solid var(--border); }
+.shk-logo { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 900; font-size: 20px; color: var(--muted); background: rgb(var(--ink) / 6%); border: 1px solid var(--border); }
 .shk-logo.on { color: #fff; background: linear-gradient(145deg, #4a6fd8, #2c3e8c); border-color: transparent; }
 
 /* V7: история — карточки по тайтлам, плитки статистики */
@@ -55,17 +55,18 @@
 .hc-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #000000b0 0%, #00000060 55%, #00000020), linear-gradient(0deg, #000000a0, transparent 55%); }
 .hc-cover { position: absolute; left: 12px; bottom: 12px; height: calc(100% - 24px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 9px; box-shadow: 0 8px 24px #00000080; }
 .hc-top { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #0000008a; backdrop-filter: blur(6px); }
-.hc-count { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
+.hc-count { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent); font-size: 11px; }
 .hc-info { position: absolute; left: calc(26px + (100% * 9 / 16 - 24px) * 2 / 3); right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.hc-ep { align-self: flex-start; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 800; }
+.hc-ep { align-self: flex-start; padding: 2px 8px; border-radius: 6px; background: var(--accent); font-size: 12px; font-weight: 800; }
 .hc-title { font-size: 15px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 8px #000; }
 .hc-meta { font-size: 12px; opacity: 0.8; }
 .hc-play { position: absolute; top: 10px; left: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #ffffff26; backdrop-filter: blur(6px); opacity: 0; transform: scale(0.85); transition: opacity var(--t-fast), transform var(--t-fast); }
+.hc-frame:hover .hc-bg { transform: scale(1.06); }
 .hc-frame:hover .hc-play { opacity: 1; transform: none; }
 .hc-frame:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 .hc-eps { display: flex; flex-wrap: wrap; gap: 5px; }
 .hc-epchip { position: relative; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 9px; border-radius: 8px; font-size: 12px; font-weight: 700; background: rgb(var(--ink) / 6%); color: var(--text-2); }
-.hc-epchip.filler { background: color-mix(in srgb, #ff9f43 18%, transparent); color: var(--yellow); }
+.hc-epchip.filler { background: color-mix(in srgb, #ff9f43 18%, transparent); color: #ffb86b; }
 .hc-epchip button { position: relative; width: 18px; height: 18px; border: 0; border-radius: 6px; display: grid; place-items: center; background: transparent; color: var(--faint); cursor: pointer; opacity: 0.35; }
 /* На сенсорном экране крестик виден всегда, а нажимать можно в 28 px вокруг */
 @media (hover: none) { .hc-epchip button { opacity: 0.7; } .hc-epchip button::after { content: ''; position: absolute; inset: -5px; } }

@@ -2,20 +2,26 @@ import { Link } from 'react-router-dom';
 import type { AnimeCard, Status } from '../../shared/types';
 import { STATUS_LABEL } from '../../shared/types';
 import { watchLink } from '../lib/watchLink';
-import { I, Poster, StatusChip } from './ui';
+import { I, Poster } from './ui';
 import { PCard } from './layout';
 import { usePrefs } from '../lib/prefs';
 import { isExtra } from '../lib/filters';
 
 export type Mine = { status: Status; episode: number } | null;
+const PILL: Record<Status, [string, string]> = {
+  watching: ['var(--accent)', '#fff'],
+  planned: ['#ffffffe6', 'var(--bg)'],
+  completed: ['var(--green)', 'var(--green-bg)'],
+  paused: ['#ffffff33', '#fff'],
+  dropped: ['#00000099', 'var(--muted)'],
+};
 
 export const metaLine = (a: Pick<AnimeCard, 'kind' | 'year' | 'episodes' | 'genres'>, genres = 1) =>
-  [a.kind, a.year, a.episodes?.count ? `${a.episodes.count} сер.` : null, ...a.genres.slice(0, genres)].filter(Boolean).join(', ');
+  [a.kind, a.year, a.episodes?.count ? `${a.episodes.count} сер.` : null, ...a.genres.slice(0, genres)].filter(Boolean).join(' · ');
 
-/** Мой статус на постере: спокойная тёмная метка, цветом выделено только то, что смотрю сейчас. */
 const StatusPill = ({ mine }: { mine: NonNullable<Mine> }) => (
-  <span className={'chip badge-l' + (mine.status === 'watching' ? ' red' : '')}>
-    {mine.status === 'watching' && mine.episode ? `Смотрю, ${mine.episode}-я` : STATUS_LABEL[mine.status]}
+  <span className="chip badge-l" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1] }}>
+    {STATUS_LABEL[mine.status]}{mine.status === 'watching' ? ` · ${mine.episode}` : ''}
   </span>
 );
 
@@ -48,12 +54,12 @@ export function AnimeRow({ a, mine, extra }: { a: AnimeCard; mine?: Mine; extra?
       </Link>
       <div className="col" style={{ gap: 6, minWidth: 0 }}>
         <Link to={'/anime/' + a.url} className="ht">{a.title}</Link>
-        <span className="hm">{[a.kind, a.year, a.status, a.episodes?.count ? `${a.episodes.count} сер.` : null].filter(Boolean).join(', ')}</span>
-        {a.genres.length ? <span className="hm">{a.genres.slice(0, 5).join(', ')}</span> : null}
+        <span className="hm">{[a.kind, a.year, a.status, a.episodes?.count ? `${a.episodes.count} сер.` : null].filter(Boolean).join(' · ')}</span>
+        {a.genres.length ? <span className="hm">{a.genres.slice(0, 5).join(' · ')}</span> : null}
         {extra}
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
           <Link className="btn primary xs" to={watchLink(a.url)} aria-label={'Смотреть «' + a.title + '»'}><I.play size={11} />Смотреть</Link>
-          {mine ? <StatusChip status={mine.status} /> : null}
+          {mine ? <span className="chip" style={{ background: PILL[mine.status][0], color: PILL[mine.status][1] }}>{STATUS_LABEL[mine.status]}</span> : null}
         </div>
       </div>
       <span />

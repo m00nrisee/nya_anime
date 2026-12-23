@@ -278,7 +278,7 @@ function Search({ open: shown, setOpen: setShown }: { open: boolean; setOpen: (v
                 <img src={a.poster || ''} alt="" />
                 <div className="grow">
                   <div className="t clamp2">{a.title}</div>
-                  <div className="s">{[a.kind, a.year, a.status].filter(Boolean).join(', ')}</div>
+                  <div className="s">{[a.kind, a.year, a.status].filter(Boolean).join(' · ')}</div>
                 </div>
               </a>
             ))

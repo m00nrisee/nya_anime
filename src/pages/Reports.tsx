@@ -84,7 +84,7 @@ export default function Reports() {
                     <Link to={'/anime/' + a.url} className="pz" style={{ borderRadius: 10 }} tabIndex={-1} aria-hidden="true"><Poster src={a.poster} alt="" /></Link>
                     <div className="col grow" style={{ gap: 6 }}>
                       <Link to={'/anime/' + a.url} className="ht">{a.title}</Link>
-                      <span className="hm">{[a.kind, a.year, a.genres.slice(0, 3).join(', ')].filter(Boolean).join(', ')}</span>
+                      <span className="hm">{[a.kind, a.year, a.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</span>
                       <span style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.45 }}>{a.history || a.why}</span>
                       <div className="row" style={{ gap: 6, marginTop: 'auto', paddingTop: 4 }}>
                         {v ? (

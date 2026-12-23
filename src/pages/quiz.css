@@ -31,7 +31,7 @@
 .swipe-blurb { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .swipe-stamp {
   position: absolute; top: 18px; padding: 6px 12px; border-radius: 10px; border: 2px solid currentColor;
-  font-weight: 700; font-size: 18px; background: #000a;
+  font-weight: 700; font-size: 18px; text-transform: uppercase; letter-spacing: 0.04em; background: #000a;
 }
 .swipe-stamp.want { left: 18px; color: var(--green); transform: rotate(-10deg); }
 .swipe-stamp.skip { right: 18px; color: var(--accent); transform: rotate(10deg); }
@@ -42,6 +42,7 @@
   border: 1px solid var(--border); background: var(--surf-2); color: var(--text);
   transition: transform 0.15s var(--ease), background 0.15s;
 }
+.swipe-btn:hover:not(:disabled) { transform: scale(1.06); }
 .swipe-btn:disabled { opacity: 0.4; cursor: default; }
 .swipe-btn.skip { color: var(--accent); }
 .swipe-btn.want { color: var(--green); }

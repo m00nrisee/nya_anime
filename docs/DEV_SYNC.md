@@ -1868,3 +1868,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Секреты `TURNSTILE_SECRET` и `YANI_APP_TOKEN` заданы (проверены только имена).
 - Откат: `npx wrangler rollback`; таблица `tv_codes` старому коду не мешает.
 - На реальном ТВ и APK пока не проверено.
+
+---
+
+### 2026-12-23 · Claude · Улучшение дизайна всего сайта — IN_PROGRESS
+Исполнитель Claude, ветка `claude/happy-wozniak-1znyge`. По просьбе владельца. Копия версии до изменений: ветка `backup/pre-design-refresh-2026-12-23` (`f63e4c8`, она же сейчас в production).
+Рамки: образ сохраняется (тёмный #17141f, коралл, Onest, кнопки-таблетки, компактность). Функции и структура данных не меняются, файлы плеера не трогаю.

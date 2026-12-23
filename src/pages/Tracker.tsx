@@ -1,3 +1,4 @@
+import { EpTrack } from '../components/EpTrack';
 import { useMemo, useState } from 'react';
 import { noteNightEpisode, skippedText } from '../lib/afterPlus';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -98,7 +99,7 @@ export default function Tracker() {
             <div className="col" style={{ gap: 10, marginTop: list.length ? 14 : 0 }}>
               <span className="sec-sub">Только в избранном · {loose.data.items.length}</span>
               <div className="grid6">
-                {loose.data.items.map((f) => <PCard key={f.animeId} to={'/anime/' + f.url} poster={f.poster} title={f.title} meta={[f.kind, f.year].filter(Boolean).join(' · ')} />)}
+                {loose.data.items.map((f) => <PCard key={f.animeId} to={'/anime/' + f.url} poster={f.poster} title={f.title} meta={[f.kind, f.year].filter(Boolean).join(', ')} />)}
               </div>
             </div>
           ) : null}
@@ -137,10 +138,10 @@ function Row({ e, onPlus, onUpdate, onRemove }: { e: Entry; onPlus: () => void; 
     <article className="hcard trk-row" style={{ gridTemplateColumns: '56px minmax(0, 1fr) 140px 120px auto', alignItems: 'center', padding: 10 }}>
       <Link to={'/anime/' + e.url} className="pz" style={{ borderRadius: 8 }} tabIndex={-1} aria-hidden="true"><Poster src={e.poster} alt="" /></Link>
       <div className="col" style={{ gap: 6, minWidth: 0 }}>
-        <Link to={'/anime/' + e.url} className="trk-title" title={e.title}>{e.title}</Link>
+        <Link to={'/anime/' + e.url} className="trk-title">{e.title}</Link>
         <div className="row" style={{ gap: 10 }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{e.episode} / {total || '?'}</span>
-          <div className="bar grow" style={{ maxWidth: 260 }}><i style={{ width: total ? `${Math.min(100, (e.episode / total) * 100)}%` : 0, background: e.status === 'completed' ? 'var(--green)' : undefined }} /></div>
+          <div className="grow" style={{ maxWidth: 260 }}><EpTrack small episode={e.episode} aired={e.episodesAired ?? total} total={total} done={e.status === 'completed'} /></div>
           {fresh > 0 ? <span className="chip red" style={{ height: 22, fontSize: 11, padding: '0 8px' }}>+{fresh} {plural(fresh, 'новая', 'новые', 'новых')}</span> : null}
         </div>
         {e.dropReason && e.status === 'dropped' ? <span className="faint" style={{ fontSize: 13 }}>{e.dropReason}</span> : null}
@@ -250,9 +251,9 @@ function StatsBox({ s }: { s: Stats | null }) {
       </div>
 
       <div className="trk-tiles">
-        <div><span className="trk-ico" style={{ ['--c' as string]: '#ff8a98' }}><I.play size={14} /></span><b>{s.today ?? 0}</b><em>сегодня</em></div>
-        <div><span className="trk-ico" style={{ ['--c' as string]: '#7fb8ff' }}><I.layers size={14} /></span><b>{(s.backlog?.episodes ?? 0).toLocaleString('ru-RU')}</b><em>серий в хвостах</em></div>
-        <div><span className="trk-ico" style={{ ['--c' as string]: '#ffd86b' }}><I.clock size={14} /></span><b>{s.backlog?.hours ?? 0} ч</b><em>до конца «Смотрю»</em></div>
+        <div><b>{s.today ?? 0}</b><em>сегодня</em></div>
+        <div><b>{(s.backlog?.episodes ?? 0).toLocaleString('ru-RU')}</b><em>серий в хвостах</em></div>
+        <div><b>{s.backlog?.hours ?? 0} ч</b><em>до конца «Смотрю»</em></div>
       </div>
 
       <div className="col" style={{ gap: 8 }}>

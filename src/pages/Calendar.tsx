@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Entry, Report, ScheduleItem, Status } from '../../shared/types';
-import { Ambient, ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
+import { ErrorBox, I, Poster, Skeleton, Switch, useLoad, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { zoneOffset } from '../lib/zone';
 import { PageHead, PCard } from '../components/layout';
 import { useAuth } from '../lib/auth';
-import { fullPoster } from '../lib/entry';
 import { dayIndex, hhmm, MONTH_GEN, plural, tash, WD, WEEKDAY } from '../lib/format';
 
 type Mine = { status: Status; episode: number } | null;
@@ -40,7 +39,6 @@ export default function Calendar() {
   }), [s.data, onlyMine]);
 
   const list = pool.filter((x) => dayIndex(x.next) === today + day);
-  const upcoming = items.filter((x) => isMine(x) && x.next > nowSec).slice(0, 2);
   const dayDate = tash((today + day) * 86400 - zoneOffset() + 3600);
 
   const track = async (x: Item) => {
@@ -69,7 +67,6 @@ export default function Calendar() {
 
   return (
     <div className="page">
-      <Ambient src={upcoming[0] ? fullPoster(upcoming[0].poster) : null} />
       <main className="wrap col" style={{ paddingBottom: 64 }}>
         <PageHead
           title="Расписание"
@@ -82,17 +79,17 @@ export default function Calendar() {
         />
         <div className="col" style={{ gap: 40 }}>
           <section className="col" style={{ gap: 18, minWidth: 0 }}>
-            <div role="tablist" aria-label="Дни недели" className="cal-days" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)' }}>
+            <div role="tablist" aria-label="Дни недели" className="cal-days">
               {days.map(({ i, d, n, my }) => {
                 const on = i === day;
                 const dt = tash(d * 86400 - zoneOffset() + 3600);
                 return (
-                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)} className="col" style={{ height: 64, border: 0, borderRadius: 12, cursor: 'pointer', alignItems: 'center', justifyContent: 'center', gap: 2, background: on ? '#fff' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: on ? '#5b5468' : 'var(--muted-2)' }}>{i === -1 ? 'Вчера' : i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
-                    <span style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{dt.getUTCDate()}</span>
-                    <span style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', color: my ? (on ? 'var(--accent)' : 'var(--accent-soft)') : on ? '#5b5468' : 'var(--muted-2)' }}>
-                      {my ? (onlyMine ? `${my} твоих` : `${n} · ${my} мои`) : n}
-                    </span>
+                  <button key={i} role="tab" aria-selected={on} onClick={() => setDay(i)}>
+                    <span>{i === -1 ? 'Вчера' : i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : WD[dt.getUTCDay()]}</span>
+                    <b>{dt.getUTCDate()}</b>
+                    <small className={my ? 'my' : undefined}>
+                      {my ? (onlyMine ? `${my} твоих` : `${n}, твоих ${my}`) : n}
+                    </small>
                   </button>
                 );
               })}
@@ -116,7 +113,7 @@ export default function Calendar() {
                     ring={on}
                     badge={hhmm(x.next)}
                     badgeL={x.mine && x.mine.status !== 'planned' && x.mine.status !== 'dropped' ? <span className="chip red badge-l" title={`Ты остановился на ${x.mine.episode}-й серии`}>Ты: {x.mine.episode}-я</span> : null}
-                    ep={`${x.episode}-я серия${x.total && x.episode === x.total ? ', финал' : ''}${aired ? ' · вышла' : ''}`}
+                    ep={`${x.episode}-я серия${x.total && x.episode === x.total ? ', финал' : ''}${aired ? ', вышла' : ''}`}
                     hot={aired}
                     actions={
                       <>
@@ -135,7 +132,7 @@ export default function Calendar() {
               })}
             </div>
               {undo ? (
-                <div className="row" style={{ padding: '14px 18px', borderRadius: 16, background: '#ffffff1a', fontSize: 15 }}>
+                <div className="row" style={{ padding: '14px 18px', borderRadius: 14, background: 'var(--sel)', fontSize: 15 }}>
                   <span className="grow">«{undo.title}» убран из календаря и уведомлений</span>
                   <button className="link" onClick={() => unhide(undo.id)}>Вернуть</button>
                 </div>

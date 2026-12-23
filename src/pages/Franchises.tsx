@@ -59,7 +59,7 @@ export default function Franchises() {
                 <Poster src={f.poster} alt="" />
                 <span className="col" style={{ gap: 6, minWidth: 0 }}>
                   <span className="ht">{f.title}</span>
-                  <span className="hm">{[years(f), `${f.count} ${plural(f.count, 'часть', 'части', 'частей')}`].filter(Boolean).join(' · ')}</span>
+                  <span className="hm">{[years(f), `${f.count} ${plural(f.count, 'часть', 'части', 'частей')}`].filter(Boolean).join(', ')}</span>
                   <span className="hm">{f.kinds.join(', ')}</span>
                   {f.rating ? <span className="row x-rating" style={{ gap: 4, fontSize: 13, fontWeight: 600, marginTop: 'auto' }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{f.rating.toFixed(1)}</span> : null}
                 </span>
@@ -85,7 +85,7 @@ export function FranchisePage() {
       {r.loading && !f ? <Skeleton h={400} r={14} /> : null}
       {f ? (
         <>
-          <PageHead title={f.title} count={[years(f), `${f.parts.length} ${plural(f.parts.length, 'часть', 'части', 'частей')}`, seen ? `просмотрено ${seen}` : null].filter(Boolean).join(' · ')} />
+          <PageHead title={f.title} count={[years(f), `${f.parts.length} ${plural(f.parts.length, 'часть', 'части', 'частей')}`, seen ? `просмотрено ${seen}` : null].filter(Boolean).join(', ')} />
           <FranchiseTime fkey={f.key} />
           <ol className="order-list">
             {f.parts.map((p, i) => (
@@ -95,7 +95,7 @@ export function FranchisePage() {
                   <Poster src={p.poster} alt="" />
                   <span className="col" style={{ gap: 4, minWidth: 0 }}>
                     <span className="ht">{p.title}</span>
-                    <span className="hm">{[p.kind, p.year, p.note].filter(Boolean).join(' · ')}</span>
+                    <span className="hm">{[p.kind, p.year, p.note].filter(Boolean).join(', ')}</span>
                   </span>
                   {p.mine ? <StatusChip status={p.mine.status} episode={p.mine.episode} /> : null}
                 </Link>

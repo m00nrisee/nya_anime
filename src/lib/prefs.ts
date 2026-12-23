@@ -31,13 +31,22 @@ export function applyPrefs(p: UiPrefs = prefs) {
   // Свой цвет уже проверен как #rrggbb, оттенки считаем от него
   const a = p.accentHex ? { main: p.accentHex, soft: `color-mix(in srgb, ${p.accentHex} 68%, #fff)`, pale: `color-mix(in srgb, ${p.accentHex} 28%, #fff)` } : ACCENTS[p.accent];
   root.style.setProperty('--accent', a.main);
+  root.style.setProperty('--on-accent', onAccent(a.main));
   // На светлом фоне светлые оттенки акцента нечитаемы — берём тёмные
   const light = root.dataset.theme === 'light';
-  root.style.setProperty('--accent-soft', light ? `color-mix(in srgb, ${a.main} 82%, #000)` : a.soft);
+  root.style.setProperty('--accent-soft', light ? `color-mix(in srgb, ${a.main} 74%, #000)` : a.soft);
   root.style.setProperty('--accent-pale', light ? `color-mix(in srgb, ${a.main} 62%, #000)` : a.pale);
   root.style.setProperty('--accent-bg', a.main + (light ? '1f' : '26'));
   root.style.colorScheme = root.dataset.theme === 'light' ? 'light' : 'dark';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'light' ? '#f6f3fb' : root.dataset.theme === 'oled' ? '#000000' : '#17141f');
+}
+
+/** Цвет текста на акценте: белый или почти чёрный — тот, у которого контраст выше. */
+export function onAccent(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Яркость #1b0c12 — около 0,0046
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0546 ? '#fff' : '#1b0c12';
 }
 
 function emit() {

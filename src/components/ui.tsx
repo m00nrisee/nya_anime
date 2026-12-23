@@ -107,7 +107,7 @@ export function Poster({ src, alt, className, style }: { src: string | null | un
   );
 }
 
-/** Подсветка страницы размытым постером текущего тайтла. Зерно — только в слайдере главной. */
+/** Подсветка страницы размытым постером текущего тайтла. */
 export function Ambient({ src }: { src?: string | null }) {
   return (
     <>

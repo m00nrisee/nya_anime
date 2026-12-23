@@ -36,12 +36,12 @@ function PostTile({ n }: { n: NewsPost }) {
   );
 }
 
-function PostsBlock({ kinds, title, icon, to, tone, note }: { kinds: string[]; title: string; icon: React.ReactNode; to: string; tone?: 'amber' | 'violet' | 'blue' | 'green'; note: string }) {
+function PostsBlock({ kinds, title, to }: { kinds: string[]; title: string; to: string }) {
   const r = useLoad(() => latest(kinds, 4), [kinds.join()]);
   if (r.data && !r.data.length) return null;
   return (
     <section className="sec">
-      <SecHead icon={icon} tone={tone} title={title} to={to} side={<span className="sec-note">{note}</span>} />
+      <SecHead title={title} to={to} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Sk n={4} h={250} /> : null}
       {r.data ? <div className="hn-grid">{r.data.map((n) => <PostTile key={n.id} n={n} />)}</div> : null}
@@ -50,8 +50,8 @@ function PostsBlock({ kinds, title, icon, to, tone, note }: { kinds: string[]; t
 }
 
 /** «Новости»: официальные и новости зрителей, свежие сверху, с обложками. */
-export const NewsBlock = () => <PostsBlock kinds={['official', 'news']} title="Новости" icon={<I.megaphone size={16} />} tone="amber" to="/news" note="От команды сайта и зрителей" />;
-export const ReviewsBlock = () => <PostsBlock kinds={['review', 'article']} title="Рецензии и статьи" icon={<I.pen size={16} />} tone="violet" to="/news?tab=review" note="Свежие мнения зрителей" />;
+export const NewsBlock = () => <PostsBlock kinds={['official', 'news']} title="Новости" to="/news" />;
+export const ReviewsBlock = () => <PostsBlock kinds={['review', 'article']} title="Рецензии и статьи" to="/news?tab=review" />;
 
 /** Анонсы: что скоро выйдет, по популярности. */
 export function AnnouncesRow() {
@@ -59,13 +59,13 @@ export function AnnouncesRow() {
   if (r.data && !r.data.items.length) return null;
   return (
     <section className="sec">
-      <SecHead icon={<I.clock size={16} />} tone="blue" title="Анонсы" to="/catalog/announces" side={<span className="sec-note">Скоро выйдут</span>} />
+      <SecHead title="Анонсы" to="/catalog/announces" />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Sk /> : null}
       <div className="hscroll" role="list">
         {(r.data?.items || []).map((a) => (
           <div role="listitem" key={a.id} className="hscroll-item">
-            <PCard to={'/anime/' + a.url} poster={a.poster} title={a.title} meta={[a.kind, a.year].filter(Boolean).join(' · ')} badgeL={<span className="chip badge-l">Анонс</span>} />
+            <PCard to={'/anime/' + a.url} poster={a.poster} title={a.title} meta={[a.kind, a.year].filter(Boolean).join(', ')} badgeL={<span className="chip badge-l">Анонс</span>} />
           </div>
         ))}
       </div>
@@ -81,16 +81,16 @@ export function SeasonBlock() {
   if (r.data && !items.length) return null;
   return (
     <section className="sec">
-      <SecHead icon={<I.chart size={16} />} tone="green" title={r.data ? `Сезон: ${r.data.label.toLowerCase()}` : 'Сезон'} to="/season" side={<span className="sec-note">Ждут больше всего</span>} />
+      <SecHead title={r.data ? `Сезон: ${r.data.label.toLowerCase()}` : 'Сезон'} to="/season" />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Sk /> : null}
       <div className="hscroll" role="list">
         {items.map((a, i) => (
           <div role="listitem" key={a.id} className="hscroll-item">
             <PCard to={'/anime/' + a.url} poster={a.poster} title={a.title}
-              badgeL={<span className={'chip badge-l rank-badge' + (i < 3 ? ' gold' : '')}>#{i + 1}</span>}
+              badgeL={<span className="chip badge-l rank-badge">{i + 1}</span>}
               badge={a.votes ? <><I.users size={12} />{a.votes}</> : null}
-              meta={a.voted ? 'Ты ждёшь' : [a.kind, a.year].filter(Boolean).join(' · ')} />
+              meta={a.voted ? 'Ты ждёшь' : [a.kind, a.year].filter(Boolean).join(', ')} />
           </div>
         ))}
       </div>
@@ -104,7 +104,7 @@ export function CharWeekBlock() {
   const p = r.data;
   return (
     <section className="sec">
-      <SecHead icon={<I.medal size={16} />} tone="amber" title="Персонаж недели" to="/charweek" side={p ? <span className="sec-note">{p.total} {plural(p.total, 'голос', 'голоса', 'голосов')}</span> : null} />
+      <SecHead title="Персонаж недели" to="/charweek" side={p ? <span className="sec-note">{p.total} {plural(p.total, 'голос', 'голоса', 'голосов')}</span> : null} />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!p && !r.error ? <Skeleton h={120} r={16} /> : null}
       {p ? (
@@ -130,7 +130,7 @@ export function ChallengesBlock() {
   const r = useLoad(() => api.get<{ items: ChallengeProgress[] }>('/api/challenges'), []);
   return (
     <section className="sec">
-      <SecHead icon={<I.target size={16} />} tone="green" title="Мои челленджи" to="/challenges" />
+      <SecHead title="Мои челленджи" to="/challenges" />
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {!r.data && !r.error ? <Skeleton h={110} r={16} /> : null}
       {r.data ? (

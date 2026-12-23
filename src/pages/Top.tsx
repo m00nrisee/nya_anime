@@ -55,7 +55,7 @@ export default function Top() {
               <Link to={'/anime/' + t.url} className="pz top-poster" tabIndex={-1} aria-hidden="true"><Poster src={t.poster} alt="" /></Link>
               <div className="col" style={{ gap: 6, minWidth: 0 }}>
                 <Link to={'/anime/' + t.url} className="top-title">{t.title}</Link>
-                <span className="top-meta">{[t.kind, t.year, t.episodes?.count ? t.episodes.count + ' сер.' : null, t.status].filter(Boolean).join(' · ')}</span>
+                <span className="top-meta">{[t.kind, t.year, t.episodes?.count ? t.episodes.count + ' сер.' : null, t.status].filter(Boolean).join(', ')}</span>
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   {t.genres.slice(0, 3).map((g) => <Link key={g} className="chip outline" to={'/catalog?genre=' + encodeURIComponent(g)}>{g}</Link>)}
                 </div>
@@ -64,7 +64,7 @@ export default function Top() {
                 {t.rating ? <span className="top-score x-rating"><I.star size={13} />{t.rating.toFixed(1)}</span> : null}
                 {t.views ? <span className="top-views" title="Просмотры на Yummy Anime"><I.eye size={13} />{compactNum(t.views)}</span> : null}
                 {t.mine ? (
-                  <span className="chip outline">{STATUS_LABEL[t.mine.status]}{t.mine.status === 'watching' ? ` · ${t.mine.episode}` : ''}</span>
+                  <span className="chip outline">{STATUS_LABEL[t.mine.status]}{t.mine.status === 'watching' ? `, ${t.mine.episode}` : ''}</span>
                 ) : (
                   <button className="btn ghost xs" onClick={() => plan(t)}><I.plus size={11} />В планы</button>
                 )}

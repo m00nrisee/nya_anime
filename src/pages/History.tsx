@@ -54,17 +54,15 @@ function PeriodPicker({ preset, setPreset, custom, setCustom }: { preset: Period
   );
 }
 
-const GENRE_COLORS = ['#ff7d92', '#ffd86b', '#7fb8ff', '#3ecf8e', '#b58cff', '#ff9f43', '#5fd4d0', '#f78fd8'];
-
 function StatsView({ s }: { s: PeriodStats }) {
   const max = Math.max(1, ...s.series.map((p) => p.episodes ?? 0));
-  const cards: { l: string; v: string | number; c: string; ico: React.ReactNode }[] = [
-    { l: 'серий просмотрено', v: orNoData(s.episodes), c: '#ff7d92', ico: <I.play size={18} /> },
-    { l: 'часов в аниме', v: orNoData(s.minutes, hours), c: '#ffd86b', ico: <I.clock size={18} /> },
-    { l: 'разных тайтлов', v: orNoData(s.titles), c: '#7fb8ff', ico: <I.film size={18} /> },
-    { l: 'тайтлов досмотрено', v: orNoData(s.completed), c: '#3ecf8e', ico: <I.check size={18} /> },
-    { l: 'дней с просмотром', v: orNoData(s.activeDays), c: '#b58cff', ico: <I.calendar size={18} /> },
-    { l: 'филлеров пропущено', v: orNoData(s.skippedFillers), c: '#ff9f43', ico: <I.bolt size={18} /> },
+  const cards: { l: string; v: string | number }[] = [
+    { l: 'серий просмотрено', v: orNoData(s.episodes) },
+    { l: 'часов в аниме', v: orNoData(s.minutes, hours) },
+    { l: 'разных тайтлов', v: orNoData(s.titles) },
+    { l: 'тайтлов досмотрено', v: orNoData(s.completed) },
+    { l: 'дней с просмотром', v: orNoData(s.activeDays) },
+    { l: 'филлеров пропущено', v: orNoData(s.skippedFillers) },
   ];
   return (
     <section className="col" style={{ gap: 16 }}>
@@ -75,15 +73,14 @@ function StatsView({ s }: { s: PeriodStats }) {
       ) : null}
       <div className="pf-tiles pl-tiles">
         {cards.map((t) => (
-          <div key={t.l} className={'pf-tile' + (t.v === 'нет данных' ? ' nodata' : '')} style={{ ['--c' as string]: t.c }}>
-            <span className="pf-tile-ico">{t.ico}</span>
+          <div key={t.l} className={'pf-tile' + (t.v === 'нет данных' ? ' nodata' : '')}>
             <b>{t.v}</b><span>{t.l}</span>
           </div>
         ))}
       </div>
       <div className="pl-columns">
         <section className="card col pl-card">
-          <h2 className="h3 row" style={{ gap: 8 }}><span className="pl-h-ico" style={{ ['--c' as string]: '#ff7d92' }}><I.chart size={15} /></span>Серии {s.bucket === 'day' ? 'по дням' : s.bucket === 'week' ? 'по неделям' : 'по месяцам'}</h2>
+          <h2 className="h3 row" style={{ gap: 8 }}>Серии {s.bucket === 'day' ? 'по дням' : s.bucket === 'week' ? 'по неделям' : 'по месяцам'}</h2>
           <div className="pl-chart" role="img" aria-label={`График серий: ${s.series.filter((p) => p.episodes).length} интервалов с просмотром`}>
             {s.series.map((p) => (
               <div key={p.key} className="pl-col" title={`${pointLabel(p.key, s.bucket)}: ${p.episodes === null ? 'нет данных' : p.episodes + ' сер.'}`}>
@@ -98,9 +95,9 @@ function StatsView({ s }: { s: PeriodStats }) {
           {s.series.some((p) => p.episodes === null) ? <span className="muted pl-legend"><i className="pl-swatch none" />нет данных</span> : null}
         </section>
         <section className="card col pl-card">
-          <h2 className="h3 row" style={{ gap: 8 }}><span className="pl-h-ico" style={{ ['--c' as string]: '#7fb8ff' }}><I.palette size={15} /></span>Жанры за период</h2>
-          {s.genres.length ? s.genres.map((g, i) => (
-            <div className="wrapped-genre" key={g.name}><span>{g.name}</span><span className="muted">{g.count}</span><div className="bar"><i style={{ width: (g.count / s.genres[0].count) * 100 + '%', background: GENRE_COLORS[i % GENRE_COLORS.length] }} /></div></div>
+          <h2 className="h3 row" style={{ gap: 8 }}>Жанры за период</h2>
+          {s.genres.length ? s.genres.map((g) => (
+            <div className="wrapped-genre" key={g.name}><span>{g.name}</span><span className="muted">{g.count}</span><div className="bar"><i style={{ width: (g.count / s.genres[0].count) * 100 + '%' }} /></div></div>
           )) : <span className="muted">{s.coverage === 'none' ? 'Нет данных.' : 'В этом периоде нет просмотров.'}</span>}
         </section>
       </div>

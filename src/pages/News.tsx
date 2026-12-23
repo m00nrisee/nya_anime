@@ -173,7 +173,7 @@ export function NewsCard({ n, full, onChange, poll, onPoll }: { n: NewsPost; ful
       {n.anime ? (
         <Link to={'/anime/' + n.anime.url} className="news-anime">
           <Poster src={n.anime.poster} alt="" style={{ width: 38, borderRadius: 7, flexShrink: 0 }} />
-          <span className="col" style={{ gap: 1, minWidth: 0 }}><span className="faint" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>Тайтл</span><b className="ellipsis" style={{ fontSize: 14 }}>{n.anime.title}</b></span>
+          <span className="col" style={{ gap: 1, minWidth: 0 }}><span className="faint" style={{ fontSize: 11, fontWeight: 700 }}>Тайтл</span><b className="ellipsis" style={{ fontSize: 14 }}>{n.anime.title}</b></span>
           <I.right size={15} style={{ marginLeft: 'auto', opacity: 0.6 }} />
         </Link>
       ) : null}

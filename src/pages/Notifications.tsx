@@ -140,15 +140,15 @@ export default function Notifications() {
                 <article key={n.id} className={`nt ${k.cls}${n.seen ? '' : ' new'}`}>
                   <Link to={n.actor ? '/u/' + n.actor.handle : link} className="nt-ava" tabIndex={-1} aria-hidden="true">
                     {n.actor ? <Avatar a={n.actor} size={44} /> : n.anime ? <Poster src={n.anime.poster} alt="" style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover' }} /> : <span className="nt-sys">{k.icon({ size: 20 })}</span>}
-                    <span className="nt-ico">{k.icon({ size: 12 })}</span>
+                    {n.actor || n.anime ? <span className="nt-ico">{k.icon({ size: 12 })}</span> : null}
                   </Link>
                   <div className="grow col" style={{ gap: 6, minWidth: 0 }}>
                     <div className="row" style={{ gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 15 }}>
-                        {n.actor ? <Link to={'/u/' + n.actor.handle} style={{ fontWeight: 700 }}>{n.actor.displayName}</Link> : null} <span className="muted">{text(n)}</span>
-                        {n.comment ? <> · <Link to={link} className="nt-title">{n.comment.anime.title}</Link></> : null}
-                        {n.post && !n.comment ? <> · <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
-                        {n.anime && !n.comment ? <> · <Link to={link} className="nt-title">{n.anime.title}</Link></> : null}
+                        {n.actor ? <Link to={'/u/' + n.actor.handle} style={{ fontWeight: 700 }}>{n.actor.displayName}</Link> : null} <span className={n.actor ? 'muted' : 'nt-lead'}>{text(n)}</span>
+                        {n.comment ? <>: <Link to={link} className="nt-title">{n.comment.anime.title}</Link></> : null}
+                        {n.post && !n.comment ? <>: <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
+                        {n.anime && !n.comment ? <>: <Link to={link} className="nt-title">{n.anime.title}</Link></> : null}
                       </span>
                       <span className="faint" style={{ fontSize: 12, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{ago(n.at)}</span>
                     </div>

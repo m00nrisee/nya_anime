@@ -101,12 +101,12 @@ function ProfileBody({ handle }: { handle: string }) {
   const banner = x?.banner ?? null;
   const online = x?.online ?? null;
   const go = (t: Tab) => () => { setTab(t); document.getElementById('pf-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  type Num = [string, number, Tab | null, string, React.ReactNode];
+  type Num = [string, number, Tab | null];
   const nums: Num[] = [
-    ...(p.stats ? [[plural(p.stats.completed, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено'), p.stats.completed, lists ? 'lists' : null, '#3ecf8e', <I.check size={16} />] as Num,
-      [plural(p.stats.episodes, 'серия', 'серии', 'серий'), p.stats.episodes, null, '#ff7d92', <I.play size={16} />] as Num] : []),
-    ...(ov ? [[plural(ov.hours, 'час', 'часа', 'часов') + ' в аниме', ov.hours, null, '#ffd86b', <I.clock size={16} />] as Num] : []),
-    [plural(x?.friends ?? 0, 'друг', 'друга', 'друзей'), x?.friends ?? 0, 'friends', '#7fb8ff', <I.users size={16} />],
+    ...(p.stats ? [[plural(p.stats.completed, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено'), p.stats.completed, lists ? 'lists' : null] as Num,
+      [plural(p.stats.episodes, 'серия', 'серии', 'серий'), p.stats.episodes, null] as Num] : []),
+    ...(ov ? [[plural(ov.hours, 'час', 'часа', 'часов') + ' в аниме', ov.hours, null] as Num] : []),
+    [plural(x?.friends ?? 0, 'друг', 'друга', 'друзей'), x?.friends ?? 0, 'friends'],
   ];
   return (
     <main className="wrap col" style={{ gap: 22, paddingTop: 24, paddingBottom: 64 }}>
@@ -119,7 +119,7 @@ function ProfileBody({ handle }: { handle: string }) {
               <div className="pf-namerow">
                 <h1 className="pf-name">{p.displayName}</h1>
                 {x?.badge === 'owner' ? <OwnerBadge /> : null}
-                {ach ? <span className="lvl-pill" title={`${ach.level.xp} опыта`}><I.trophy size={12} />ур. {ach.level.level} · {ach.level.title}</span> : null}
+                {ach ? <span className="lvl-pill" title={`${ach.level.xp} опыта`}><I.trophy size={12} />{ach.level.level} ур., {ach.level.title}</span> : null}
                 {p.viewer.mutual ? <span className="chip green"><I.users size={12} />В друзьях</span> : null}
               </div>
               <div className="pf-meta">
@@ -174,8 +174,8 @@ function ProfileBody({ handle }: { handle: string }) {
           </div>
         </div>
         <div className="pf-statbar">
-          {nums.map(([label, n, t, c, ico]) => {
-            const inner = <><span className="pf-sb-ico" style={{ ['--c' as string]: c }}>{ico}</span><span className="col"><b>{n.toLocaleString('ru-RU')}</b><small>{label}</small></span></>;
+          {nums.map(([label, n, t]) => {
+            const inner = <><span className="col"><b>{n.toLocaleString('ru-RU')}</b><small>{label}</small></span></>;
             return t ? <button key={label} onClick={go(t)}>{inner}</button> : <div key={label}>{inner}</div>;
           })}
         </div>
@@ -446,7 +446,7 @@ function ProfileCollections({ base, own }: { base: string; own: boolean }) {
 const FORMAT_COLORS = ['#ff7d92', '#7fb8ff', '#ffd86b', '#5fe3d0', '#b58cff', '#ff9f43'];
 const scoreColor = (i: number) => (i >= 8 ? '#3ecf8e' : i >= 6 ? '#ffd86b' : i >= 4 ? '#ff9f43' : '#ff5a6e');
 
-/** Витрина статистики для гостей профиля: крупные плитки со значками, кольцо форматов, полоса списков, оценки. */
+/** Витрина статистики для гостей профиля: ряд цифр, кольцо форматов, полоса списков, оценки. */
 function StatsBlocks({ ov, counts, streak, binge }: { ov: ProfileOverview; counts: Partial<Record<Status, number>>; streak: number | null; binge: number | null }) {
   const sMax = Math.max(1, ...ov.scoreDist);
   const rated = ov.scoreDist.reduce((a, b) => a + b, 0);
@@ -456,21 +456,20 @@ function StatsBlocks({ ov, counts, streak, binge }: { ov: ProfileOverview; count
   const days = Math.floor(ov.hours / 24);
   const R = 42, C = 2 * Math.PI * R;
   let acc = 0;
-  const tiles: { ico: React.ReactNode; c: string; v: string; l: string }[] = [
-    { ico: <I.clock size={18} />, c: '#ffd86b', v: ov.hours.toLocaleString('ru-RU') + ' ч', l: days ? `≈ ${days} ${plural(days, 'сутки', 'суток', 'суток')} в аниме` : 'в аниме' },
-    { ico: <I.check size={18} />, c: '#3ecf8e', v: String(counts.completed ?? 0), l: plural(counts.completed ?? 0, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено') },
-    { ico: <I.flame size={18} />, c: '#ff9f43', v: String(streak ?? 0), l: 'дней подряд — рекорд' },
-    { ico: <I.bolt size={18} />, c: '#b58cff', v: String(binge ?? 0), l: 'серий за день — рекорд' },
-    { ico: <I.calendar size={18} />, c: '#7fb8ff', v: String(ov.activeDays), l: plural(ov.activeDays, 'день', 'дня', 'дней') + ' с просмотром' },
-    { ico: <I.star size={18} />, c: '#ff7d92', v: rated ? avg.toFixed(1) : '—', l: rated ? `средняя из ${rated} ${plural(rated, 'оценки', 'оценок', 'оценок')}` : 'оценок пока нет' },
+  const tiles: { v: string; l: string }[] = [
+    { v: ov.hours.toLocaleString('ru-RU') + ' ч', l: days ? `≈ ${days} ${plural(days, 'сутки', 'суток', 'суток')} в аниме` : 'в аниме' },
+    { v: String(counts.completed ?? 0), l: plural(counts.completed ?? 0, 'тайтл досмотрен', 'тайтла досмотрено', 'тайтлов досмотрено') },
+    { v: String(streak ?? 0), l: 'дней подряд — рекорд' },
+    { v: String(binge ?? 0), l: 'серий за день — рекорд' },
+    { v: String(ov.activeDays), l: plural(ov.activeDays, 'день', 'дня', 'дней') + ' с просмотром' },
+    { v: rated ? avg.toFixed(1) : '—', l: rated ? `средняя из ${rated} ${plural(rated, 'оценки', 'оценок', 'оценок')}` : 'оценок пока нет' },
   ];
   return (
     <section className="col" style={{ gap: 12 }}>
       <h2 className="h2">Статистика</h2>
       <div className="pf-tiles">
         {tiles.map((t) => (
-          <div key={t.l} className="pf-tile" style={{ ['--c' as string]: t.c }}>
-            <span className="pf-tile-ico">{t.ico}</span>
+          <div key={t.l} className="pf-tile">
             <b>{t.v}</b><span>{t.l}</span>
           </div>
         ))}

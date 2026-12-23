@@ -92,7 +92,7 @@ export default function Swipe() {
             {shift > 40 ? <span className="swipe-stamp want">В планы</span> : shift < -40 ? <span className="swipe-stamp skip">Не моё</span> : null}
             <div className="swipe-info">
               <b className="swipe-title">{cur.title}</b>
-              <span className="swipe-meta">{cur.rating ? <><I.star size={13} style={{ color: 'var(--yellow)', verticalAlign: '-2px' }} /> {cur.rating.toFixed(1)} · </> : null}{[cur.kind, cur.year, cur.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</span>
+              <span className="swipe-meta">{cur.rating ? <><I.star size={13} style={{ color: 'var(--yellow)', verticalAlign: '-2px' }} /> {cur.rating.toFixed(1)} · </> : null}{[cur.kind, cur.year, cur.genres.slice(0, 3).join(', ')].filter(Boolean).join(', ')}</span>
               {cur.blurb ? <p className="swipe-blurb">{cur.blurb}</p> : null}
             </div>
           </article>

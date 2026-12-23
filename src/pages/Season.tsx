@@ -56,7 +56,7 @@ export default function Season() {
       <div className="grid6">
         {items.map((a) => (
           <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title}
-            meta={[a.kind, a.status].filter(Boolean).join(' · ')}
+            meta={[a.kind, a.status].filter(Boolean).join(', ')}
             badge={a.votes ? <><I.heartFill size={11} />{a.votes}</> : undefined}
             actions={<button className={'btn sm ' + (a.voted ? 'primary' : 'ghost')} aria-pressed={a.voted} onClick={() => vote(a)}>{a.voted ? <><I.check size={13} />Буду смотреть</> : <><I.plus size={13} />Буду смотреть</>}</button>} />
         ))}

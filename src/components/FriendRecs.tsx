@@ -71,7 +71,7 @@ export function FriendRecs() {
   if (!r.data?.items.length) return null;
   return (
     <section className="sec">
-      <SecHead icon={<I.sparkle size={16} />} tone="violet" title="Друзья советуют" />
+      <SecHead title="Друзья советуют" />
       <div className="rec-row">
         {r.data.items.map((x) => (
           <article key={x.id} className="rec-card">

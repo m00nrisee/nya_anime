@@ -23,7 +23,7 @@ export function GuidesList() {
             <span className="col" style={{ gap: 6, minWidth: 0 }}>
               <span className="ht">{g.title}</span>
               <span className="hm">
-                {[g.total ? `${g.total} ${plural(g.total, 'серия', 'серии', 'серий')}` : null, g.arcs ? `${g.arcs} ${plural(g.arcs, 'арка', 'арки', 'арок')}` : null, g.fillers ? `${g.fillers} можно пропустить` : null, !g.arcs && (g.order ?? 0) > 1 ? `${g.order} ${plural(g.order!, 'часть', 'части', 'частей')}` : null].filter(Boolean).join(' · ')}
+                {[g.total ? `${g.total} ${plural(g.total, 'серия', 'серии', 'серий')}` : null, g.arcs ? `${g.arcs} ${plural(g.arcs, 'арка', 'арки', 'арок')}` : null, g.fillers ? `${g.fillers} можно пропустить` : null, !g.arcs && (g.order ?? 0) > 1 ? `${g.order} ${plural(g.order!, 'часть', 'части', 'частей')}` : null].filter(Boolean).join(', ')}
               </span>
               <span className="row" style={{ gap: 6, marginTop: 'auto', flexWrap: 'wrap' }}>
                 <span className="chip">{g.source === 'archive' ? 'Проверенный' : g.source === 'ai' ? 'Автоматический' : 'MyAnimeList'}</span>

@@ -15,12 +15,9 @@ export function PageHead({ title, count, side }: { title: string; count?: ReactN
 }
 
 /** Заголовок блока: название со стрелкой-ссылкой и действия справа. */
-/** Спокойные оттенки для значков заголовков: различать блоки, не раскрашивая сайт. */
-export type Tone = 'accent' | 'amber' | 'blue' | 'green' | 'violet';
-export function SecHead({ title, to, count, side, icon, tone = 'accent' }: { title: string; to?: string; count?: ReactNode; side?: ReactNode; icon?: ReactNode; tone?: Tone }) {
+export function SecHead({ title, to, count, side }: { title: string; to?: string; count?: ReactNode; side?: ReactNode }) {
   return (
     <div className="sec-head">
-      {icon ? <span className={'sec-ico t-' + tone} aria-hidden="true">{icon}</span> : null}
       <h2>{to ? <Link to={to}>{t(title)}<I.right size={18} /></Link> : t(title)}</h2>
       {count !== undefined && count !== null ? <span className="muted" style={{ fontSize: 14 }}>{count}</span> : null}
       {side ? <div className="side">{side}</div> : null}
@@ -29,7 +26,7 @@ export function SecHead({ title, to, count, side, icon, tone = 'accent' }: { tit
 }
 
 /** Карточка-панель: постер, строка про серию, полное название, факты и кнопки. */
-export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progress, actions, ring, onHide, hideLabel }: {
+export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progress, track, actions, ring, onHide, hideLabel }: {
   to: string;
   poster: string | null | undefined;
   title: string;
@@ -39,6 +36,8 @@ export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progres
   badge?: ReactNode;
   badgeL?: ReactNode;
   progress?: number;
+  /** Дорожка серий под подписью (EpTrack) — вместо полосы на постере. */
+  track?: ReactNode;
   actions?: ReactNode;
   ring?: boolean;
   /** Кнопка «скрыть» в углу постера (например, «Не рекомендовать»). */
@@ -56,7 +55,8 @@ export function PCard({ to, poster, title, ep, hot, meta, badge, badgeL, progres
       </Link>
       <div className="pbody">
         {ep ? <span className={'pe' + (hot ? ' hot' : '')}>{ep}</span> : null}
-        <Link to={to} className="pt">{title}</Link>
+        <Link to={to} className={'pt' + (title.length > 48 ? ' long' : '')} data-tip={title.length > 80 ? title : undefined}>{title}</Link>
+        {track}
         {meta ? <span className="pm">{meta}</span> : null}
         {actions ? <div className="pact">{actions}</div> : null}
       </div>
@@ -111,7 +111,7 @@ const goTo = (id: string) => (e: React.MouseEvent) => {
   requestAnimationFrame(() => {
     const el = document.getElementById(id);
     if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 84, behavior: 'smooth' });
     history.replaceState(null, '', '#' + id);
   });
 };

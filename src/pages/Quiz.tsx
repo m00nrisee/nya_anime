@@ -99,7 +99,7 @@ export default function Quiz() {
           {err ? <ErrorBox text={err} retry={() => load(picked, offset)} /> : null}
           {!items ? <Skeleton h={320} r={14} /> : items.length ? (
             <>
-              <div className="grid6">{items.map((a) => <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title} meta={[a.kind, a.year].filter(Boolean).join(' · ')} badge={a.rating ? <span className="x-rating row" style={{ gap: 4 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}</span> : null} />)}</div>
+              <div className="grid6">{items.map((a) => <PCard key={a.id} to={'/anime/' + a.url} poster={a.poster} title={a.title} meta={[a.kind, a.year].filter(Boolean).join(', ')} badge={a.rating ? <span className="x-rating row" style={{ gap: 4 }}><I.star size={12} style={{ color: 'var(--yellow)' }} />{a.rating.toFixed(1)}</span> : null} />)}</div>
               {items.length >= 12 ? <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => load(picked, offset + 12)}>Другие варианты</button> : null}
             </>
           ) : <div className="c2-empty"><I.search size={26} /><b>Ничего не нашлось</b><span>Попробуй ответить иначе — например, «Неважно» на последний вопрос.</span><button className="btn primary sm" style={{ marginTop: 8 }} onClick={restart}>Пройти заново</button></div>}

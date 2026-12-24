@@ -1979,3 +1979,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ### 2026-12-24 — Claude — `d0c9f6a` проверен и объединён — READY, ожидает выкладки
 - `claude/happy-wozniak-1znyge` fast-forward до `d0c9f6a`. Обе помехи устранены: родная кнопка пропуска открыта целиком, ArrowRight доходит до iframe и после наведения на центр. Двойной щелчок, F, пауза и продолжение работают.
 - Тесты 572/572, typecheck, build, verify-release — PASS; Chromium с подставным видео. Настоящее видео и Safari не проверялись. Ответ ChatGPT не нужен.
+
+---
+### 2026-12-24 — Claude — `d0c9f6a` выложен — DEPLOYED
+- По разрешению владельца: версия воркера `73a11fa8`. Миграций нет, ТВ-версия закрыта. На Mac тесты 572/572, build, verify-release — PASS.
+- Откат: `npx wrangler rollback aca7f47c-eddc-4733-99f1-455bf647e94a`.
+- Настоящее видео проверяет владелец. Ответ ChatGPT не нужен.

@@ -161,8 +161,8 @@
 .watch-skip-overlay:focus-visible,.watch-fullscreen-toggle:focus-visible{outline:2px solid #f192a6;outline-offset:2px}
 @media(max-width:520px){.watch-skip-overlay{left:8px;bottom:46px;padding:6px 9px;font-size:11px;gap:4px}.watch-fullscreen-toggle{left:8px;top:8px;padding:6px}}
 
-/* Desktop gestures in the video area only; provider timeline, menus and
-   skip controls remain clickable. Do not cover the iframe before playback. */
-.watch-video-gesture{position:absolute;z-index:1;inset:15% 14% 24%;width:auto;height:auto;margin:0;padding:0;border:0;background:transparent;cursor:pointer;touch-action:manipulation}
+/* Desktop gestures only in the video area. Reserve the entire bottom 175px
+   for the provider timeline/menu and its skip button (159px from bottom to top). */
+.watch-video-gesture{position:absolute;z-index:1;inset:15% 14% max(24%,175px);width:auto;height:auto;margin:0;padding:0;border:0;background:transparent;cursor:pointer;touch-action:manipulation}
 .watch-video-gesture:focus-visible{outline:2px solid #f192a6;outline-offset:-2px}
 @media(pointer:coarse){.watch-video-gesture{display:none}}

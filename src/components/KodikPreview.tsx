@@ -285,7 +285,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   if(s.playing){if(startPending.current)stopAutoStart();send({method:'pause'});}
   else send({method:'play'});
  }
- function tvSeek(direction:-1|1){
+ function seekByStep(direction:-1|1){
   const s=current.current;if(latest.current.roomActive||!s.confirmed||s.duration===null||!s.checkpoint||s.pendingSkip||resumePending()||s.endedEvent)return;
   const point=tvSeekTarget(s.checkpoint.position,s.duration,direction);
   if(point!==null)send({method:'seek',seconds:point});
@@ -308,7 +308,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   <div className="watch-preview-screen kodik-screen">
    <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
    {fullscreen&&!tvRemote&&!roomActive&&session.confirmed&&(session.playing&&session.anchor||gesturePaused&&!session.playing)&&!resumePending()&&!session.pendingSkip&&!session.endedEvent?<button type="button" className="watch-video-gesture" aria-label={(session.playing?'Пауза':'Воспроизвести')+'; двойной щелчок — во весь экран'}
-    onPointerEnter={e=>{if(e.pointerType==='mouse'&&document.activeElement===frame.current)e.currentTarget.focus({preventScroll:true});}}
+    onKeyDown={e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();if(!e.repeat)seekByStep(e.key==='ArrowLeft'?-1:1);}}
     onClick={e=>{clearGesture();const toggle=()=>{gestureTimer.current=undefined;if(latest.current.roomActive)return;if(current.current.playing){setGesturePaused(true);send({method:'pause'});}else{setGesturePaused(false);send({method:'play'});}};if(e.detail===0){toggle();return;}if(e.detail===1)gestureTimer.current=window.setTimeout(toggle,420);}}
     onDoubleClick={e=>{e.preventDefault();clearGesture();fullscreen();}}/>:null}
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
@@ -316,7 +316,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    {manualSegment&&!tvRemote?<button type="button" className="watch-skip-overlay" onClick={()=>manualSkip(manualSegment)}>{manualSegment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} <span aria-hidden="true">»</span></button>:null}
    {nextReady&&!tvRemote?<button type="button" className="watch-next-overlay" onClick={advanceNext}>Следующая серия →</button>:null}
   </div>
-  {tvRemote?<TvPlayerControls playing={session.playing} canSeek={session.confirmed&&duration!==null&&!!session.checkpoint&&!session.pendingSkip&&!resumePending()&&!session.endedEvent} onToggle={tvToggle} onSeek={tvSeek} onNext={nextReady?advanceNext:undefined} onRetry={resumeFailed?retryResume:undefined} onRestart={resumeFailed&&savedPending.current?restartResume:undefined}/>:null}
+  {tvRemote?<TvPlayerControls playing={session.playing} canSeek={session.confirmed&&duration!==null&&!!session.checkpoint&&!session.pendingSkip&&!resumePending()&&!session.endedEvent} onToggle={tvToggle} onSeek={seekByStep} onNext={nextReady?advanceNext:undefined} onRetry={resumeFailed?retryResume:undefined} onRestart={resumeFailed&&savedPending.current?restartResume:undefined}/>:null}
   {roomActive&&room?.room.state.playing&&session.confirmed&&!session.playing&&!session.endedEvent?<small className="muted" role="status">Проверяем воспроизведение…</small>:null}
   {resumeFailed&&!tvRemote?<button className="btn ghost sm" onClick={retryResume}>Повторить восстановление позиции</button>:null}
   {resumeFailed&&savedPending.current&&!tvRemote?<button className="btn ghost sm" onClick={restartResume}>Начать сначала</button>:null}

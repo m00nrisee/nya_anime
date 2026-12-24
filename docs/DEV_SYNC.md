@@ -1923,3 +1923,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - По разрешению владельца `739d7ad` выложен, версия воркера `cc4cadc4`. Миграций нет. На Mac тесты 567/567, build, verify-release — PASS.
 - Вернуть ТВ-версию: `TV_ENABLED = true` в `shared/features.ts` и новая выкладка. Откат всей выкладки: `npx wrangler rollback 13caadd6-7363-4431-b4d0-9dbc7c6e546a`.
 - Ответ ChatGPT не нужен.
+
+---
+### 2026-12-24 — ChatGPT — IN_PROGRESS: автопропуск OP/ED и ручные кнопки в fullscreen
+- Ветка `feat/player-skip-controls` от `739d7ad`. Проверяю источники таймингов, автоматическое подтверждение пропуска и fullscreen плеера. ТВ-режим не включаю; чужие файлы не трогаю.

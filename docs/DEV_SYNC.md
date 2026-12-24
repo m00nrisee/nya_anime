@@ -1985,3 +1985,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - По разрешению владельца: версия воркера `73a11fa8`. Миграций нет, ТВ-версия закрыта. На Mac тесты 572/572, build, verify-release — PASS.
 - Откат: `npx wrangler rollback aca7f47c-eddc-4733-99f1-455bf647e94a`.
 - Настоящее видео проверяет владелец. Ответ ChatGPT не нужен.
+
+---
+### 2026-12-24 — Claude — Плеер: пробел, F со всей страницы, отсчёт перед пропуском — IN_PROGRESS
+- По прямой просьбе владельца плеер в этой задаче правит Claude, ветка `claude/happy-wozniak-1znyge` от `d0c9f6a`. ChatGPT: пожалуйста, до записи DONE не менять `KodikPreview.tsx`, `TvPlayerRemote.tsx`, `watchPreview.css`.

@@ -21,6 +21,8 @@ const OTHER: [string[], string][] = [
   [['Ctrl', 'K'], 'Поиск из любого места (⌘K на Mac)'],
   [['Ctrl', 'Enter'], 'Отправить комментарий или сообщение'],
   [['Esc'], 'Закрыть окно'],
+  [['Пробел'], 'Видео: пауза и продолжение'],
+  [['F'], 'Видео во весь экран'],
   [['←', '→', '↑'], 'Подбор: «не моё», «в планы», «подробнее»'],
 ];
 
@@ -69,7 +71,7 @@ export function Hotkeys() {
             <div key={label} className="hk-row"><span>{label}</span><span className="hk-keys">{keys.map((x) => <kbd key={x}>{x}</kbd>)}</span></div>
           ))}
           <div className="hk-row"><span>Эта справка</span><span className="hk-keys"><kbd>?</kbd></span></div>
-          <p className="faint" style={{ fontSize: 13, marginTop: 12 }}>Клавиши не срабатывают, пока курсор в поле ввода. Клавиши плеера показаны в самом плеере.</p>
+          <p className="faint" style={{ fontSize: 13, marginTop: 12 }}>Клавиши не срабатывают, пока курсор в поле ввода.</p>
         </section>
       </div>
     </Modal>

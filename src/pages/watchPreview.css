@@ -154,12 +154,20 @@
 .watch-player-expanded .watch-video-stack{flex:1;min-height:0;gap:0}
 .watch-player-expanded .watch-video-stack>:not(.kodik-screen):not(.tv-player-controls){display:none}
 .watch-player-expanded .watch-preview-screen{flex:1;min-height:0;aspect-ratio:auto;border-radius:0}
-.watch-skip-overlay,.watch-fullscreen-toggle{position:absolute;z-index:4;display:flex;align-items:center;gap:8px;color:#fff;background:#17141feb;border:1px solid #ffffff45;border-radius:8px;box-shadow:0 2px 12px #0008;cursor:pointer;font:inherit;font-size:13px;font-weight:650}
-.watch-skip-overlay{left:12px;bottom:clamp(46px,8%,72px);padding:10px 14px;border-color:#ed8299}
+.watch-skip-overlay{position:absolute;z-index:4;left:12px;bottom:clamp(46px,8%,72px);display:grid;justify-items:start;gap:6px}
+.watch-fullscreen-toggle{position:absolute;z-index:4}
+.watch-skip-button,.watch-fullscreen-toggle{display:flex;align-items:center;gap:8px;color:#fff;background:#17141feb;border:1px solid #ffffff45;border-radius:8px;box-shadow:0 2px 12px #0008;cursor:pointer;font:inherit;font-size:13px;font-weight:650}
+.watch-skip-button{padding:10px 14px;border-color:#ed8299}
+.watch-skip-auto{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;gap:6px 14px;min-width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;background:#17141feb;color:#fff;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.watch-skip-bar{grid-column:1/-1;height:4px;border-radius:4px;background:#ffffff2e;overflow:hidden}
+.watch-skip-bar i{display:block;height:100%;border-radius:inherit;background:var(--accent,#ff5a6e);transform-origin:left;transition:transform .1s linear}
+.watch-skip-cancel{border:0;padding:2px 0;background:none;color:#ffffffb8;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.watch-skip-cancel:hover{color:#fff}
+.watch-stage:focus{outline:none}
 .watch-fullscreen-toggle{top:10px;left:12px;padding:9px;line-height:1}
-.watch-skip-overlay:hover,.watch-fullscreen-toggle:hover{background:#38232e}
-.watch-skip-overlay:focus-visible,.watch-fullscreen-toggle:focus-visible{outline:2px solid #f192a6;outline-offset:2px}
-@media(max-width:520px){.watch-skip-overlay{left:8px;bottom:46px;padding:6px 9px;font-size:11px;gap:4px}.watch-fullscreen-toggle{left:8px;top:8px;padding:6px}}
+.watch-skip-button:hover,.watch-fullscreen-toggle:hover{background:#38232e}
+.watch-skip-button:focus-visible,.watch-skip-cancel:focus-visible,.watch-fullscreen-toggle:focus-visible{outline:2px solid #f192a6;outline-offset:2px}
+@media(max-width:520px){.watch-skip-overlay{left:8px;bottom:46px;gap:4px}.watch-skip-button{padding:6px 9px;font-size:11px;gap:4px}.watch-skip-auto{padding:5px 8px;font-size:11px;gap:4px 10px}.watch-fullscreen-toggle{left:8px;top:8px;padding:6px}}
 
 /* Desktop gestures only in the video area. Reserve the entire bottom 175px
    for the provider timeline/menu and its skip button (159px from bottom to top). */

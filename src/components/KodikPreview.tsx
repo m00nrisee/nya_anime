@@ -9,7 +9,7 @@ import {activeSkipSegment,validVideoDuration,type SkipTimesResult,type SkipSegme
 import {api,ApiError} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
-import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment} from '../lib/kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,autoSkipAllowed,segmentKey} from '../lib/kodikSession';
 
 import {savedResume,advanceSavedResume,retrySavedResume} from '../lib/kodikAutoResume';
 import {readLocalResume,saveLocalResume,type EpisodePosition,type SeekTarget} from '../lib/playerContinuity';
@@ -20,6 +20,8 @@ import {PlayerMoments} from './PlayerMoments';
 import {recordCommentPlayback} from '../lib/commentPlayback';
 import {TvPlayerStage,TvPlayerControls,useTvPlayerRemote,useStageFullscreen} from './TvPlayerRemote';
 import {tvSeekTarget} from '../lib/tvPlayerRemote';
+import {keysBusy,playerKey,spacePressesControl} from '../lib/playerKeys';
+import {SkipPrompt} from './SkipPrompt';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
@@ -185,13 +187,6 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     if(!result.pending){next=restoreKodikCoverage(next,previous);setResumeFailed(false);}
     else setResumeFailed(result.pending.failed);
    }
-   if(!resumed&&!resumePending()&&(!ctx.roomActive||ctx.room?.room.host&&ctx.room.room.state.playing&&roomContentReady(contentEvidence.current,at)&&!roomPending.current)&&event.type==='time'){
-    const candidate=automaticKodikSegment(next,known?.state==='available'?known:null,latest.current.prefs,attempted.current);
-    if(candidate){
-     const requested=requestKodikSkip(next,candidate.segment,at);
-     if(requested!==next){attempted.current.add(candidate.key);next=requested;observed.current=requestKodikSkip(observed.current,candidate.segment,at);send({method:'seek',seconds:candidate.segment.end});}
-    }
-   }
    current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
@@ -246,7 +241,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   if(requestedAt===undefined)return;
   const timer=window.setTimeout(()=>{
    const now=performance.now(),pending=current.current.pendingSkip;const next=expireKodikSkip(current.current,now);observed.current=expireKodikSkip(observed.current,now);
-   if(next!==current.current){if(pending){const key=pending.segment.kind+':'+pending.segment.start+':'+pending.segment.end;if(!retried.current.has(key)){retried.current.add(key);attempted.current.delete(key);}}current.current=next;setSession(next);}
+   if(next!==current.current){if(pending){const key=segmentKey(pending.segment);if(!retried.current.has(key)){retried.current.add(key);attempted.current.delete(key);}}current.current=next;setSession(next);}
   },Math.max(0,requestedAt+5100-performance.now()));
   return()=>window.clearTimeout(timer);
  },[requestedAt]);
@@ -256,13 +251,17 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   return s.confirmed&&!s.endedEvent&&!s.pendingSkip&&!resumePending()&&(!ctx.roomActive||!!(ctx.room?.room.host&&ctx.room.room.state.playing&&roomContentReady(contentEvidence.current,at)&&!roomPending.current));
  };
  const manualSegment=skipAllowed(session,performance.now())&&duration!==null&&session.checkpoint?activeSkipSegment(session.checkpoint.position,duration,verifiedSegments(times,duration)):null;
+ const manualKey=manualSegment?segmentKey(manualSegment):'';
+ // Отказ и уже сделанная попытка запоминаются в attempted: второй раз сам не пропускает, кнопка остаётся.
+ const [,redraw]=useState(0);
+ const autoSkip=!!manualSegment&&autoSkipAllowed(manualSegment,prefs,attempted.current);
  function manualSkip(segment:SkipSegment){
   const s=current.current,at=performance.now();
   if(!skipAllowed(s,at)||s.duration===null||!s.checkpoint)return;
   const active=activeSkipSegment(s.checkpoint.position,s.duration,verifiedSegments(latestTimes.current,s.duration));
   if(!active||active.kind!==segment.kind||active.start!==segment.start||active.end!==segment.end)return;
   const requested=requestKodikSkip(s,active,at,true);if(requested===s)return;
-  attempted.current.add(active.kind+':'+active.start+':'+active.end);
+  attempted.current.add(segmentKey(active));
   current.current=requested;observed.current=requestKodikSkip(observed.current,active,at,true);setSession(requested);
   send({method:'seek',seconds:active.end});
  }
@@ -290,6 +289,45 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   const point=tvSeekTarget(s.checkpoint.position,s.duration,direction);
   if(point!==null)send({method:'seek',seconds:point});
  }
+ function togglePlay(){
+  const s=current.current,method=s.playing?'pause':'play';
+  if(latest.current.roomActive){
+   // Как родное нажатие в плеере: без отметки «эхо», чтобы комната обработала его по своим правилам
+   const v=encodeKodikCommand({method},source.origin,[source.origin]);
+   if(v)frame.current?.contentWindow?.postMessage(v.message,v.targetOrigin);
+   return;
+  }
+  if(s.playing&&startPending.current)stopAutoStart();
+  setGesturePaused(s.playing);send({method});
+ }
+ const pressed=useRef<(e:KeyboardEvent)=>boolean>(()=>false);
+ pressed.current=e=>{
+  const key=playerKey(e);
+  if(!key||key==='fullscreen'||tvRemote||e.defaultPrevented||keysBusy(e.target))return false;
+  const stage=frame.current?.closest('.watch-stage'),active=!!stage&&(stage.contains(document.activeElement)||stage.classList.contains('watch-player-expanded'));
+  if(key==='toggle'){
+   // До первого запуска пробел листает страницу как обычно, если человек не в плеере
+   if(spacePressesControl(e.target)||!active&&!current.current.checkpoint)return false;
+   if(!e.repeat)togglePlay();
+   return true;
+  }
+  if(!active)return false;
+  if(key==='rewind'||key==='forward'){if(roomActive)return false;seekByStep(key==='rewind'?-1:1);return true;}
+  const {volume,muted}=latest.current.prefs;
+  if(key==='mute'){if(!e.repeat){send({method:muted?'unmute':'mute'});onPrefs({muted:!muted});}return true;}
+  const next=Math.round(Math.min(1,Math.max(0,volume+(key==='louder'?.1:-.1)))*100)/100;
+  if(muted&&key==='louder')send({method:'unmute'});
+  send({method:'volume',volume:next});onPrefs({volume:next,...(key==='louder'?{muted:false}:{})});
+  return true;
+ };
+ useEffect(()=>{
+  let space=false;
+  const down=(e:KeyboardEvent)=>{if(pressed.current(e)){e.preventDefault();if(e.code==='Space')space=true;}};
+  // Кнопка под фокусом нажимается на отпускании пробела — гасим и его
+  const up=(e:KeyboardEvent)=>{if(e.code==='Space'&&space){space=false;e.preventDefault();}};
+  document.addEventListener('keydown',down);document.addEventListener('keyup',up);
+  return()=>{document.removeEventListener('keydown',down);document.removeEventListener('keyup',up);};
+ },[]);
  function retryResume(){
   if(savedPending.current)savedPending.current=retrySavedResume(savedPending.current);
   else{resumeAttempts.current=0;autoResumeSent.current=false;if(resumeOffered.current!==null)send({method:'seek',seconds:resumeOffered.current});}
@@ -309,11 +347,11 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
    {fullscreen&&!tvRemote&&!roomActive&&session.confirmed&&(session.playing&&session.anchor||gesturePaused&&!session.playing)&&!resumePending()&&!session.pendingSkip&&!session.endedEvent?<button type="button" className="watch-video-gesture" aria-label={(session.playing?'Пауза':'Воспроизвести')+'; двойной щелчок — во весь экран'}
     onKeyDown={e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();if(!e.repeat)seekByStep(e.key==='ArrowLeft'?-1:1);}}
-    onClick={e=>{clearGesture();const toggle=()=>{gestureTimer.current=undefined;if(latest.current.roomActive)return;if(current.current.playing){setGesturePaused(true);send({method:'pause'});}else{setGesturePaused(false);send({method:'play'});}};if(e.detail===0){toggle();return;}if(e.detail===1)gestureTimer.current=window.setTimeout(toggle,420);}}
+    onClick={e=>{clearGesture();const toggle=()=>{gestureTimer.current=undefined;if(!latest.current.roomActive)togglePlay();};if(e.detail===0){toggle();return;}if(e.detail===1)gestureTimer.current=window.setTimeout(toggle,420);}}
     onDoubleClick={e=>{e.preventDefault();clearGesture();fullscreen();}}/>:null}
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive&&!tvRemote?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
-   {manualSegment&&!tvRemote?<button type="button" className="watch-skip-overlay" onClick={()=>manualSkip(manualSegment)}>{manualSegment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} <span aria-hidden="true">»</span></button>:null}
+   {manualSegment&&!tvRemote?<SkipPrompt key={manualKey} kind={manualSegment.kind} auto={autoSkip} playing={session.playing} onSkip={()=>manualSkip(manualSegment)} onCancel={()=>{attempted.current.add(manualKey);redraw(v=>v+1);}}/>:null}
    {nextReady&&!tvRemote?<button type="button" className="watch-next-overlay" onClick={advanceNext}>Следующая серия →</button>:null}
   </div>
   {tvRemote?<TvPlayerControls playing={session.playing} canSeek={session.confirmed&&duration!==null&&!!session.checkpoint&&!session.pendingSkip&&!resumePending()&&!session.endedEvent} onToggle={tvToggle} onSeek={seekByStep} onNext={nextReady?advanceNext:undefined} onRetry={resumeFailed?retryResume:undefined} onRestart={resumeFailed&&savedPending.current?restartResume:undefined}/>:null}
@@ -429,7 +467,7 @@ export function KodikPreview({tvMode=false,animeId,episode,prefs,onPrefs,nextEpi
    </div>
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
-  <TvPlayerStage enabled={tvMode&&!roomActive} ready={!!show}>
+  <TvPlayerStage enabled={tvMode&&!roomActive} ready={!!show} returnFocus={!roomActive}>
   {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>

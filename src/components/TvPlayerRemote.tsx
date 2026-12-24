@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { keysBusy, playerKey, trackFocusSource } from '../lib/playerKeys';
 import { tvPlayerKey, TV_SEEK_SECONDS } from '../lib/tvPlayerRemote';
 
 type Remote = { expanded: boolean; toggleFullscreen: () => void; back: () => void };
@@ -14,11 +15,12 @@ function focusPlay(root: HTMLElement | null) {
 }
 
 /** Stable across episode/track changes: the fullscreen element is not the keyed iframe. */
-export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; ready: boolean; children: ReactNode }) {
+export function TvPlayerStage({ enabled, ready, returnFocus, children }: { enabled: boolean; ready: boolean; returnFocus: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const wanted = useRef(false), nativeActive = useRef(false), hovered = useRef(false);
+  const wanted = useRef(false), nativeActive = useRef(false);
   const readyRef = useRef(ready); readyRef.current = ready;
+  const returnRef = useRef(returnFocus); returnRef.current = returnFocus;
   const navigate = useNavigate();
 
   function close() {
@@ -64,10 +66,9 @@ export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; 
       }
     };
     const escape = (event: KeyboardEvent) => {
-      const target=event.target;
-      if (!enabled && !event.defaultPrevented && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.code==='KeyF' &&
-          (readyRef.current || wanted.current) && (hovered.current || root.current?.contains(document.activeElement)) &&
-          !(target instanceof HTMLElement && (target.matches('input, textarea, select, [role="textbox"]') || target.isContentEditable))) {
+      // F открывает видео с любого места страницы
+      if (!enabled && !event.defaultPrevented && !event.repeat && playerKey(event) === 'fullscreen' &&
+          (readyRef.current || wanted.current) && !keysBusy(event.target)) {
         event.preventDefault(); toggleFullscreen(); return;
       }
       if (!enabled && wanted.current && event.key === 'Escape' && !document.fullscreenElement) {
@@ -76,11 +77,24 @@ export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; 
     };
     document.addEventListener('fullscreenchange', changed);
     document.addEventListener('keydown', escape);
+    // После щелчка по видео фокус уходит в чужой iframe, и клавиши сайту не видны — забираем его обратно.
+    // В комнате и на ТВ не трогаем.
+    let back = 0;
+    const blur = () => {
+      window.clearTimeout(back);
+      back = window.setTimeout(() => {
+        const at = document.activeElement;
+        if (!enabled && returnRef.current && at instanceof HTMLIFrameElement && el?.contains(at)) el.focus({ preventScroll: true });
+      }, 0);
+    };
+    window.addEventListener('blur', blur);
+    const untrack = trackFocusSource();
     return () => {
       wanted.current = false;
       nativeActive.current = false;
       document.removeEventListener('fullscreenchange', changed);
       document.removeEventListener('keydown', escape);
+      window.removeEventListener('blur', blur); window.clearTimeout(back); untrack();
       if (el && document.fullscreenElement === el) void document.exitFullscreen?.().catch(() => {});
     };
   }, [enabled]);
@@ -105,7 +119,7 @@ export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; 
   }
   return <StageFullscreenContext.Provider value={enabled ? null : toggleFullscreen}><RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
     <div ref={root} className={'watch-stage' + (enabled ? ' tv-player-stage' : '') + (expanded ? ' watch-player-expanded' : '') + (enabled && expanded ? ' tv-player-expanded' : '')}
-      tabIndex={-1} onKeyDown={enabled ? onKey : undefined} onPointerEnter={()=>{hovered.current=true;}} onPointerLeave={()=>{hovered.current=false;}}>
+      tabIndex={-1} onKeyDown={enabled ? onKey : undefined}>
       {children}
       {!enabled && (ready || expanded) ? <button type="button" className="watch-fullscreen-toggle" aria-label={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} title={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} onClick={toggleFullscreen}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? 'M9 3v6H3 M15 3v6h6 M21 15h-6v6 M3 15h6v6' : 'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6'}/></svg>

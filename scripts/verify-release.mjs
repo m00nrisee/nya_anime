@@ -14,10 +14,11 @@ console.log('Production assets: local-only playback routes excluded (' + js.leng
 // Fullscreen must include site-owned skip controls, not just the cross-origin iframe.
 const player = readFileSync(new URL('../src/components/KodikPreview.tsx', import.meta.url), 'utf8');
 const stage = readFileSync(new URL('../src/components/TvPlayerRemote.tsx', import.meta.url), 'utf8');
+const skip = readFileSync(new URL('../src/components/SkipPrompt.tsx', import.meta.url), 'utf8');
 const frame = player.match(/<iframe\b[^>]*className="kodik-preview-frame"[^>]*\/>/)?.[0];
 if (!frame || !frame.includes("fullscreen 'none'") || frame.includes('allowFullScreen') ||
     !frame.includes('tabIndex={tvRemote?-1:undefined}') || !frame.includes('sandbox="allow-scripts allow-same-origin allow-presentation"') ||
-    !stage.includes('requestFullscreen()') || !player.includes('watch-skip-overlay')) {
+    !stage.includes('requestFullscreen()') || !player.includes('<SkipPrompt') || !skip.includes('watch-skip-overlay')) {
   throw new Error('Kodik fullscreen must keep the parent controls and iframe sandbox');
 }
 console.log('Parent player fullscreen and skip controls: OK.');

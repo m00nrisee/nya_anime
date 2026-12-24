@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,automaticKodikSegment,type KodikSession} from '../kodikSession';
+import {newKodikSession,reduceKodikSession,requestKodikSkip,restoreKodikCoverage,expireKodikSkip,acceptKodikNativeSkip,autoSkipAllowed,segmentKey,type KodikSession} from '../kodikSession';
 import type {KodikEvent} from '../kodikMessages';
 const selection={episode:1,season:1,trackId:'7',singleEpisode:false};
 const identity:KodikEvent={type:'episode',episode:1,season:1,trackId:'7',label:'Studio'};
@@ -73,12 +73,10 @@ describe('explicit skip and exact-source resume',()=>{
  const opAlias=acceptKodikNativeSkip(initial(),'Пропустить вступление',[op],2100);
  expect(run([[{type:'pause'},2200],[{type:'seek',seconds:20},2300],[{type:'play'},2400],[time(20),3000]],opAlias).checkpoint?.approvedSkips).toEqual([[2,20]]);
  });
- it('auto skip is separate opt-in for each segment and never repeats a command',()=>{
- const base=initial(),times={duration:100,segments:[op]};
- expect(automaticKodikSegment(base,times,{autoSkipOpening:false,autoSkipEnding:true},new Set())).toBeNull();
- expect(automaticKodikSegment(base,{...times,duration:101},{autoSkipOpening:true,autoSkipEnding:true},new Set())).toBeNull();
- expect(automaticKodikSegment(base,times,{autoSkipOpening:true,autoSkipEnding:false},new Set())).toEqual({segment:op,key:'op:0:20'});
- expect(automaticKodikSegment(base,times,{autoSkipOpening:true,autoSkipEnding:true},new Set(['op:0:20']))).toBeNull();
+ it('auto skip is separate opt-in for each segment and never repeats a declined or finished one',()=>{
+ expect(autoSkipAllowed(op,{autoSkipOpening:false,autoSkipEnding:true},new Set())).toBe(false);
+ expect(autoSkipAllowed(op,{autoSkipOpening:true,autoSkipEnding:false},new Set())).toBe(true);
+ expect(autoSkipAllowed(op,{autoSkipOpening:true,autoSkipEnding:true},new Set([segmentKey(op)]))).toBe(false);
  });
  it('unlocks timed-out commands without credit',()=>{
   const s=requestKodikSkip(initial(),op,2100);

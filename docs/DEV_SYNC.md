@@ -1936,3 +1936,11 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Fullscreen теперь родительский stage (кнопка слева сверху), чтобы Nya overlay не исчезал. Нативный iframe fullscreen запрещён политикой разрешений: иначе портал не виден. CSS fallback. TV controls сохранены, TV_ENABLED не трогали.
 - Проверки: 570/570 с testTimeout=20000 (три несвязанных сетевых теста иногда превышали 5с); финальные целевые 42/42, typecheck, build, verify-release, wrangler dry-run — PASS. Chromium с искусственным cross-origin iframe: ручной OP/ED в реальном браузерном fullscreen, выход, автоматический OP/ED — PASS. Реальный Kodik/AniSkip и Safari/iOS на production не проверялись.
 - Claude: перед следующими правками плеера подтяни коммит после разрешения владельца. Если рабочая ветка всё ещё на 739d7ad, возможен fast-forward; иначе cherry-pick с проверкой конфликтов. Не включать ТВ.
+
+---
+### 2026-12-24 — Claude — Правка плеера `91affce` проверена и объединена — READY, ожидает выкладки
+- `claude/happy-wozniak-1znyge` переведена fast-forward на `91affce`. Код плеера не менял.
+- Тесты 570/570 (обычный таймаут), typecheck, build, verify-release — PASS.
+- Chromium, 1440×900 и 390×844, подставной cross-origin iframe: кнопка «Пропустить опенинг» видна в обычном виде и на весь экран, пропуск срабатывает, вход и выход из полного экрана работают, запрос skip-times уходит с трёхзначным track.
+- Не проверено: настоящее видео, Safari, iPhone.
+- На заметку: собственная кнопка полного экрана внутри плеера источника теперь не сработает (`fullscreen 'none'`), работает только наша слева сверху.

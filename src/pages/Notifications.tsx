@@ -129,7 +129,7 @@ export default function Notifications() {
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {r.loading && !r.data ? <Skeleton h={240} r={14} /> : null}
       {r.data && !shown.length ? <div className="c2-empty"><I.bell size={24} /><b>Пока тихо</b><span>{group === 'all' ? 'Здесь появятся ответы, лайки, заявки в друзья, новые серии и достижения' : 'Таких уведомлений пока нет'}</span></div> : null}
-      <div className="col" style={{ gap: 22 }}>
+      <div className="col nt-list" style={{ gap: 22 }}>
         {groups.map(([label, list]) => (
           <section key={label} className="col" style={{ gap: 8 }}>
             <h2 className="nt-day">{label}</h2>
@@ -140,15 +140,15 @@ export default function Notifications() {
                 <article key={n.id} className={`nt ${k.cls}${n.seen ? '' : ' new'}`}>
                   <Link to={n.actor ? '/u/' + n.actor.handle : link} className="nt-ava" tabIndex={-1} aria-hidden="true">
                     {n.actor ? <Avatar a={n.actor} size={44} /> : n.anime ? <Poster src={n.anime.poster} alt="" style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover' }} /> : <span className="nt-sys">{k.icon({ size: 20 })}</span>}
-                    <span className="nt-ico">{k.icon({ size: 12 })}</span>
+                    {n.actor || n.anime ? <span className="nt-ico">{k.icon({ size: 12 })}</span> : null}
                   </Link>
                   <div className="grow col" style={{ gap: 6, minWidth: 0 }}>
                     <div className="row" style={{ gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 15 }}>
-                        {n.actor ? <Link to={'/u/' + n.actor.handle} style={{ fontWeight: 700 }}>{n.actor.displayName}</Link> : null} <span className="muted">{text(n)}</span>
-                        {n.comment ? <> · <Link to={link} className="nt-title">{n.comment.anime.title}</Link></> : null}
-                        {n.post && !n.comment ? <> · <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
-                        {n.anime && !n.comment ? <> · <Link to={link} className="nt-title">{n.anime.title}</Link></> : null}
+                        {n.actor ? <Link to={'/u/' + n.actor.handle} style={{ fontWeight: 700 }}>{n.actor.displayName}</Link> : null} <span className={n.actor ? 'muted' : 'nt-lead'}>{text(n)}</span>
+                        {n.comment ? <>: <Link to={link} className="nt-title">{n.comment.anime.title}</Link></> : null}
+                        {n.post && !n.comment ? <>: <Link to={link} className="nt-title">{n.post.title}</Link></> : null}
+                        {n.anime && !n.comment ? <>: <Link to={link} className="nt-title">{n.anime.title}</Link></> : null}
                       </span>
                       <span className="faint" style={{ fontSize: 12, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{ago(n.at)}</span>
                     </div>

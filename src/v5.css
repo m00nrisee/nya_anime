@@ -298,3 +298,17 @@ a.news-cover:hover img { transform: scale(1.02); }
 /* Галочка «я не бот» (Turnstile): фиксированная высота — форма не прыгает, пока виджет грузится */
 .human-check { min-height: 65px; display: flex; justify-content: center; }
 .human-check iframe { max-width: 100%; }
+
+/* Уведомления строками. Только эта страница: журнал и «Люди» используют те же классы и остаются карточками */
+.nt-list .nt { padding: 14px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.nt-list .nt::before { display: none; }
+.nt-list .nt:hover { background: rgb(var(--ink) / 3%); }
+.nt-list .nt.new .nt-title, .nt-list .nt.new b { color: var(--hi); }
+.nt-list .nt-sys { border-radius: 50%; background: var(--pill); }
+html[data-theme='light'] .nt-list .nt-sys { color: color-mix(in srgb, var(--k) 55%, #000); }
+.nt-list .nt-lead { display: inline-block; }
+.nt-list .nt-lead::first-letter { text-transform: uppercase; }
+.nt-list .nt-quote.reply { border: 0; border-radius: 10px; background: rgb(var(--ink) / 5%); }
+.nt-list .nt-unread { top: 20px; right: 40px; background: var(--accent); }
+.nt-list .nt-day { text-transform: none; letter-spacing: 0; }
+@media (max-width: 640px) { .nt-list .nt { padding: 12px 4px; } }

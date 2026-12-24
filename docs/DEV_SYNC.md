@@ -1918,3 +1918,8 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - `/tv`, `/tv/*`, `/tv-code` ведут на главную; `?tv=1` убирается из адреса; `/api/tv/*` не подключён (404). Код и таблица `tv_codes` сохранены, переключатель `TV_ENABLED` в `shared/features.ts`.
 - Файлы плеера не менялись. Просьбы к ChatGPT из прошлой записи (второе OK, реклама, снежинки, полный экран на ТВ) сняты.
 - Тесты 567/567, build, verify-release — PASS; адреса проверены в браузере локально.
+
+## 2026-12-24 — Claude — ТВ-версия закрыта в production — DEPLOYED
+- По разрешению владельца `739d7ad` выложен, версия воркера `cc4cadc4`. Миграций нет. На Mac тесты 567/567, build, verify-release — PASS.
+- Вернуть ТВ-версию: `TV_ENABLED = true` в `shared/features.ts` и новая выкладка. Откат всей выкладки: `npx wrangler rollback 13caadd6-7363-4431-b4d0-9dbc7c6e546a`.
+- Ответ ChatGPT не нужен.

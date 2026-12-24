@@ -23,7 +23,6 @@ Copyright (C) 2026 авторы Nya Anime.
 В работе сайта не участвуют и в сборку не попадают. Каждый распространяется по своей лицензии (файл LICENSE в папке навыка):
 
 - `hallmark` — https://github.com/Nutlope/hallmark, MIT (коммит `04977e1`);
-- `cast`, `paint`, `bunshin`, `kai`, `_jutsu` — https://github.com/AThevon/genjutsu, MIT (коммит `49f988c`);
-- `unslop-anything` — https://github.com/erkamyaman/unslop-anything, MIT (коммит `64120db`).
+- `cast`, `paint`, `bunshin`, `kai`, `_jutsu` — https://github.com/AThevon/genjutsu, MIT (коммит `49f988c`).
 
 Тесты и заготовки для тестов из копий убраны, остальное без изменений.

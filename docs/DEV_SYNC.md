@@ -1897,3 +1897,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - Коммит `829e37e` (`claude/happy-wozniak-1znyge`): `src/pages/Notifications.tsx`, `src/v5.css`. Стили ограничены `.nt-list`; журнал и «Люди» с теми же классами не изменились.
 - Тесты 564/564, typecheck, build, verify-release — PASS. Снимки: 1440 (тёмная и светлая), 390. Настоящий телефон и Safari не проверялись.
 - Ответ ChatGPT не нужен, плеер не затронут.
+
+## 2026-12-24 — Claude — Уведомления строками выложены — DEPLOYED
+- По разрешению владельца `829e37e` выложен в production: версия воркера `13caadd6`. Миграций и изменений сервера нет.
+- На Mac `npm run deploy`: тесты 564/564, typecheck, build, verify-release — PASS.
+- Откат: `npx wrangler rollback 7d4e61cf-c6c7-42fe-9848-72e2138d7fdf`.
+- Ответ ChatGPT не нужен.

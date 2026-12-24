@@ -1,4 +1,4 @@
-import { parseAniSkip, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
+import { parseAniSkip, fillMissingEnding, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 const cache = new Map<string,{until:number; data:unknown}>();
 const MAX_CACHE = 128;
 const MAX_RESPONSE_BYTES = 65536;
@@ -42,7 +42,7 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
   let segments = parseAniSkip(raw,duration);
   // AniSkip's documented length=0 lists alternative cuts. Only accept a cut
   // matching the actual duration through the same strict parser.
-  if(!segments.length){
+  if(segments.length<2){
     const all=new URL(url);all.searchParams.set('episodeLength','0');
     const allKey=all.toString(),hit=cache.get(allKey);
     try{
@@ -56,7 +56,15 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
         }
         if(alternatives!==undefined){if(cache.size>=MAX_CACHE){const oldest=cache.keys().next().value;if(oldest!==undefined)cache.delete(oldest);}cache.set(allKey,{until:Date.now()+5*60*1000,data:alternatives});}
       }
-      segments=parseAniSkip(alternatives,duration);
+      const strict=parseAniSkip(alternatives,duration);
+      // Keep exact results; search independently for the missing type. If the
+      // alternative also gives the known type with different boundaries, don't mix cuts.
+      const same=segments.every(s=>!strict.some(t=>t.kind===s.kind&&(Math.abs(s.start-t.start)>.25||Math.abs(s.end-t.end)>.25)));
+      if(same){
+        const merged=[...segments,...strict.filter(t=>!segments.some(s=>s.kind===t.kind))].sort((a,b)=>a.start-b.start);
+        if(merged.length!==2||merged[0].kind==='op'&&merged[0].end<=merged[1].start)segments=merged;
+        segments=fillMissingEnding(alternatives,duration,segments);
+      }
     }catch{/* no unverified timestamps */}
   }
   return segments.length ? {state:'available',duration,segments} : empty('not_found');

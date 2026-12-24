@@ -18,7 +18,7 @@ import {initialContentEvidence,observeRoomContent,roomContentReady,roomTransport
 import type {RoomState} from '../../shared/communityPlus';
 import {PlayerMoments} from './PlayerMoments';
 import {recordCommentPlayback} from '../lib/commentPlayback';
-import {TvPlayerStage,TvPlayerControls,useTvPlayerRemote} from './TvPlayerRemote';
+import {TvPlayerStage,TvPlayerControls,useTvPlayerRemote,useStageFullscreen} from './TvPlayerRemote';
 import {tvSeekTarget} from '../lib/tvPlayerRemote';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 type Source=Extract<PlaybackSource,{state:'available'}>;
@@ -33,6 +33,11 @@ const verifiedSegments=(times:SkipTimesResult|null,duration:number|null):readonl
 function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,autoStart,apiBase,onAutoStarted,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
  const frame=useRef<HTMLIFrameElement|null>(null);
  const tvRemote=useTvPlayerRemote();
+ const fullscreen=useStageFullscreen();
+ const [gesturePaused,setGesturePaused]=useState(false);
+ const gestureTimer=useRef<number|undefined>(undefined);
+ const clearGesture=()=>{if(gestureTimer.current!==undefined)window.clearTimeout(gestureTimer.current);gestureTimer.current=undefined;};
+ useEffect(()=>clearGesture,[]);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const observed=useRef(newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const [startOnLoad]=useState(autoStart);
@@ -88,6 +93,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    const event=decodeKodikMessage(e,frame.current?.contentWindow,source.origin,[source.origin]);if(!event)return;
    if(startPending.current&&(event.type==='started'||event.type==='play'||(event.type==='time'&&event.seconds>0)))stopAutoStart();
    const before=current.current;
+   if(event.type==='play'||event.type==='started'||event.type==='ended')setGesturePaused(false);
    const at=performance.now(),known=latestTimes.current,priorEvidence=contentEvidence.current;
    let next=event.type==='skip'&&known?.state==='available'&&before.duration!==null&&Math.abs(known.duration-before.duration)<=.25
     ?acceptKodikNativeSkip(before,event.label,known.segments,at):reduceKodikSession(before,event,at);
@@ -301,6 +307,10 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen">
    <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
+   {fullscreen&&!tvRemote&&!roomActive&&session.confirmed&&(session.playing&&session.anchor||gesturePaused&&!session.playing)&&!resumePending()&&!session.pendingSkip&&!session.endedEvent?<button type="button" className="watch-video-gesture" aria-label={(session.playing?'Пауза':'Воспроизвести')+'; двойной щелчок — во весь экран'}
+    onPointerEnter={e=>{if(e.pointerType==='mouse'&&document.activeElement===frame.current)e.currentTarget.focus({preventScroll:true});}}
+    onClick={e=>{clearGesture();const toggle=()=>{gestureTimer.current=undefined;if(latest.current.roomActive)return;if(current.current.playing){setGesturePaused(true);send({method:'pause'});}else{setGesturePaused(false);send({method:'play'});}};if(e.detail===0){toggle();return;}if(e.detail===1)gestureTimer.current=window.setTimeout(toggle,420);}}
+    onDoubleClick={e=>{e.preventDefault();clearGesture();fullscreen();}}/>:null}
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive&&!tvRemote?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
    {manualSegment&&!tvRemote?<button type="button" className="watch-skip-overlay" onClick={()=>manualSkip(manualSegment)}>{manualSegment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} <span aria-hidden="true">»</span></button>:null}

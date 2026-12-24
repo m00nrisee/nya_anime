@@ -35,6 +35,27 @@ export function parseAniSkip(input: unknown, duration: number): SkipSegment[] {
   return result;
 }
 
+/** AniSkip sometimes records a cut ending at the credits (no after-credits scene).
+ * Keep the exact opening as evidence of the full cut. Accept only a unique, terminal
+ * ending from a shorter recording of the same episode; never jump to the full video's end. */
+export function fillMissingEnding(input:unknown,duration:number,exact:readonly SkipSegment[]):SkipSegment[]{
+  if(exact.length!==1||exact[0].kind!=='op'||!validVideoDuration(duration)||!record(input)||input.found!==true||!Array.isArray(input.results))return [...exact];
+  const op=exact[0],candidates:SkipSegment[]=[];
+  for(const row of input.results){
+    if(!record(row)||row.skipType!=='ed'||!validVideoDuration(row.episodeLength)||!record(row.interval))continue;
+    const length=row.episodeLength,delta=duration-length;
+    const {startTime:start,endTime:end}=row.interval;
+    // Up to a minute of extra post-credit material, no shifted timestamps.
+    if(delta<=1.5||delta>60||typeof start!=='number'||typeof end!=='number'||!Number.isFinite(start)||!Number.isFinite(end)||
+      Math.abs(end-length)>1||start<duration*.8||start<op.end||end>duration||end-start<2||end-start>180)continue;
+    candidates.push({kind:'ed',start,end});
+  }
+  if(!candidates.length)return [...exact];
+  const first=candidates[0];
+  if(candidates.some(s=>Math.abs(s.start-first.start)>.25||Math.abs(s.end-first.end)>.25))return [...exact];
+  return [op,first];
+}
+
 /** Кнопка существует только внутри сегмента и не перематывает назад. */
 export function activeSkipSegment(position: number, duration: number, segments: readonly SkipSegment[]): SkipSegment | null {
   if (!validVideoDuration(duration) || !Number.isFinite(position) || position < 0 || position >= duration) return null;

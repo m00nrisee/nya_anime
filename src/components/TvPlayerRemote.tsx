@@ -4,6 +4,8 @@ import { tvPlayerKey, TV_SEEK_SECONDS } from '../lib/tvPlayerRemote';
 
 type Remote = { expanded: boolean; toggleFullscreen: () => void; back: () => void };
 const RemoteContext = createContext<Remote | null>(null);
+const StageFullscreenContext = createContext<(() => void) | null>(null);
+export const useStageFullscreen = () => useContext(StageFullscreenContext);
 export const useTvPlayerRemote = () => useContext(RemoteContext);
 
 function focusPlay(root: HTMLElement | null) {
@@ -15,7 +17,8 @@ function focusPlay(root: HTMLElement | null) {
 export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; ready: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const wanted = useRef(false), nativeActive = useRef(false);
+  const wanted = useRef(false), nativeActive = useRef(false), hovered = useRef(false);
+  const readyRef = useRef(ready); readyRef.current = ready;
   const navigate = useNavigate();
 
   function close() {
@@ -61,6 +64,12 @@ export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; 
       }
     };
     const escape = (event: KeyboardEvent) => {
+      const target=event.target;
+      if (!enabled && !event.defaultPrevented && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.code==='KeyF' &&
+          (readyRef.current || wanted.current) && (hovered.current || root.current?.contains(document.activeElement)) &&
+          !(target instanceof HTMLElement && (target.matches('input, textarea, select, [role="textbox"]') || target.isContentEditable))) {
+        event.preventDefault(); toggleFullscreen(); return;
+      }
       if (!enabled && wanted.current && event.key === 'Escape' && !document.fullscreenElement) {
         event.preventDefault(); close();
       }
@@ -94,15 +103,15 @@ export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; 
     e.preventDefault(); e.stopPropagation();
     if (!e.repeat) back();
   }
-  return <RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
+  return <StageFullscreenContext.Provider value={enabled ? null : toggleFullscreen}><RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
     <div ref={root} className={'watch-stage' + (enabled ? ' tv-player-stage' : '') + (expanded ? ' watch-player-expanded' : '') + (enabled && expanded ? ' tv-player-expanded' : '')}
-      tabIndex={enabled ? -1 : undefined} onKeyDown={enabled ? onKey : undefined}>
+      tabIndex={-1} onKeyDown={enabled ? onKey : undefined} onPointerEnter={()=>{hovered.current=true;}} onPointerLeave={()=>{hovered.current=false;}}>
       {children}
       {!enabled && (ready || expanded) ? <button type="button" className="watch-fullscreen-toggle" aria-label={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} title={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} onClick={toggleFullscreen}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? 'M9 3v6H3 M15 3v6h6 M21 15h-6v6 M3 15h6v6' : 'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6'}/></svg>
       </button> : null}
     </div>
-  </RemoteContext.Provider>;
+  </RemoteContext.Provider></StageFullscreenContext.Provider>;
 }
 
 export function TvPlayerControls({ playing, canSeek, onToggle, onSeek, onNext, onRetry, onRestart }: {

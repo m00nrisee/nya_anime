@@ -57,6 +57,16 @@ describe('worker API smoke', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({state:'disabled',duration:0,segments:[]});
   });
+  it('accepts multi-digit provider track IDs before checking skip configuration',async()=>{
+    for(const track of ['7','610','1234567890']){
+      const res=await request('/api/playback/public-skip-times/111?episode=1&duration=1400&track='+track);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({state:'disabled',duration:1400,segments:[]});
+    }
+    for(const track of ['0','01','610x','12345678901']){
+      expect((await request('/api/playback/public-skip-times/111?episode=1&duration=1400&track='+track)).status).toBe(400);
+    }
+  });
   it('rejects invalid watch marker IDs without DB lookup', async () => {
     expect((await request('/api/anime/not-a-number/watch-markers')).status).toBe(400);
   });

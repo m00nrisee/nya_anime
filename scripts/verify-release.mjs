@@ -11,15 +11,13 @@ for (const name of js) {
 }
 console.log('Production assets: local-only playback routes excluded (' + js.length + ' JS files).');
 
-// Native player fullscreen stays enabled on desktop. TV mode uses the parent stage
-// so that remote keys remain outside the cross-origin iframe.
+// Fullscreen must include site-owned skip controls, not just the cross-origin iframe.
 const player = readFileSync(new URL('../src/components/KodikPreview.tsx', import.meta.url), 'utf8');
+const stage = readFileSync(new URL('../src/components/TvPlayerRemote.tsx', import.meta.url), 'utf8');
 const frame = player.match(/<iframe\b[^>]*className="kodik-preview-frame"[^>]*\/>/)?.[0];
-if (!frame || !frame.includes("allow={tvRemote?'autoplay; picture-in-picture':'autoplay; fullscreen; picture-in-picture'}") ||
-    !frame.includes('allowFullScreen={!tvRemote}') || !frame.includes('tabIndex={tvRemote?-1:undefined}')) {
-  throw new Error('Kodik iframe must retain native fullscreen on desktop, with parent-only fullscreen and focus on TV');
+if (!frame || !frame.includes("fullscreen 'none'") || frame.includes('allowFullScreen') ||
+    !frame.includes('tabIndex={tvRemote?-1:undefined}') || !frame.includes('sandbox="allow-scripts allow-same-origin allow-presentation"') ||
+    !stage.includes('requestFullscreen()') || !player.includes('watch-skip-overlay')) {
+  throw new Error('Kodik fullscreen must keep the parent controls and iframe sandbox');
 }
-if (player.includes('watch-fullscreen-toggle') || player.includes('requestFullscreen(')) {
-  throw new Error('Duplicate fullscreen control in Kodik player');
-}
-console.log('Native Kodik fullscreen (desktop) and parent remote fullscreen (TV): OK.');
+console.log('Parent player fullscreen and skip controls: OK.');

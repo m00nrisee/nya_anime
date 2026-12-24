@@ -12,7 +12,7 @@ function focusPlay(root: HTMLElement | null) {
 }
 
 /** Stable across episode/track changes: the fullscreen element is not the keyed iframe. */
-export function TvPlayerStage({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function TvPlayerStage({ enabled, ready, children }: { enabled: boolean; ready: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const wanted = useRef(false), nativeActive = useRef(false);
@@ -22,16 +22,16 @@ export function TvPlayerStage({ enabled, children }: { enabled: boolean; childre
     wanted.current = false;
     setExpanded(false);
     if (root.current && document.fullscreenElement === root.current) void document.exitFullscreen?.().catch(() => {});
-    focusPlay(root.current);
+    if (enabled) focusPlay(root.current);
   }
   function toggleFullscreen() {
     if (wanted.current) { close(); return; }
     const el = root.current;
     if (!el) return;
     wanted.current = true;
-    // CSS fullscreen is an intentional fallback for TV browsers without the API.
+    // CSS fullscreen is an intentional fallback for browsers without the API.
     setExpanded(true);
-    focusPlay(el);
+    if (enabled) focusPlay(el);
     if (el.requestFullscreen) {
       try {
         void el.requestFullscreen().then(() => {
@@ -45,32 +45,38 @@ export function TvPlayerStage({ enabled, children }: { enabled: boolean; childre
     else navigate('/tv');
   }
   useEffect(() => {
-    if (!enabled) return;
     const el = root.current;
     setExpanded(false);
-    focusPlay(el);
+    if (enabled) focusPlay(el);
     const changed = () => {
       if (document.fullscreenElement === el) {
         nativeActive.current = true;
         if (!wanted.current) void document.exitFullscreen?.().catch(() => {});
-        else focusPlay(el);
+        else if (enabled) focusPlay(el);
       } else if (nativeActive.current) {
         nativeActive.current = false;
         wanted.current = false;
         setExpanded(false);
-        focusPlay(el);
+        if (enabled) focusPlay(el);
+      }
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (!enabled && wanted.current && event.key === 'Escape' && !document.fullscreenElement) {
+        event.preventDefault(); close();
       }
     };
     document.addEventListener('fullscreenchange', changed);
+    document.addEventListener('keydown', escape);
     return () => {
       wanted.current = false;
       nativeActive.current = false;
       document.removeEventListener('fullscreenchange', changed);
+      document.removeEventListener('keydown', escape);
       if (el && document.fullscreenElement === el) void document.exitFullscreen?.().catch(() => {});
     };
   }, [enabled]);
   useEffect(() => {
-    if (!enabled || !expanded) return;
+    if (!expanded) return;
     const old = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = old; };
@@ -89,9 +95,12 @@ export function TvPlayerStage({ enabled, children }: { enabled: boolean; childre
     if (!e.repeat) back();
   }
   return <RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
-    <div ref={root} className={'watch-stage' + (enabled ? ' tv-player-stage' : '') + (enabled && expanded ? ' tv-player-expanded' : '')}
+    <div ref={root} className={'watch-stage' + (enabled ? ' tv-player-stage' : '') + (expanded ? ' watch-player-expanded' : '') + (enabled && expanded ? ' tv-player-expanded' : '')}
       tabIndex={enabled ? -1 : undefined} onKeyDown={enabled ? onKey : undefined}>
       {children}
+      {!enabled && (ready || expanded) ? <button type="button" className="watch-fullscreen-toggle" aria-label={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} title={expanded ? 'Выйти из полноэкранного режима' : 'Во весь экран (Nya Anime)'} onClick={toggleFullscreen}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? 'M9 3v6H3 M15 3v6h6 M21 15h-6v6 M3 15h6v6' : 'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6'}/></svg>
+      </button> : null}
     </div>
   </RemoteContext.Provider>;
 }

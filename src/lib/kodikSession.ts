@@ -11,10 +11,12 @@ export function newKodikSession(selection:SessionSelection):KodikSession{
  return {selection,confirmed:false,playing:false,speed:1,duration:null,checkpoint:null,anchor:null,ended:false,endedEvent:false,pendingSkip:null};
 }
 /** Caller only invokes for an explicit user click on a duration-matched segment. No credit until actual seek and following tick. */
-export function requestKodikSkip(s:KodikSession,segment:SkipSegment,at:number):KodikSession{
- if(!s.confirmed||!s.playing||s.duration===null||!s.anchor||!Number.isFinite(at)||at<s.anchor.at||at-s.anchor.at>2200||s.pendingSkip)return s;
- const active=activeSkipSegment(s.anchor.position,s.duration,[segment]);if(!active)return s;
- return {...s,anchor:null,pendingSkip:{from:s.anchor.position,segment:active,requestedAt:at,acknowledged:false}};
+export function requestKodikSkip(s:KodikSession,segment:SkipSegment,at:number,manual=false):KodikSession{
+ if(!s.confirmed||s.duration===null||!Number.isFinite(at)||s.pendingSkip||s.endedEvent)return s;
+ const position=s.playing&&s.anchor&&at>=s.anchor.at&&at-s.anchor.at<=2200?s.anchor.position:manual&&!s.playing?s.checkpoint?.position:null;
+ if(position==null)return s;
+ const active=activeSkipSegment(position,s.duration,[segment]);if(!active)return s;
+ return {...s,anchor:null,pendingSkip:{from:position,segment:active,requestedAt:at,acknowledged:false}};
 }
 /** A missing provider acknowledgement must not leave the controls locked. */
 export function acceptKodikNativeSkip(s:KodikSession,label:string,segments:readonly SkipSegment[],at:number):KodikSession{
@@ -50,10 +52,11 @@ export function reduceKodikSession(s:KodikSession,e:KodikEvent,at:number):KodikS
  case 'episode':{
   const match=e.trackId===s.selection.trackId&&((e.episode===s.selection.episode&&e.season===s.selection.season)||(s.selection.singleEpisode&&e.episode===null&&e.season===null));
   if(!match)return newKodikSession(s.selection);
-  return {...clear,confirmed:true};
+  return s.confirmed?{...s,pendingSkip:pending}:{...clear,confirmed:true};
  }
  case 'duration':{
   if(!Number.isFinite(e.seconds)||e.seconds<=0)return s;
+  if(s.duration===e.seconds)return {...s,pendingSkip:pending};
   const changed=s.duration!==null&&Math.abs(s.duration-e.seconds)>1;
   return {...clear,duration:e.seconds,checkpoint:changed?null:s.checkpoint,ended:changed?false:s.ended,endedEvent:changed?false:s.endedEvent};
  }

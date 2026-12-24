@@ -54,5 +54,5 @@ export async function lookupPlaybackSkipTimes(source:Source,malId:number|null|un
  }catch{/* Provider metadata is optional; no alternate hosts or credentials. */}
  const segments=parseMetadata(metadata,duration);
  if(segments.length)return {state:'available',duration,segments};
- return malId?lookupAniSkip(malId,source.episode,duration):{state:'not_found',duration,segments:[]};
+ return malId?lookupAniSkip(malId,source.episode,duration,fetcher):{state:'not_found',duration,segments:[]};
 }

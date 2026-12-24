@@ -5,7 +5,7 @@ import type {PlaybackCatalog} from '../../shared/playback';
 import type {PlaybackSource} from '../../shared/playbackSource';
 import {creditFinalSeconds,remainingStorySeconds,NEXT_EPISODE_SECONDS,type PlaybackCheckpoint} from '../../shared/playbackProgress';
 import type {PlayerPreferences} from '../../shared/playerPreferences';
-import {validVideoDuration,type SkipTimesResult,type SkipSegment} from '../../shared/skipTimes';
+import {activeSkipSegment,validVideoDuration,type SkipTimesResult,type SkipSegment} from '../../shared/skipTimes';
 import {api,ApiError} from '../lib/api';
 import {parseKodikResume} from '../../shared/kodikResume';
 import {decodeKodikMessage,encodeKodikCommand,type KodikCommand} from '../lib/kodikMessages';
@@ -245,6 +245,21 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   return()=>window.clearTimeout(timer);
  },[requestedAt]);
  const duration=session.duration;
+ const skipAllowed=(s:typeof session,at:number)=>{
+  const ctx=latest.current;
+  return s.confirmed&&!s.endedEvent&&!s.pendingSkip&&!resumePending()&&(!ctx.roomActive||!!(ctx.room?.room.host&&ctx.room.room.state.playing&&roomContentReady(contentEvidence.current,at)&&!roomPending.current));
+ };
+ const manualSegment=skipAllowed(session,performance.now())&&duration!==null&&session.checkpoint?activeSkipSegment(session.checkpoint.position,duration,verifiedSegments(times,duration)):null;
+ function manualSkip(segment:SkipSegment){
+  const s=current.current,at=performance.now();
+  if(!skipAllowed(s,at)||s.duration===null||!s.checkpoint)return;
+  const active=activeSkipSegment(s.checkpoint.position,s.duration,verifiedSegments(latestTimes.current,s.duration));
+  if(!active||active.kind!==segment.kind||active.start!==segment.start||active.end!==segment.end)return;
+  const requested=requestKodikSkip(s,active,at,true);if(requested===s)return;
+  attempted.current.add(active.kind+':'+active.start+':'+active.end);
+  current.current=requested;observed.current=requestKodikSkip(observed.current,active,at,true);setSession(requested);
+  send({method:'seek',seconds:active.end});
+ }
  const nextReady=(!roomActive||room?.room.host&&room.room.state.playing&&roomContentMatches(contentEvidence.current,session)&&contentEvidence.current.stable)&&canAdvance&&!resumePending()&&session.confirmed&&!session.endedEvent&&!session.pendingSkip&&!!session.checkpoint&&duration!==null&&session.checkpoint.position<duration&&remainingStorySeconds(session.checkpoint.position,duration,verifiedSegments(times,duration))<=NEXT_EPISODE_SECONDS;
  const embedUrl=new URL(source.url);embedUrl.searchParams.set('hide_selectors','true');
  useEffect(()=>{
@@ -285,9 +300,10 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  }
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen">
-   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow={tvRemote?'autoplay; picture-in-picture':'autoplay; fullscreen; picture-in-picture'} allowFullScreen={!tvRemote} tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
+   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive&&!tvRemote?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
+   {manualSegment&&!tvRemote?<button type="button" className="watch-skip-overlay" onClick={()=>manualSkip(manualSegment)}>{manualSegment.kind==='op'?'Пропустить опенинг':'Пропустить эндинг'} <span aria-hidden="true">»</span></button>:null}
    {nextReady&&!tvRemote?<button type="button" className="watch-next-overlay" onClick={advanceNext}>Следующая серия →</button>:null}
   </div>
   {tvRemote?<TvPlayerControls playing={session.playing} canSeek={session.confirmed&&duration!==null&&!!session.checkpoint&&!session.pendingSkip&&!resumePending()&&!session.endedEvent} onToggle={tvToggle} onSeek={tvSeek} onNext={nextReady?advanceNext:undefined} onRetry={resumeFailed?retryResume:undefined} onRestart={resumeFailed&&savedPending.current?restartResume:undefined}/>:null}
@@ -403,7 +419,7 @@ export function KodikPreview({tvMode=false,animeId,episode,prefs,onPrefs,nextEpi
    </div>
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
-  <TvPlayerStage enabled={tvMode&&!roomActive}>
+  <TvPlayerStage enabled={tvMode&&!roomActive} ready={!!show}>
   {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>

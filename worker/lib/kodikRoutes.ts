@@ -160,7 +160,7 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
 // Source-bound timestamps: same authorization as playback, including guest public playback.
 router.get(path('skip-times/:id'),async(req,{env,url},{id})=>{
  const duration=Number(url.searchParams.get('duration')),ep=Number(url.searchParams.get('episode')),track=url.searchParams.get('track')??'';
- if(!validVideoDuration(duration)||!posInt(ep)||ep>100000||!/^[1-9]\\d{0,9}$/.test(track))throw bad('Некорректные параметры таймкодов');
+ if(!validVideoDuration(duration)||!posInt(ep)||ep>100000||!/^[1-9]\d{0,9}$/.test(track))throw bad('Некорректные параметры таймкодов');
  const empty=(state:'disabled'|'unavailable')=>json({state,duration,segments:[]});
  if(!skipEnabled(env))return empty('disabled');
  const pub=publicMode?await publicAnime(req,env,url,id):null;

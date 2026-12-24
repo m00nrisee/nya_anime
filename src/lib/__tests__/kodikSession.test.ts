@@ -33,6 +33,15 @@ describe('explicit skip and exact-source resume',()=>{
   const ack=run([[{type:'seek',seconds:20},2300]],s);expect(ack.checkpoint?.approvedSkips).toBeUndefined();
   const done=run([[time(20),3000]],ack);expect(done.checkpoint?.approvedSkips).toEqual([[2,20]]);expect(done.checkpoint?.covered).toBe(1);
  });
+ it('allows a manual skip while paused and retains acknowledgement through repeated metadata',()=>{
+  const paused=run([[{type:'pause'},2100]],initial());
+  expect(requestKodikSkip(paused,op,5000)).toBe(paused);
+  const pending=requestKodikSkip(paused,op,5000,true);
+  expect(pending.pendingSkip?.from).toBe(2);
+  const done=run([[identity,5100],[{type:'duration',seconds:100},5200],[{type:'seek',seconds:20},5300],[time(20),5400]],pending);
+  expect(done.checkpoint?.approvedSkips).toEqual([[2,20]]);
+  expect(done.playing).toBe(false);
+ });
  it('rejects stale clicks, skipped seek event, failed seek, and late acknowledgement',()=>{
   const start=initial();
   expect(requestKodikSkip(start,op,5000)).toBe(start);

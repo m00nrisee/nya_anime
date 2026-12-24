@@ -24,3 +24,16 @@ it('reuses source metadata when client duration varies, while validating ranges 
  expect((await lookupPlaybackSkipTimes(selected,null,1290,'https://nyani.uk',f)).state).toBe('not_found');
  expect(f).toHaveBeenCalledTimes(1);
 });
+
+it('uses AniSkip for the same episode and duration when provider has no timing pair',async()=>{
+ const selected={...source,url:'https://kodikplayer.com/seria/125/abc/720p'};
+ const f=vi.fn(async(input:RequestInfo|URL)=>{
+  const url=new URL(String(input));
+  if(url.origin===selected.origin)return new Response('<html></html>',{headers:{'content-type':'text/html'}});
+  expect(url.origin).toBe('https://api.aniskip.com');
+  expect(url.pathname).toBe('/v2/skip-times/55512/220');
+  return Response.json({found:true,results:[{skipType:'op',episodeLength:1359,interval:{startTime:30,endTime:110}},{skipType:'ed',episodeLength:1359,interval:{startTime:1250,endTime:1350}}]});
+ }) as unknown as typeof fetch;
+ expect(await lookupPlaybackSkipTimes(selected,55512,1359,'https://nyani.uk',f)).toEqual({state:'available',duration:1359,segments:[{kind:'op',start:30,end:110},{kind:'ed',start:1250,end:1350}]});
+ expect(f).toHaveBeenCalledTimes(2);
+});

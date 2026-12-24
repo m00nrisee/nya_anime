@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1 } from '../test/d1';
 import { normTvCode, newTvCode } from './tvRoutes';
 
+// Сейчас ТВ-версия закрыта; здесь проверяем, что сам вход по коду исправен
+vi.mock('../../shared/features', () => ({ TV_ENABLED: true }));
+
 const { default: worker } = await import('../index');
 
 let D1: ReturnType<typeof createD1>;

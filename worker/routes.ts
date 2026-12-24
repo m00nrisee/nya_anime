@@ -1,4 +1,5 @@
 import { registerTvRoutes } from './lib/tvRoutes';
+import { TV_ENABLED } from '../shared/features';
 import { checkHuman } from './lib/turnstile';
 import { registerKodikRoutes } from './lib/kodikRoutes';
 import { registerSocialRoutes } from './lib/socialRoutes';
@@ -71,7 +72,7 @@ registerPostRoutes(router);
 registerImportRoutes(router);
 registerUsageRoutes(router);
 registerSecurityRoutes(router);
-registerTvRoutes(router);
+if (TV_ENABLED) registerTvRoutes(router);
 registerDesignRoutes(router);
 registerShikimoriRoutes(router);
 registerEmailRoutes(router);

@@ -9,6 +9,7 @@ import { Hotkeys } from './components/Hotkeys';
 import { SiteFooter } from './components/SiteFooter';
 import { SectionLayout } from './components/SectionRail';
 import { useAuth } from './lib/auth';
+import { TV_ENABLED } from '../shared/features';
 import { setWelcome, useWelcomePending } from './lib/welcome';
 import Home from './pages/Home';
 
@@ -61,8 +62,8 @@ const Celebration = lazy(() => import('./components/Celebration'));
 const Cemetery = lazy(() => import('./pages/Cemetery'));
 const CharWeek = lazy(() => import('./pages/CharWeek'));
 const Collections = lazy(() => import('./pages/Collections'));
-const TvApp = lazy(() => import('./tv/TvApp'));
-const TvCode = lazy(() => import('./pages/TvCode'));
+const TvApp = TV_ENABLED ? lazy(() => import('./tv/TvApp')) : null;
+const TvCode = TV_ENABLED ? lazy(() => import('./pages/TvCode')) : null;
 const CollectionPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionPage })));
 
 /** Страница только для вошедших: гостя отправляем на вход и возвращаем обратно. */
@@ -107,7 +108,13 @@ export default function App() {
     return () => window.clearInterval(tick);
   }, [loc.pathname, loc.hash]);
   // ТВ-версия — свой интерфейс для пульта, без шапки и подвала сайта
-  if (/^\/tv(\/|$)/.test(loc.pathname)) return <Suspense fallback={null}><Routes><Route path="/tv/*" element={<TvApp key={lang} />} /></Routes></Suspense>;
+  if (!TV_ENABLED) {
+    // Закрыта: старые ссылки ведут на обычный сайт
+    if (/^\/tv(-code)?(\/|$)/.test(loc.pathname)) return <Navigate to="/" replace />;
+    const q = new URLSearchParams(loc.search);
+    if (q.has('tv')) { q.delete('tv'); return <Navigate to={{ pathname: loc.pathname, search: q.toString(), hash: loc.hash }} replace />; }
+  }
+  if (TvApp && /^\/tv(\/|$)/.test(loc.pathname)) return <Suspense fallback={null}><Routes><Route path="/tv/*" element={<TvApp key={lang} />} /></Routes></Suspense>;
   return (
     <Fragment key={lang}>
       <Header />
@@ -171,7 +178,7 @@ export default function App() {
           <Route path="/collections/:id" element={<Private><CollectionPage /></Private>} />
           <Route path="/reports" element={<Private><Reports /></Private>} />
           <Route path="/settings" element={<Private><Settings /></Private>} />
-          <Route path="/tv-code" element={<Private><TvCode /></Private>} />
+          {TvCode ? <Route path="/tv-code" element={<Private><TvCode /></Private>} /> : null}
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
           <Route path="/verify-email" element={<VerifyEmail />} />

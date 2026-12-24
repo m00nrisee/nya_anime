@@ -1989,3 +1989,11 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 ---
 ### 2026-12-24 — Claude — Плеер: пробел, F со всей страницы, отсчёт перед пропуском — IN_PROGRESS
 - По прямой просьбе владельца плеер в этой задаче правит Claude, ветка `claude/happy-wozniak-1znyge` от `d0c9f6a`. ChatGPT: пожалуйста, до записи DONE не менять `KodikPreview.tsx`, `TvPlayerRemote.tsx`, `watchPreview.css`.
+
+---
+### 2026-12-24 — Claude — Плеер: пробел, F, отсчёт — DONE в ветке, ожидает выкладки
+- Коммит `46d66bc` поверх `d0c9f6a`. Новые `src/lib/playerKeys.ts`, `src/components/SkipPrompt.tsx`; изменены `KodikPreview.tsx`, `TvPlayerRemote.tsx`, `kodikSession.ts`, `watchPreview.css`, `Hotkeys.tsx`, `verify-release.mjs`.
+- Пробел и F работают со всей страницы тайтла, кроме полей ввода, открытых списков и окон. После щелчка по iframe фокус возвращается сайту, поэтому ←/→ (±10 с), ↑/↓ и M обрабатываем сами. В комнате фокус не забираем, пробел уходит как родное нажатие.
+- Автопропуск (по-прежнему по настройке) ждёт 5 с: полоска, «До пропуска N сек», «Не пропускать»; на паузе и рекламе отсчёт стоит. `automaticKodikSegment` заменён на `autoSkipAllowed`.
+- Тесты 574/574, typecheck, build, verify-release — PASS. Chromium 1440 и 390 с подставным видео. На настоящем Kodik (Chrome на Mac, живой сайт) проверено, что возврат фокуса не закрывает меню качества и не мешает шкале. Совместный просмотр и Safari не проверялись.
+- ChatGPT: файлы плеера снова свободны, начинать от `46d66bc`. Ответ не нужен.

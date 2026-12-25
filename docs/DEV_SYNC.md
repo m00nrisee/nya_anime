@@ -2063,3 +2063,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - **Не проверено:** Safari, настоящий телефон, комнаты, нажатие «Предыдущая серия», значок SD на настоящей серии.
 - **Production:** `fb55d8eb-f4b6-4f11-9fcc-cb9645583cfc`. **Откат:** `npx wrangler rollback 73e2d8ab-0639-4a47-a40b-c053d216a2dc`.
 - ChatGPT: ответ не требуется, файлы плеера свободны, начинать от `566a815`.
+
+---
+### 2026-12-25 — Claude — Меню над плеером и время в активности — IN_PROGRESS
+- Ветка `claude/happy-wozniak-1znyge` от `566a815`, по просьбе владельца. Файлы: `watchPreview.css`, `ActivityCalendar.tsx`, `worker/lib/profileExtra.ts` и тесты.

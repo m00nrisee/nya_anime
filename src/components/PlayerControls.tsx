@@ -29,6 +29,16 @@ const Step = ({ ahead }: { ahead?: boolean }) => <svg viewBox="0 0 24 24" width=
   <path d={ahead ? PATHS.ahead : PATHS.back} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   <text x="12" y="16.4" textAnchor="middle" fontSize="7.4" fontWeight="700" fill="currentColor">10</text>
 </svg>;
+/** Лучшее доступное качество серии: какое включено сейчас, источник не сообщает. */
+export type PlayerQuality = 'HD' | 'SD' | null;
+const QUALITY = {
+  HD: 'M6.9 9.3v5.4 M10.7 9.3v5.4 M6.9 12h3.8 M13.7 9.3v5.4h1.1a2.7 2.7 0 0 0 0-5.4z',
+  SD: 'M10.6 10.3c-.4-.65-1-1-1.8-1-1 0-1.8.5-1.8 1.35 0 1.9 3.8.8 3.8 2.7 0 .85-.9 1.35-1.9 1.35-.9 0-1.6-.35-2-1 M13.7 9.3v5.4h1.1a2.7 2.7 0 0 0 0-5.4z',
+  none: 'M8 14.2v-1.4 M12 14.2v-2.9 M16 14.2V9.8',
+};
+const Quality = ({ best }: { best: PlayerQuality }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <rect x="2.6" y="5.6" width="18.8" height="12.8" rx="3" /><path d={QUALITY[best ?? 'none']} />
+</svg>;
 const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) =>
   <button type="button" role="switch" aria-checked={on} className="np-switch" onClick={() => onChange(!on)}><span>{label}</span><i aria-hidden="true" /></button>;
 
@@ -36,8 +46,8 @@ export type PlayerSignal = { id: number; text: string; side?: 'left' | 'right'; 
 export type PlayerTitle = { anime: string; episode: number; name?: string };
 
 /** Управление Nya поверх чужого iframe. Показывается только пока идёт сама серия: на рекламе слой снимается целиком. */
-export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, title, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onPrevious, onNext, onQuality }: {
-  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean; title: PlayerTitle;
+export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, title, quality, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onPrevious, onNext, onQuality }: {
+  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean; title: PlayerTitle; quality: PlayerQuality;
   onToggle: () => void; onSeek: (point: number) => void; onStep: (direction: -1 | 1) => void; onVolume: (v: number) => void; onMute: () => void; onRate: (r: number) => void;
   onPrefs: (p: Partial<PlayerPreferences>) => void; onFullscreen: () => void; onPrevious?: () => void; onNext?: () => void; onQuality: () => void;
 }) {
@@ -74,7 +84,7 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
   const percent = (n: number) => 100 * n / duration + '%';
   const silent = prefs.muted || prefs.volume === 0;
 
-  return <div className={'np' + (shown ? ' on' : '')}
+  return <div className={'np' + (shown ? ' on' : '') + (playing ? '' : ' paused')}
     onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
     onPointerLeave={(e) => { if (e.pointerType === 'mouse' && drag === null) wake(350); }}
     onFocus={(e) => { if (e.target.matches(':focus-visible')) wake(6000); }}>
@@ -82,7 +92,6 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
       onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); tap(e.clientX - r.left, r.width); }} />
     <i className="np-shade" aria-hidden="true" />
     {signal ? <div key={signal.id} className={'np-signal' + (signal.side ? ' ' + signal.side : '') + (signal.icon ? ' round' : '')} role="status">{signal.icon ? <><Icon solid={PATHS[signal.icon]} /><span className="sr-only">{signal.text}</span></> : signal.text}</div> : null}
-    <button type="button" className="np-quality" onClick={onQuality}>Качество</button>
     <div className="np-bar">
       <div className={'np-head' + (tip === null ? '' : tip > duration * 0.8 ? ' tip-end' : tip < duration * 0.5 ? ' tip-start' : '')}>
         <div className="np-title"><strong>{title.episode} серия{title.name ? <> <i>·</i> {title.name}</> : null}</strong><span>{title.anime}</span></div>
@@ -113,6 +122,7 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
           <button type="button" className="np-btn" aria-label="Следующая серия" title="Следующая серия" disabled={!onNext} onClick={onNext}><Icon solid={PATHS.next} line={PATHS.nextLine} /></button>
         </div>
         <div className="np-side np-end">
+          <button type="button" className="np-btn" aria-label={'Качество' + (quality ? ', доступно ' + quality : '')} title="Качество" onClick={onQuality}><Quality best={quality} /></button>
           <button type="button" className="np-btn" aria-label="Настройки плеера" title="Настройки" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><Icon line={PATHS.gear} /></button>
           <button type="button" className="np-btn" aria-label={expanded ? 'Выйти из полного экрана' : 'Во весь экран'} title={(expanded ? 'Выйти из полного экрана' : 'Во весь экран') + ' (F)'} onClick={onFullscreen}><Icon line={expanded ? PATHS.small : PATHS.full} /></button>
         </div>

@@ -63,18 +63,10 @@ describe('сообщество+', () => {
     expect((await call('/api/anime/5/comments', { method: 'POST', as: a.tok, body: { body: 'плохой', episode: 1, timecode: -5 } })).status).toBe(400);
   });
 
-  it('реакции к моменту: только просмотренные серии, сводка по моменту', async () => {
-    const a = user('alice'), b = user('bob');
-    D1.db.prepare("INSERT INTO entries (user_id, anime_id, status, episode, title, url, updated_at) VALUES (?, 5, 'watching', 4, 'T', 'a-5', ?)").run(a.id, NOW);
-    D1.db.prepare("INSERT INTO entries (user_id, anime_id, status, episode, title, url, updated_at) VALUES (?, 5, 'completed', 12, 'T', 'a-5', ?)").run(b.id, NOW);
-    expect((await call('/api/anime/5/moments', { method: 'PUT', as: a.tok, body: { episode: 7, sec: 100, emoji: '😭' } })).status).toBe(403);
-    expect((await call('/api/anime/5/moments', { method: 'PUT', as: a.tok, body: { episode: 3, sec: 104, emoji: '😭' } })).data.sec).toBe(100);
-    await call('/api/anime/5/moments', { method: 'PUT', as: b.tok, body: { episode: 3, sec: 101, emoji: '😭' } });
-    expect((await call('/api/anime/5/moments', { method: 'PUT', as: b.tok, body: { episode: 3, sec: 1, emoji: '💩' } })).status).toBe(400);
-    const m = (await call('/api/anime/5/moments?episode=3', { as: a.tok })).data;
-    expect(m.items).toEqual([{ sec: 100, total: 2, top: '😭', counts: { '😭': 2 }, mine: '😭' }]);
-    await call('/api/anime/5/moments', { method: 'PUT', as: a.tok, body: { episode: 3, sec: 100, emoji: null } });
-    expect((await call('/api/anime/5/moments?episode=3')).data.items[0].total).toBe(1);
+  it('реакций больше нет: ни чтения, ни записи', async () => {
+    const a = user('alice');
+    expect((await call('/api/anime/5/moments?episode=3', { as: a.tok })).status).toBe(404);
+    expect((await call('/api/anime/5/moments', { method: 'PUT', as: a.tok, body: { episode: 3, sec: 100, emoji: '😭' } })).status).toBe(404);
   });
 
   it('обсуждаемые моменты: время из комментариев к серии, по шагу момента', async () => {
@@ -82,7 +74,7 @@ describe('сообщество+', () => {
     await call('/api/anime/5/comments', { method: 'POST', as: a.tok, body: { body: 'на 20:12 мурашки', episode: 3, timecode: 1212 } });
     await call('/api/anime/5/comments', { method: 'POST', as: b.tok, body: { body: '20:15 вот это поворот', episode: 3, timecode: 1215 } });
     await call('/api/anime/5/comments', { method: 'POST', as: b.tok, body: { body: 'другая серия', episode: 4, timecode: 60 } });
-    const m = (await call('/api/anime/5/moments?episode=3')).data;
+    const m = (await call('/api/anime/5/talk?episode=3')).data;
     expect(m.talk).toEqual([{ sec: 1210, n: 2 }]);
   });
 

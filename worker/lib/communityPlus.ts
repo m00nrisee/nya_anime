@@ -1,12 +1,12 @@
 // Сообщество+ (п. 24–30): моменты серий, совместный просмотр, клубы, опросы, челленджи, тир-листы.
-// Плеер (интерфейс синхронизации комнаты, реакции на шкале) делает ChatGPT — здесь только API и правила.
+// Плеер (интерфейс синхронизации комнаты) делает ChatGPT — здесь только API и правила.
 import type { Ctx } from '../routes';
 import type { Env } from '../env';
 import type {
-  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Moment, MomentEmoji, Poll, PollInput, Room, RoomPause, RoomState, RoomInviteFriend, TierList, TierListCard,
+  ChallengeAward, ChallengeProgress, Club, ClubCard, ClubPost, Poll, PollInput, Room, RoomPause, RoomState, RoomInviteFriend, TierList, TierListCard,
 } from '../../shared/communityPlus';
 import {
-  CHALLENGES, CLUB_ABOUT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX, MOMENT_EMOJI, MOMENT_STEP, POLL_OPTION_MAX, POLL_QUESTION_MAX, ROOM_MSG_MAX, TIER_LIMITS,
+  CHALLENGES, CLUB_ABOUT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX, MOMENT_STEP, POLL_OPTION_MAX, POLL_QUESTION_MAX, ROOM_MSG_MAX, TIER_LIMITS,
   cleanTierList, longestStreak, periodBounds, roomPosition,
 } from '../../shared/communityPlus';
 import { tzOffset } from '../../shared/timezone';
@@ -143,49 +143,15 @@ async function challengeValue(env: Env, userId: number, key: string, from: numbe
 }
 
 export function registerCommunityPlus(router: Router<Ctx>) {
-  // ===== Реакции к моменту серии =====
-  router.get('/api/anime/:id/moments', async (req, { env, url }, { id }) => {
+  // ===== Обсуждаемые моменты: время, которое чаще всего упоминают в комментариях к серии =====
+  router.get('/api/anime/:id/talk', async (_req, { env, url }, { id }) => {
     const aid = validId(id), ep = episodeParam(url.searchParams.get('episode'));
     if (!aid || !ep) throw bad('Нужны тайтл и серия');
-    const u = await currentUser(req, env);
-    const rows = (await env.DB.prepare(`SELECT m.sec, m.emoji, COUNT(*) AS n, SUM(m.user_id = ?3) AS mine FROM episode_moments m
-      LEFT JOIN social_profiles p ON p.user_id = m.user_id WHERE m.anime_id = ?1 AND m.episode = ?2 AND COALESCE(p.moderated, 0) = 0
-      GROUP BY m.sec, m.emoji`).bind(aid, ep, u?.id ?? 0).all<{ sec: number; emoji: MomentEmoji; n: number; mine: number }>()).results;
-    const by = new Map<number, Moment>();
-    for (const r of rows) {
-      const m = by.get(r.sec) || { sec: r.sec, total: 0, top: r.emoji, counts: {}, mine: null };
-      m.counts[r.emoji] = r.n;
-      m.total += r.n;
-      if ((m.counts[m.top] ?? 0) < r.n) m.top = r.emoji;
-      if (r.mine) m.mine = r.emoji;
-      by.set(r.sec, m);
-    }
-    const items = [...by.values()].sort((a, b) => b.total - a.total).slice(0, 40).sort((a, b) => a.sec - b.sec);
-    // Обсуждаемые моменты: время, которое чаще всего упоминают в комментариях к серии
     const talk = (await env.DB.prepare(`SELECT CAST(c.timecode / ?3 AS INTEGER) * ?3 AS sec, COUNT(*) AS n FROM comments c LEFT JOIN social_profiles p ON p.user_id = c.user_id
       WHERE c.anime_id = ?1 AND c.episode = ?2 AND c.parent_id IS NULL AND c.timecode IS NOT NULL AND c.state = 'visible' AND COALESCE(p.moderated, 0) = 0
       GROUP BY 1 ORDER BY n DESC, sec LIMIT 12`).bind(aid, ep, MOMENT_STEP).all<{ sec: number; n: number }>()).results
       .map((r) => ({ sec: r.sec, n: r.n })).sort((a, b) => a.sec - b.sec);
-    return json({ episode: ep, items, talk });
-  });
-
-  router.put('/api/anime/:id/moments', async (req, { env }, { id }) => {
-    const aid = validId(id);
-    if (!aid) throw bad('Некорректный тайтл');
-    const u = await requireUser(req, env);
-    const b = await body<{ episode?: unknown; sec?: unknown; emoji?: unknown }>(req);
-    const ep = episodeParam(b.episode);
-    if (!ep) throw bad('Некорректный номер серии');
-    if (typeof b.sec !== 'number' || !Number.isFinite(b.sec) || b.sec < 0 || b.sec > 6 * 3600) throw bad('Некорректное время');
-    const sec = Math.floor(b.sec / MOMENT_STEP) * MOMENT_STEP;
-    if (b.emoji !== null && !MOMENT_EMOJI.includes(b.emoji as MomentEmoji)) throw bad('Такой реакции нет');
-    // Отмечать можно только просмотренные серии — так реакции не становятся спойлером для тех, кто не смотрел
-    const e = await env.DB.prepare('SELECT status, episode FROM entries WHERE user_id = ? AND anime_id = ?').bind(u.id, aid).first<{ status: string; episode: number }>();
-    if (!e || (e.status !== 'completed' && e.episode < ep)) throw new HttpError(403, 'Реакции — только к просмотренным сериям');
-    await limitAction(env, 'moment:' + u.id, 60, 3600, 'Слишком много реакций за час');
-    if (b.emoji === null) await env.DB.prepare('DELETE FROM episode_moments WHERE anime_id = ? AND episode = ? AND sec = ? AND user_id = ?').bind(aid, ep, sec, u.id).run();
-    else await env.DB.prepare('INSERT OR REPLACE INTO episode_moments (anime_id, episode, sec, user_id, emoji, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(aid, ep, sec, u.id, b.emoji, now()).run();
-    return json({ ok: true, sec });
+    return json({ episode: ep, talk });
   });
 
   // ===== Совместный просмотр =====

@@ -89,7 +89,7 @@ export function Comments({ animeId = 0, postId, episodes = 0, progress = null, a
           <button className="btn ghost sm" onClick={() => setEpisode(null)}>Все серии</button>
         </div>
       ) : null}
-      {episode && (progress == null || episode <= progress) ? <EpisodeMoments animeId={animeId} episode={episode} canReact={progress != null && episode <= progress} animeUrl={animeUrl} /> : null}
+      {episode && (progress == null || episode <= progress) ? <EpisodeMoments animeId={animeId} episode={episode} /> : null}
       {page ? <Composer key={episode ?? 0} me={page.me} animeId={animeId} episode={episode} onPosted={add} onProfile={r.reload} /> : null}
       {r.error ? <ErrorBox text={r.error} retry={r.reload} /> : null}
       {r.loading && !page ? <div className="col" style={{ gap: 14 }}>{[0, 1, 2].map((i) => <div key={i} className="row" style={{ gap: 12, alignItems: 'flex-start' }}><Skeleton w={40} h={40} r={20} /><div className="grow col" style={{ gap: 8 }}><Skeleton h={14} w="30%" /><Skeleton h={40} /></div></div>)}</div> : null}

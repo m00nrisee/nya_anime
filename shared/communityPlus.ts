@@ -35,16 +35,12 @@ export function findTimecodes(text: string, maxSec: number): TcMatch[] {
   return out;
 }
 
-// ---------- Реакции к моменту серии ----------
-export const MOMENT_EMOJI = ['😭', '😂', '🔥', '😱', '❤️', '🤯'] as const;
-export type MomentEmoji = (typeof MOMENT_EMOJI)[number];
-export const MOMENT_LABEL: Record<MomentEmoji, string> = { '😭': 'здесь плакали', '😂': 'здесь смеялись', '🔥': 'эпичный момент', '😱': 'неожиданно', '❤️': 'мило', '🤯': 'взрыв мозга' };
-/** Секунды округляются до 10, чтобы реакции разных зрителей собирались в один момент. */
+// ---------- Обсуждаемые моменты серии ----------
+/** Время округляется до 10 секунд, чтобы упоминания рядом собирались в один момент. */
 export const MOMENT_STEP = 10;
-export interface Moment { sec: number; total: number; top: MomentEmoji; counts: Partial<Record<MomentEmoji, number>>; mine: MomentEmoji | null }
-/** Обсуждаемый момент: сколько комментариев к серии упоминают это время (шаг MOMENT_STEP). */
+/** Сколько комментариев к серии упоминают это время. */
 export interface TalkMoment { sec: number; n: number }
-export interface MomentsPage { episode: number; items: Moment[]; talk?: TalkMoment[] }
+export interface TalkPage { episode: number; talk: TalkMoment[] }
 
 // ---------- Совместный просмотр ----------
 /** Состояние плеера комнаты. position — секунды на момент stateAt (мс); если playing, текущая позиция = position + (now − stateAt)/1000. */

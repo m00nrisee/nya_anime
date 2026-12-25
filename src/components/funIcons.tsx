@@ -1,7 +1,5 @@
 // Свои значки вместо эмодзи: та же сетка 24×24, обводка 2px и скругления, что у набора I в ui.tsx.
-// Эмодзи-ключи реакций (MOMENT_EMOJI) хранятся в базе как есть, а на экране рисуются этими значками.
 import type { ReactNode, SVGProps } from 'react';
-import type { MomentEmoji } from '../../shared/communityPlus';
 import type { ViewerType } from '../../shared/fun';
 
 type IP = SVGProps<SVGSVGElement> & { size?: number };
@@ -51,21 +49,6 @@ export const FI = {
   /** Часы недавнего. */
   recent: (p: IP) => <Svg {...p}><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3 4v4h4M12 7.5V12l3 2" /></Svg>,
 } as const;
-
-/** Значки реакций на моменты: ключ — сохранённое эмодзи, на экране — линейный рисунок. */
-const MOMENT_ICON: Record<MomentEmoji, (p: IP) => ReactNode> = {
-  '😭': (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M8 9.5h2M14 9.5h2M9 16.5a4 4 0 0 1 6 0" /><path d="M8.5 11.5v4M15.5 11.5v4" strokeWidth={1.5} /></Svg>,
-  '😂': (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M7.5 10l2-1.2-2-1.2M16.5 10l-2-1.2 2-1.2" /><path d="M7.5 13h9a4.5 4.5 0 0 1-9 0z" /></Svg>,
-  '🔥': (p) => <Svg {...p}><path d="M12 21c-4 0-7-2.6-7-6.6 0-3.7 2.5-5.6 3.6-8.9C10 7 10.5 8.6 10.5 10c1.6-1.4 2.4-4.4 2-7 4 2.4 6.5 6.6 6.5 11.4 0 4-3 6.6-7 6.6z" /><path d="M12 18a2.4 2.4 0 0 1-2.4-2.4c0-1.6 1.4-2.4 2.4-4 1 1.6 2.4 2.4 2.4 4A2.4 2.4 0 0 1 12 18z" /></Svg>,
-  '😱': (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><circle cx="9" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /><ellipse cx="12" cy="15.5" rx="2" ry="2.6" /></Svg>,
-  '❤️': (p) => <Svg {...p} fill="currentColor"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z" /></Svg>,
-  '🤯': (p) => <Svg {...p}><path d="M4 13a8 8 0 0 0 16 0" /><path d="M4 13h16" /><path d="M8.5 16.5h.01M15.5 16.5h.01" strokeWidth={2.6} /><path d="M12 9V3M8 9.5L5.5 5M16 9.5L18.5 5" /></Svg>,
-};
-
-export function MomentIcon({ e, size = 18 }: { e: MomentEmoji; size?: number }) {
-  const C = MOMENT_ICON[e];
-  return C ? <>{C({ size })}</> : null;
-}
 
 const VIEWER_ICON: Record<ViewerType, (p: IP) => ReactNode> = {
   mystery: FI.orb, fan: FI.fan, critic: FI.critic, mainstream: FI.crowd, rebel: FI.bolt, connoisseur: FI.glass,

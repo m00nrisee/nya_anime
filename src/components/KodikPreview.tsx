@@ -24,6 +24,7 @@ import {NextPrompt,SkipPrompt} from './SkipPrompt';
 import {PlayerControls,type PlayerSignal,type PlayerTitle} from './PlayerControls';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 import {bestQuality} from '../lib/playerQuality';
+import {nextRestart,restartCount,shouldRestart,silentAfterOnline,type Restarts} from '../lib/playerStall';
 type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
 function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:string):Source|null{
@@ -33,7 +34,7 @@ function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:s
 const sourceKey=(s:Source)=>JSON.stringify([s.animeId,s.episode,s.season,s.trackId,s.url]);
 async function hashSource(url:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 const verifiedSegments=(times:SkipTimesResult|null,duration:number|null):readonly SkipSegment[]=>times?.state==='available'&&duration!==null&&Math.abs(times.duration-duration)<=.25?times.segments:[];
-function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,onNextEpisode,onPreviousEpisode,title,autoStart,apiBase,onAutoStarted,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;onNextEpisode?:()=>void;onPreviousEpisode?:()=>void;title:PlayerTitle;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
+function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,onNextEpisode,onPreviousEpisode,title,autoStart,apiBase,onAutoStarted,restarts,onRestart,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;onNextEpisode?:()=>void;onPreviousEpisode?:()=>void;title:PlayerTitle;autoStart:boolean;apiBase:string;onAutoStarted:()=>void;restarts:{current:Restarts};onRestart:(position:number)=>void}){
  const frame=useRef<HTMLIFrameElement|null>(null);
  const tvRemote=useTvPlayerRemote();
  const fullscreen=useStageFullscreen();
@@ -46,6 +47,8 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const [pinned,setPinned]=useState(false),layerSince=useRef(0);
  const [signal,setSignal]=useState<PlayerSignal|null>(null);
  const say=(text:string,side?:'left'|'right',icon?:'play'|'pause')=>setSignal(v=>({id:(v?.id??0)+1,text,side,icon}));
+ // Секунды без единого сообщения источника; считаются своим счётчиком, поэтому сон компьютера их не добавляет
+ const silent=useRef(0),playAsked=useRef(false),restarting=useRef(false);
  const aim=useRef<{point:number;at:number;from:number}|null>(null),seekTimer=useRef<number|undefined>(undefined),seekSent=useRef(-10000);
  useEffect(()=>()=>window.clearTimeout(seekTimer.current),[]);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
@@ -103,6 +106,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   const receive=(e:MessageEvent)=>{
    const event=decodeKodikMessage(e,frame.current?.contentWindow,source.origin,[source.origin]);if(!event)return;
    if(startPending.current&&(event.type==='started'||event.type==='play'||(event.type==='time'&&event.seconds>0)))stopAutoStart();
+   silent.current=0;playAsked.current=false;
    const before=current.current;
    const at=performance.now(),known=latestTimes.current,priorEvidence=contentEvidence.current;
    let next=event.type==='skip'&&known?.state==='available'&&before.duration!==null&&Math.abs(known.duration-before.duration)<=.25
@@ -271,7 +275,8 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  function manualSkip(segment:SkipSegment){
   const s=current.current,at=performance.now();
   if(!skipAllowed(s,at)||s.duration===null||!s.checkpoint)return;
-  const active=activeSkipSegment(s.checkpoint.position,s.duration,verifiedSegments(latestTimes.current,s.duration));
+  // Человек только что перемотал сам: пропуск считается от нового места, а не от прежнего
+  const active=activeSkipSegment(performance.now()-(aim.current?.at??-10000)<1200?aim.current!.point:s.checkpoint.position,s.duration,verifiedSegments(latestTimes.current,s.duration));
   if(!active||active.kind!==segment.kind||active.start!==segment.start||active.end!==segment.end)return;
   const requested=requestKodikSkip(s,active,at,true);if(requested===s)return;
   attempted.current.add(segmentKey(active));
@@ -319,6 +324,9 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    return;
   }
   if(s.playing&&startPending.current)stopAutoStart();
+  // Видео давно молчит: нажатие открывает серию заново, а не ставит на паузу то, что не идёт
+  if(expected()&&silent.current>=10&&navigator.onLine){restart();return;}
+  if(method==='play')playAsked.current=true;
   send({method});if(contentRef.current)say(s.playing?'Пауза':'Воспроизведение',undefined,s.playing?'pause':'play');
  }
  const livePosition=()=>{
@@ -363,9 +371,27 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  // Реклама без сообщения о паузе или зависание: время не идёт — отдаём экран источнику
  useEffect(()=>{
   if(!content||!session.playing)return;
-  const timer=window.setInterval(()=>{if(performance.now()-lastTick.current>6000)showContent(false);},1000);
+  // После долгой паузы отсчёт идёт от запуска, а не от последней секунды до паузы
+  const since=performance.now();
+  const timer=window.setInterval(()=>{if(performance.now()-Math.max(since,lastTick.current)>6000)showContent(false);},1000);
   return()=>window.clearInterval(timer);
  },[content,session.playing]);
+ function restart(){
+  if(restarting.current)return;
+  restarting.current=true;onRestart(current.current.checkpoint?.position??0);
+ }
+ // Источник упал или молчит: серия открывается заново с того же места. Объявленная реклама ставит паузу и сюда не попадает
+ const expected=()=>{const s=current.current;return !latest.current.roomActive&&s.confirmed&&!!s.checkpoint&&!s.endedEvent&&!finished.current&&lastTick.current>=0&&(s.playing||playAsked.current);};
+ useEffect(()=>{
+  const timer=window.setInterval(()=>{
+   if(!expected()){silent.current=0;return;}
+   silent.current++;
+   if(shouldRestart(silent.current,restartCount(restarts.current,current.current.checkpoint!.position),navigator.onLine,document.visibilityState==='visible'))restart();
+  },1000);
+  const online=()=>{if(expected()&&silent.current>=3)silent.current=silentAfterOnline(silent.current,restartCount(restarts.current,current.current.checkpoint!.position));};
+  window.addEventListener('online',online);
+  return()=>{window.clearInterval(timer);window.removeEventListener('online',online);};
+ },[]);
  useEffect(()=>{
   if(!native)return;
   const stage=frame.current?.closest('.watch-stage');let timer=0;
@@ -453,6 +479,7 @@ export function KodikPreview({onGoNext,onGoPrevious,previousEpisode,title,tvMode
  const writes=useRef(new Map<string,{at:number;busy:boolean}>());
  const hashes=useRef(new Map<string,string>());
  const pendingWrites=useRef(new Map<string,{source:Source;checkpoint:PlaybackCheckpoint;watch?:WatchSample}>());
+ const restarts=useRef<Restarts>({count:0,position:-10000});
  const generation=useRef(0),preferredTrack=useRef(''),autoStartEpisode=useRef<number|null>(null);
  useEffect(()=>()=>{generation.current++;},[]);
  const available=(ep:number)=>catalog?.state==='available'?catalog.episodes.find(e=>e.number===ep)?.tracks??[]:[];
@@ -497,6 +524,7 @@ export function KodikPreview({onGoNext,onGoPrevious,previousEpisode,title,tvMode
   finally{if(n===generation.current)setBusy(false);}
  };
  useEffect(()=>{void load();},[animeId]);
+ useEffect(()=>{restarts.current={count:0,position:-10000};},[animeId,episode,track]);
  useEffect(()=>{
   if(autoStartEpisode.current!==episode)autoStartEpisode.current=null;
   if(catalog===null)return;
@@ -550,7 +578,7 @@ export function KodikPreview({onGoNext,onGoPrevious,previousEpisode,title,tvMode
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
   <TvPlayerStage enabled={tvMode&&!roomActive} ready={!!show} returnFocus={!roomActive}>
-  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} onNextEpisode={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)?()=>{autoStartEpisode.current=nextEpisode;onGoNext();}:undefined} onPreviousEpisode={previousEpisode!==null&&available(previousEpisode).some(t=>t.id===show.trackId)?()=>{autoStartEpisode.current=previousEpisode;onGoPrevious();}:undefined} title={{anime:title.anime,name:show.episode===episode?title.name:undefined,episode:show.episode}} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
+  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} onNextEpisode={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)?()=>{autoStartEpisode.current=nextEpisode;onGoNext();}:undefined} onPreviousEpisode={previousEpisode!==null&&available(previousEpisode).some(t=>t.id===show.trackId)?()=>{autoStartEpisode.current=previousEpisode;onGoPrevious();}:undefined} title={{anime:title.anime,name:show.episode===episode?title.name:undefined,episode:show.episode}} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} restarts={restarts} onRestart={position=>{restarts.current=nextRestart(restarts.current,position);autoStartEpisode.current=show.episode;void openFor(show.episode,show.trackId);}} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>
    {!busy&&(error||catalog?.state!=='available')?<button className="btn ghost sm" onClick={()=>track&&tracks.some(t=>t.id===track)?void openFor(episode,track):void load()}>Повторить</button>:null}

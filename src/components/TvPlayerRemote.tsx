@@ -5,7 +5,7 @@ import { tvPlayerKey, TV_SEEK_SECONDS } from '../lib/tvPlayerRemote';
 
 type Remote = { expanded: boolean; toggleFullscreen: () => void; back: () => void };
 const RemoteContext = createContext<Remote | null>(null);
-const StageFullscreenContext = createContext<(() => void) | null>(null);
+const StageFullscreenContext = createContext<{ toggle: () => void; expanded: boolean } | null>(null);
 export const useStageFullscreen = () => useContext(StageFullscreenContext);
 export const useTvPlayerRemote = () => useContext(RemoteContext);
 
@@ -117,7 +117,7 @@ export function TvPlayerStage({ enabled, ready, returnFocus, children }: { enabl
     e.preventDefault(); e.stopPropagation();
     if (!e.repeat) back();
   }
-  return <StageFullscreenContext.Provider value={enabled ? null : toggleFullscreen}><RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
+  return <StageFullscreenContext.Provider value={enabled ? null : { toggle: toggleFullscreen, expanded }}><RemoteContext.Provider value={enabled ? { expanded, toggleFullscreen, back } : null}>
     <div ref={root} className={'watch-stage' + (enabled ? ' tv-player-stage' : '') + (expanded ? ' watch-player-expanded' : '') + (enabled && expanded ? ' tv-player-expanded' : '')}
       tabIndex={-1} onKeyDown={enabled ? onKey : undefined}>
       {children}

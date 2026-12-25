@@ -20,10 +20,10 @@ export function PlayerMoments({animeId,episode,duration,position,onSeek}:{animeI
   finally{if(n===token.current){inFlight.current=false;setBusy(false);}}
  }
  return <div className="watch-moments">
-  <div className="watch-moment-line" aria-label="Шкала моментов серии">
+  {page?.items.length?<div className="watch-moment-line" aria-label="Шкала моментов серии">
    <div className="watch-moment-track"><i style={{width:Math.min(100,100*position/duration)+'%'}}/></div>
    {(page?.items??[]).filter(m=>m.sec>=0&&m.sec<=duration).map(m=><button type="button" className="watch-moment-mark" key={m.sec} style={{left:Math.max(1,Math.min(99,100*m.sec/duration))+'%'}} title={clock(m.sec)+' · '+MOMENT_LABEL[m.top]+' · '+m.total} aria-label={clock(m.sec)+' '+MOMENT_LABEL[m.top]} onClick={()=>onSeek(m.sec)}>{m.top}</button>)}
-  </div>
+  </div>:null}
   <div className="watch-moment-actions">
    <button type="button" className="watch-top-button" aria-expanded={open} onClick={()=>{setSelectedSec(Math.floor(Math.max(0,position)/10)*10);setOpen(v=>!v);setNotice('');}}>☺ Реакция</button>
    {open?<div className="watch-moment-picker"><small className="muted">{clock(selectedSec)}</small>{MOMENT_EMOJI.map(e=><button key={e} type="button" disabled={busy} aria-label={MOMENT_LABEL[e]} aria-pressed={page?.items.find(m=>m.sec===selectedSec)?.mine===e} onClick={()=>void react(e)}>{e}</button>)}</div>:null}

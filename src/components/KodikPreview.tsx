@@ -20,8 +20,9 @@ import {PlayerMoments} from './PlayerMoments';
 import {recordCommentPlayback} from '../lib/commentPlayback';
 import {TvPlayerStage,TvPlayerControls,useTvPlayerRemote,useStageFullscreen} from './TvPlayerRemote';
 import {tvSeekTarget} from '../lib/tvPlayerRemote';
-import {keysBusy,playerKey,spacePressesControl} from '../lib/playerKeys';
+import {arrowsBusy,keysBusy,playerKey,spacePressesControl} from '../lib/playerKeys';
 import {SkipPrompt} from './SkipPrompt';
+import {PlayerControls,type PlayerSignal} from './PlayerControls';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 type Source=Extract<PlaybackSource,{state:'available'}>;
 type WatchSample={id:string;checkpoint:PlaybackCheckpoint};
@@ -32,14 +33,21 @@ function safeSource(value:PlaybackSource,animeId:number,episode:number,trackId:s
 const sourceKey=(s:Source)=>JSON.stringify([s.animeId,s.episode,s.season,s.trackId,s.url]);
 async function hashSource(url:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 const verifiedSegments=(times:SkipTimesResult|null,duration:number|null):readonly SkipSegment[]=>times?.state==='available'&&duration!==null&&Math.abs(times.duration-duration)<=.25?times.segments:[];
-function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,autoStart,apiBase,onAutoStarted,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
+function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvance,onNextEpisode,autoStart,apiBase,onAutoStarted,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;source:Source;previous:PlaybackCheckpoint|null;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;onCheckpoint:(cp:PlaybackCheckpoint,force?:boolean,watch?:WatchSample)=>void;onEnd:(cp:PlaybackCheckpoint,watch?:WatchSample,manual?:boolean)=>void;canAdvance:boolean;onNextEpisode?:()=>void;autoStart:boolean;apiBase:string;onAutoStarted:()=>void}){
  const frame=useRef<HTMLIFrameElement|null>(null);
  const tvRemote=useTvPlayerRemote();
  const fullscreen=useStageFullscreen();
- const [gesturePaused,setGesturePaused]=useState(false);
- const gestureTimer=useRef<number|undefined>(undefined);
- const clearGesture=()=>{if(gestureTimer.current!==undefined)window.clearTimeout(gestureTimer.current);gestureTimer.current=undefined;};
- useEffect(()=>clearGesture,[]);
+ // Наше управление лежит поверх iframe только пока идёт сама серия. Реклама и всё незнакомое — у самого источника.
+ const [content,setContent]=useState(false),contentRef=useRef(false),lastTick=useRef(-10000),pauseSent=useRef(-10000);
+ const showContent=(v:boolean)=>{if(contentRef.current!==v){contentRef.current=v;setContent(v);}};
+ // Качество источник меняет только своей кнопкой — на это время слой снимается
+ const [native,setNative]=useState(false),nativeRef=useRef(false);nativeRef.current=native;
+ // Панель источника прячется через 5 секунд после ухода мыши, но пауза в это время её замораживает — тогда закрываем её своей
+ const [pinned,setPinned]=useState(false),layerSince=useRef(0);
+ const [signal,setSignal]=useState<PlayerSignal|null>(null);
+ const say=(text:string,side?:'left'|'right')=>setSignal(v=>({id:(v?.id??0)+1,text,side}));
+ const aim=useRef<{point:number;at:number;from:number}|null>(null),seekTimer=useRef<number|undefined>(undefined),seekSent=useRef(-10000);
+ useEffect(()=>()=>window.clearTimeout(seekTimer.current),[]);
  const [session,setSession]=useState(()=>newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const observed=useRef(newKodikSession({episode:source.episode,season:source.season,trackId:source.trackId,singleEpisode:true}));
  const [startOnLoad]=useState(autoStart);
@@ -61,6 +69,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const [times,setTimes]=useState<SkipTimesResult|null>(null);
  const latestTimes=useRef(times);latestTimes.current=times;
  function send(command:KodikCommand){
+  if(command.method==='pause')pauseSent.current=performance.now();
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v){
    if(latest.current.roomActive){
     if(command.method==='seek')seekEcho.current={seconds:command.seconds,at:performance.now()};
@@ -95,7 +104,6 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    const event=decodeKodikMessage(e,frame.current?.contentWindow,source.origin,[source.origin]);if(!event)return;
    if(startPending.current&&(event.type==='started'||event.type==='play'||(event.type==='time'&&event.seconds>0)))stopAutoStart();
    const before=current.current;
-   if(event.type==='play'||event.type==='started'||event.type==='ended')setGesturePaused(false);
    const at=performance.now(),known=latestTimes.current,priorEvidence=contentEvidence.current;
    let next=event.type==='skip'&&known?.state==='available'&&before.duration!==null&&Math.abs(known.duration-before.duration)<=.25
     ?acceptKodikNativeSkip(before,event.label,known.segments,at):reduceKodikSession(before,event,at);
@@ -187,9 +195,11 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     if(!result.pending){next=restoreKodikCoverage(next,previous);setResumeFailed(false);}
     else setResumeFailed(result.pending.failed);
    }
+   if(event.type==='time'&&next.playing&&next.confirmed&&next.duration!==null){lastTick.current=at;showContent(true);}
+   else if(event.type==='ended'||!next.confirmed||event.type==='pause'&&!nativeRef.current&&at-pauseSent.current>1500)showContent(false);
    current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
-   if(next.confirmed&&event.type==='volume')latest.current.onPrefs({volume:event.volume,muted:event.muted});
+   if(next.confirmed&&event.type==='volume')latest.current.onPrefs(event.muted?{muted:true}:{volume:event.volume,muted:false});
    if(next.confirmed&&event.type==='speed'){if(ctx.roomActive){if(event.speed!==1)send({method:'speed',speed:1});}else ctx.onPrefs({rate:event.speed});}
    if(next.confirmed&&next.checkpoint&&!finished.current&&!resumePending()&&!resumed&&(!ctx.roomActive||roomContentMatches(contentEvidence.current,next))&&['time','position','seek','pause'].includes(event.type)){
     ctx.onCheckpoint(next.checkpoint,event.type==='pause',watchSample());
@@ -271,11 +281,14 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   setTimes(null);latestTimes.current=null;if(!session.confirmed||!validVideoDuration(duration))return;
   let alive=true;let timer:number|undefined;
   const path=apiBase+'skip-times/'+source.animeId+'?episode='+source.episode+'&track='+encodeURIComponent(source.trackId)+'&duration='+duration;
-  const loadTimes=(retry:boolean)=>{api.get<SkipTimesResult>(path).then(t=>{
-   if(!alive)return;latestTimes.current=t;setTimes(t);
-   if(retry&&t.state==='unavailable')timer=window.setTimeout(()=>loadTimes(false),5000);
-  }).catch(()=>{if(alive&&retry)timer=window.setTimeout(()=>loadTimes(false),5000);});};
-  loadTimes(true);
+  const waits=[3000,10000,30000];
+  const again=()=>{const wait=waits.shift();if(alive&&wait)timer=window.setTimeout(loadTimes,wait);};
+  const loadTimes=()=>{api.get<SkipTimesResult>(path).then(t=>{
+   if(!alive)return;
+   if(t.segments.length>=(latestTimes.current?.segments.length??0)){latestTimes.current=t;setTimes(t);}
+   if(t.state==='unavailable'||t.retry)again();
+  }).catch(again);};
+  loadTimes();
   return()=>{alive=false;if(timer!==undefined)window.clearTimeout(timer);};
  },[source.animeId,source.episode,source.trackId,apiBase,session.confirmed,duration]);
  function tvToggle(){
@@ -298,8 +311,61 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    return;
   }
   if(s.playing&&startPending.current)stopAutoStart();
-  setGesturePaused(s.playing);send({method});
+  send({method});if(contentRef.current)say(s.playing?'Пауза':'▶');
  }
+ const livePosition=()=>{
+  const s=current.current,at=performance.now(),a=aim.current;
+  if(a&&at-a.at<1200)return a.point;
+  const base=s.anchor&&s.playing?s.anchor.position+Math.min(1.4,(at-s.anchor.at)/1000)*s.speed:s.checkpoint?.position??0;
+  return s.duration===null?base:Math.min(base,s.duration);
+ };
+ /** Перемотка по просьбе человека: отменяет ожидающий пропуск и восстановление позиции, а не ждёт их. */
+ function seekTo(point:number):boolean{
+  let s=current.current;
+  if(roomActive||!contentRef.current||!s.confirmed||s.duration===null||s.endedEvent||finished.current)return false;
+  if(savedPending.current){s=restoreKodikCoverage(s,previous);savedPending.current=null;}
+  resumeOffered.current=null;setResumeFailed(false);
+  if(s.pendingSkip)s={...s,pendingSkip:null};
+  if(observed.current.pendingSkip)observed.current={...observed.current,pendingSkip:null};
+  if(s!==current.current){current.current=s;setSession(s);}
+  const at=performance.now(),target=Math.max(0,Math.min(s.duration!-.5,point));
+  aim.current={point:target,at,from:aim.current&&at-aim.current.at<1200?aim.current.from:livePosition()};
+  // При удержании стрелки не засыпаем источник командами, но последнюю отправляем всегда
+  window.clearTimeout(seekTimer.current);
+  const go=()=>{seekSent.current=performance.now();if(aim.current)aim.current.at=seekSent.current;send({method:'seek',seconds:target});};
+  const wait=160-(at-seekSent.current);
+  if(wait<=0)go();else seekTimer.current=window.setTimeout(go,wait);
+  return true;
+ }
+ function step(direction:-1|1){
+  const from=livePosition();
+  if(!seekTo(from+direction*10))return;
+  const moved=Math.round(aim.current!.point-aim.current!.from);
+  say((moved>0?'+':moved<0?'−':'')+Math.abs(moved)+' сек',direction<0?'left':'right');
+ }
+ function setVolume(volume:number){
+  if(latest.current.prefs.muted&&volume>0)send({method:'unmute'});
+  send({method:'volume',volume});onPrefs({volume,...(volume>0?{muted:false}:{})});
+ }
+ function toggleMute(){
+  const {muted,volume}=latest.current.prefs;
+  if(volume===0){setVolume(.5);return;}
+  send({method:muted?'unmute':'mute'});onPrefs({muted:!muted});
+ }
+ // Реклама без сообщения о паузе или зависание: время не идёт — отдаём экран источнику
+ useEffect(()=>{
+  if(!content||!session.playing)return;
+  const timer=window.setInterval(()=>{if(performance.now()-lastTick.current>6000)showContent(false);},1000);
+  return()=>window.clearInterval(timer);
+ },[content,session.playing]);
+ useEffect(()=>{
+  if(!native)return;
+  const stage=frame.current?.closest('.watch-stage');let timer=0;
+  const leave=(e:Event)=>{if((e as PointerEvent).pointerType==='mouse'){window.clearTimeout(timer);timer=window.setTimeout(()=>setNative(false),900);}};
+  const enter=()=>window.clearTimeout(timer);
+  stage?.addEventListener('pointerleave',leave);stage?.addEventListener('pointerenter',enter);
+  return()=>{window.clearTimeout(timer);stage?.removeEventListener('pointerleave',leave);stage?.removeEventListener('pointerenter',enter);};
+ },[native]);
  const pressed=useRef<(e:KeyboardEvent)=>boolean>(()=>false);
  pressed.current=e=>{
   const key=playerKey(e);
@@ -311,13 +377,19 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
    if(!e.repeat)togglePlay();
    return true;
   }
-  if(!active)return false;
-  if(key==='rewind'||key==='forward'){if(roomActive)return false;seekByStep(key==='rewind'?-1:1);return true;}
+  if(!content||roomActive)return false;
+  if(key==='rewind'||key==='forward'){
+   // Стрелки ничего больше на странице не делают, поэтому щёлкать по плееру перед ними не нужно — лишь бы он был на экране
+   const r=stage?.getBoundingClientRect();
+   if(arrowsBusy(e.target)||!active&&!(r&&r.bottom>90&&r.top<window.innerHeight-90))return false;
+   step(key==='rewind'?-1:1);return true;
+  }
+  if(!active&&!stage?.matches(':hover'))return false;
   const {volume,muted}=latest.current.prefs;
-  if(key==='mute'){if(!e.repeat){send({method:muted?'unmute':'mute'});onPrefs({muted:!muted});}return true;}
-  const next=Math.round(Math.min(1,Math.max(0,volume+(key==='louder'?.1:-.1)))*100)/100;
-  if(muted&&key==='louder')send({method:'unmute'});
-  send({method:'volume',volume:next});onPrefs({volume:next,...(key==='louder'?{muted:false}:{})});
+  if(key==='mute'){if(!e.repeat){toggleMute();say(muted?'Звук включён':'Звук выключен');}return true;}
+  if(muted){if(key==='louder'){const v=volume||.5;setVolume(v);say('Громкость '+Math.round(v*100)+'%');}else say('Звук выключен');return true;}
+  const next=Math.round(Math.min(1,Math.max(0,volume+(key==='louder'?.1:-.1)))*20)/20;
+  setVolume(next);say('Громкость '+Math.round(next*100)+'%');
   return true;
  };
  useEffect(()=>{
@@ -342,13 +414,17 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   if(observedCp)observed.current={...observed.current,checkpoint:observedCp};
   finished.current=true;current.current={...s,checkpoint:cp};send({method:'pause'});latest.current.onEnd(cp,watchSample(),true);
  }
+ const ours=!!fullscreen&&!tvRemote&&!roomActive&&content&&session.confirmed&&duration!==null&&!session.endedEvent;
+ const layered=ours&&!native;
+ useEffect(()=>{if(layered){layerSince.current=performance.now();setPinned(false);}},[layered]);
+ useEffect(()=>{if(layered&&!session.playing&&performance.now()-layerSince.current<6500)setPinned(true);},[layered,session.playing]);
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen">
-   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} title="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
-   {fullscreen&&!tvRemote&&!roomActive&&session.confirmed&&(session.playing&&session.anchor||gesturePaused&&!session.playing)&&!resumePending()&&!session.pendingSkip&&!session.endedEvent?<button type="button" className="watch-video-gesture" aria-label={(session.playing?'Пауза':'Воспроизвести')+'; двойной щелчок — во весь экран'}
-    onKeyDown={e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();if(!e.repeat)seekByStep(e.key==='ArrowLeft'?-1:1);}}
-    onClick={e=>{clearGesture();const toggle=()=>{gestureTimer.current=undefined;if(!latest.current.roomActive)togglePlay();};if(e.detail===0){toggle();return;}if(e.detail===1)gestureTimer.current=window.setTimeout(toggle,420);}}
-    onDoubleClick={e=>{e.preventDefault();clearGesture();fullscreen();}}/>:null}
+   <iframe ref={frame} src={embedUrl.href} onLoad={onFrameLoad} aria-label="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
+   {ours&&!native?<PlayerControls playing={session.playing} duration={duration!} getPosition={livePosition} segments={verifiedSegments(times,duration)} prefs={prefs} signal={signal} expanded={fullscreen!.expanded} pinned={pinned}
+    onToggle={togglePlay} onSeek={seekTo} onStep={step} onVolume={setVolume} onMute={toggleMute} onRate={rate=>{send({method:'speed',speed:rate});onPrefs({rate});}} onPrefs={onPrefs} onFullscreen={fullscreen!.toggle}
+    onNext={nextReady?advanceNext:onNextEpisode} onQuality={()=>setNative(true)}/>:null}
+   {ours&&native?<button type="button" className="np-quality np-done" onClick={()=>setNative(false)}>Готово</button>:null}
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive&&!tvRemote?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
    {manualSegment&&!tvRemote?<SkipPrompt key={manualKey} kind={manualSegment.kind} auto={autoSkip} playing={session.playing} onSkip={()=>manualSkip(manualSegment)} onCancel={()=>{attempted.current.add(manualKey);redraw(v=>v+1);}}/>:null}
@@ -358,11 +434,11 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
   {roomActive&&room?.room.state.playing&&session.confirmed&&!session.playing&&!session.endedEvent?<small className="muted" role="status">Проверяем воспроизведение…</small>:null}
   {resumeFailed&&!tvRemote?<button className="btn ghost sm" onClick={retryResume}>Повторить восстановление позиции</button>:null}
   {resumeFailed&&savedPending.current&&!tvRemote?<button className="btn ghost sm" onClick={restartResume}>Начать сначала</button>:null}
-  {session.confirmed&&duration!==null?<PlayerMoments animeId={source.animeId} episode={source.episode} duration={duration} position={session.checkpoint?.position??0} onSeek={point=>{if(!roomActive){savedPending.current=null;resumeOffered.current=null;setResumeFailed(false);send({method:'seek',seconds:point});}else if(room?.room.host&&(room.room.state.playing||room.room.pause.canResume))onRoomAction({position:point});}}/>:null}
+  {session.confirmed&&duration!==null?<PlayerMoments animeId={source.animeId} episode={source.episode} duration={duration} position={session.checkpoint?.position??0} onSeek={point=>{if(!roomActive){if(!seekTo(point)){savedPending.current=null;resumeOffered.current=null;setResumeFailed(false);send({method:'seek',seconds:point});}}else if(room?.room.host&&(room.room.state.playing||room.room.pause.canResume))onRoomAction({position:point});}}/>:null}
 
  </div>;
 }
-export function KodikPreview({tvMode=false,animeId,episode,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls,apiBase,localKey,onPositions,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{tvMode?:boolean;localKey:string;onPositions:(items:EpisodePosition[],initial?:boolean)=>void;seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;apiBase:string;animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
+export function KodikPreview({onGoNext,tvMode=false,animeId,episode,prefs,onPrefs,nextEpisode,onComplete,syncEnabled,controls,apiBase,localKey,onPositions,seekTarget,onSeekHandled,room,roomActive,onRoomAction,onRoomWait,onRoomRequest}:{onGoNext:()=>void;tvMode?:boolean;localKey:string;onPositions:(items:EpisodePosition[],initial?:boolean)=>void;seekTarget:SeekTarget|null;onSeekHandled:(nonce:number)=>void;room:RoomSync|null;roomActive:boolean;onRoomAction:(p:RoomAction)=>void;onRoomWait:(waiting:boolean)=>void;onRoomRequest:()=>void;apiBase:string;animeId:number;episode:number;hasMalId:boolean;prefs:PlayerPreferences;onPrefs:(p:Partial<PlayerPreferences>)=>void;nextEpisode:number|null;syncEnabled:boolean;controls:(savedEpisode:number|null,resumeNotice:string,retryResume:()=>void)=>ReactNode;onComplete:(cp:PlaybackCheckpoint,advance:boolean,source:Source)=>void}){
  const [catalog,setCatalog]=useState<PlaybackCatalog|null>(null),[source,setSource]=useState<Source|null>(null),[track,setTrack]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const checkpoints=useRef(new Map<string,PlaybackCheckpoint>()),previous=useRef<PlaybackCheckpoint|null>(null);
  const [resumeNotice,setResumeNotice]=useState('');
@@ -468,7 +544,7 @@ export function KodikPreview({tvMode=false,animeId,episode,prefs,onPrefs,nextEpi
    {controls(syncEnabled&&lastSaved!==null&&available(lastSaved).length?lastSaved:null,resumeNotice,()=>{if(!busy&&track)void openFor(episode,track);})}
   </div>
   <TvPlayerStage enabled={tvMode&&!roomActive} ready={!!show} returnFocus={!roomActive}>
-  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
+  {show?<IframePlayer key={sourceKey(show)} source={show} previous={previous.current} prefs={prefs} onPrefs={onPrefs} onCheckpoint={(cp,force,watch)=>remember(show,cp,force,watch)} onEnd={(cp,watch,manual)=>finish(show,cp,watch,manual)} canAdvance={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)} onNextEpisode={nextEpisode!==null&&available(nextEpisode).some(t=>t.id===show.trackId)?()=>{autoStartEpisode.current=nextEpisode;onGoNext();}:undefined} apiBase={apiBase} seekTarget={seekTarget} onSeekHandled={onSeekHandled} room={room} roomActive={roomActive} onRoomAction={onRoomAction} onRoomWait={onRoomWait} onRoomRequest={onRoomRequest} autoStart={autoStartEpisode.current===show.episode} onAutoStarted={()=>{if(autoStartEpisode.current===show.episode)autoStartEpisode.current=null;}}/>:<div className="watch-preview-screen"><div className="watch-preview-empty">
    <span className="watch-play-symbol" aria-hidden="true">▶</span>
    <p role="status">{busy?'Загрузка видео…':error|| (catalog?.state==='disabled'?'Просмотр отключён':catalog?.state==='unavailable'?'Видео недоступно':catalog?.state==='available'?'Серия недоступна':'Загрузка каталога…')}</p>
    {!busy&&(error||catalog?.state!=='available')?<button className="btn ghost sm" onClick={()=>track&&tracks.some(t=>t.id===track)?void openFor(episode,track):void load()}>Повторить</button>:null}

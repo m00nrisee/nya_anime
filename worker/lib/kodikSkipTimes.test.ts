@@ -5,8 +5,15 @@ const source={state:'available' as const,animeId:111,episode:220,trackId:'735',s
 describe('source-specific metadata',()=>{
  it('uses the opening and ending for the actual hosted version',()=>expect(parseKodikSkipMetadata(html('0:30-1:50,20:50-22:30'),1359)).toEqual([{kind:'op',start:30,end:110},{kind:'ed',start:1250,end:1350}]));
  it('rejects ambiguous, conflicting or out-of-range metadata',()=>{
-  for(const input of ['0:30-1:50','0:30-1:50,22:55-24:05','0:30-1:50,2:00-3:20','0:30-1:50,20:50-22:30,22:35-22:39'])expect(parseKodikSkipMetadata(html(input),1359)).toEqual([]);
+  for(const input of ['0:30-1:50,22:55-24:05','0:30-1:50,2:00-3:20','0:30-1:50,1:4x-2:00','9:00-10:30'])expect(parseKodikSkipMetadata(html(input),1359)).toEqual([]);
   expect(parseKodikSkipMetadata(html('0:30-1:50,20:50-22:30')+html('0:30-1:50,20:50-22:30'),1359)).toEqual([]);
+ });
+ it('keeps the opening when the ending is padded past the end of the video',()=>
+  expect(parseKodikSkipMetadata(html('0:00-1:30,21:20-24:00'),1415.061)).toEqual([{kind:'op',start:0,end:90},{kind:'ed',start:1280,end:1415.061}]));
+ it('uses a single interval and ignores short previews',()=>{
+  expect(parseKodikSkipMetadata(html('0:30-1:50'),1359)).toEqual([{kind:'op',start:30,end:110}]);
+  expect(parseKodikSkipMetadata(html('20:50-22:30'),1359)).toEqual([{kind:'ed',start:1250,end:1350}]);
+  expect(parseKodikSkipMetadata(html('0:30-1:50,20:50-22:30,22:35-22:39'),1361)).toHaveLength(2);
  });
  it('fetches only the resolved HTTPS embed with no API token or redirects',async()=>{
   const fetcher=vi.fn(async()=>new Response(html('0:30-1:50,20:50-22:30'),{headers:{'content-type':'text/html'}})) as unknown as typeof fetch;
@@ -36,4 +43,18 @@ it('uses AniSkip for the same episode and duration when provider has no timing p
  }) as unknown as typeof fetch;
  expect(await lookupPlaybackSkipTimes(selected,55512,1359,'https://nyani.uk',f)).toEqual({state:'available',duration:1359,segments:[{kind:'op',start:30,end:110},{kind:'ed',start:1250,end:1350}]});
  expect(f).toHaveBeenCalledTimes(2);
+});
+
+it('retries a failed provider page once, then asks the client to try again',async()=>{
+ const good=vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(new Response(html('0:30-1:50,20:50-22:30'),{headers:{'content-type':'text/html'}})) as unknown as typeof fetch;
+ const one=await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/126/abc/720p'},null,1359,'https://nyani.uk',good);
+ expect(one.segments).toHaveLength(2);expect(one.retry).toBeUndefined();expect(good).toHaveBeenCalledTimes(2);
+ const bad=vi.fn(async()=>new Response('',{status:503})) as unknown as typeof fetch;
+ expect(await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/127/abc/720p'},null,1359,'https://nyani.uk',bad)).toEqual({state:'unavailable',duration:1359,segments:[],retry:true});
+});
+it('marks timings from a slightly different cut as approximate',async()=>{
+ const f=vi.fn(async(input:RequestInfo|URL)=>new URL(String(input)).hostname==='api.aniskip.com'
+  ?Response.json({found:true,results:[{skipType:'op',episodeLength:1376.98,interval:{startTime:5,endTime:95}},{skipType:'ed',episodeLength:1400,interval:{startTime:1290,endTime:1380}}]})
+  :new Response('<html></html>',{headers:{'content-type':'text/html'}})) as unknown as typeof fetch;
+ expect((await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/128/abc/720p'},55520,1366.059,'https://nyani.uk',f)).segments).toEqual([{kind:'op',start:5,end:95,approx:true}]);
 });

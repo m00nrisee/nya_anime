@@ -1,9 +1,12 @@
 export type SkipSegmentKind = 'op' | 'ed';
-export interface SkipSegment { kind: SkipSegmentKind; start: number; end: number }
+/** approx — таймкод соседней версии серии: только кнопка, сам плеер по нему не перематывает. */
+export interface SkipSegment { kind: SkipSegmentKind; start: number; end: number; approx?: true }
 export type SkipTimesResult = {
   state: 'available' | 'not_found' | 'unavailable' | 'disabled';
   duration: number;
   segments: SkipSegment[];
+  /** Источник не ответил, данных может быть больше — стоит спросить ещё раз. */
+  retry?: true;
 };
 const record = (v: unknown): v is Record<string,unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const validVideoDuration = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 5 && v <= 21600;
@@ -54,6 +57,26 @@ export function fillMissingEnding(input:unknown,duration:number,exact:readonly S
   const first=candidates[0];
   if(candidates.some(s=>Math.abs(s.start-first.start)>.25||Math.abs(s.end-first.end)>.25))return [...exact];
   return [op,first];
+}
+
+/** Версии одной серии часто различаются заставкой студии на несколько секунд. Если точной записи нет,
+ * берём ближайшую по длине, но помечаем её приблизительной. */
+export function fillApproximate(input:unknown,duration:number,known:readonly SkipSegment[]):SkipSegment[]{
+  const out=[...known];
+  if(!validVideoDuration(duration)||!record(input)||input.found!==true||!Array.isArray(input.results))return out;
+  for(const kind of ['op','ed'] as const){
+    if(out.some(s=>s.kind===kind))continue;
+    let best:{delta:number;start:number;end:number}|null=null;
+    for(const row of input.results){
+      if(!record(row)||row.skipType!==kind||!validVideoDuration(row.episodeLength)||!record(row.interval))continue;
+      const {startTime:start,endTime:end}=row.interval,delta=Math.abs(row.episodeLength-duration);
+      if(delta>12||typeof start!=='number'||typeof end!=='number'||!Number.isFinite(start)||!Number.isFinite(end)||
+        start<0||end-start<40||end-start>200||start>=duration-40||(kind==='op'?start>duration*.4:start<duration*.6))continue;
+      if(!best||delta<best.delta)best={delta,start,end:Math.min(end,duration)};
+    }
+    if(best&&!out.some(s=>s.start<best!.end&&s.end>best!.start))out.push({kind,start:best.start,end:best.end,approx:true});
+  }
+  return out.sort((a,b)=>a.start-b.start);
 }
 
 /** Кнопка существует только внутри сегмента и не перематывает назад. */

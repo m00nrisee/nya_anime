@@ -14,6 +14,13 @@ describe('player preferences',()=>{
     expect([...data.keys()]).toEqual([PLAYER_PREFS_KEY]);
     expect(loadPlayerPreferences(storage)).toEqual(prefs);
   });
+  it('turns auto skip on for people whose old settings merely stored the default',()=>{
+    const old=JSON.stringify({autoSkipOpening:false,autoSkipEnding:false,volume:.3,theater:true});
+    const p=loadPlayerPreferences({getItem:key=>key.endsWith('.v1')?old:null,setItem:()=>{}});
+    expect(p).toMatchObject({autoSkipOpening:true,autoSkipEnding:true,volume:.3,theater:true});
+    const chosen=JSON.stringify({...DEFAULT_PLAYER_PREFERENCES,autoSkipOpening:false});
+    expect(loadPlayerPreferences({getItem:key=>key.endsWith('.v2')?chosen:old,setItem:()=>{}}).autoSkipOpening).toBe(false);
+  });
   it('falls back if localStorage is unavailable or corrupted',()=>{
     const storage={getItem:()=>{throw Error('denied');},setItem:()=>{throw Error('denied');}};
     expect(loadPlayerPreferences(storage)).toEqual(DEFAULT_PLAYER_PREFERENCES);

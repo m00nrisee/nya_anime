@@ -1,4 +1,4 @@
-import { parseAniSkip, fillMissingEnding, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
+import { parseAniSkip, fillMissingEnding, fillApproximate, validVideoDuration, type SkipTimesResult } from '../../shared/skipTimes';
 const cache = new Map<string,{until:number; data:unknown}>();
 const MAX_CACHE = 128;
 const MAX_RESPONSE_BYTES = 65536;
@@ -65,6 +65,7 @@ export async function lookupAniSkip(malId: number, episode: number, duration: nu
         if(merged.length!==2||merged[0].kind==='op'&&merged[0].end<=merged[1].start)segments=merged;
         segments=fillMissingEnding(alternatives,duration,segments);
       }
+      segments=fillApproximate(alternatives,duration,segments);
     }catch{/* no unverified timestamps */}
   }
   return segments.length ? {state:'available',duration,segments} : empty('not_found');

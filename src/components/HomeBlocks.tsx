@@ -8,6 +8,8 @@ import type { CharWeekPage } from '../../shared/fun';
 import type { ChallengeProgress } from '../../shared/communityPlus';
 import { api, qs } from '../lib/api';
 import { ago, plural } from '../lib/format';
+import { teaser } from '../lib/teaser';
+import { cleanText } from '../lib/filters';
 import { ErrorBox, I, Poster, Skeleton, useLoad } from './ui';
 import { PCard, SecHead } from './layout';
 import { ChallengeIcon, FI } from './funIcons';
@@ -29,7 +31,7 @@ function PostTile({ n }: { n: NewsPost }) {
       <span className="hn-body">
         <span className="hn-meta"><span className={'news-kind k-' + n.kind}>{label}</span>{n.kind === 'review' && n.score ? <b className="hn-score">{n.score}/10</b> : null}<span className="faint">{ago(n.createdAt)}</span></span>
         <b className="hn-title clamp2">{n.title}</b>
-        <span className="hn-text clamp2">{n.body}</span>
+        <span className="hn-text">{teaser(cleanText(n.body))}</span>
         <span className="hn-by faint ellipsis">{n.author.displayName}{n.anime ? ' · ' + n.anime.title : ''}</span>
       </span>
     </Link>

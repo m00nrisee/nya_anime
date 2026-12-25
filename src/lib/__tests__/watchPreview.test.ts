@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, selectPreviewTrack, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite } from '../watchPreview';
+import { creditRetryDelay, airedEpisodes, chooseEpisode, episodeWindow, countCreditedEpisodes, selectPreviewTrack, mergeEpisodeMarks, newerEpisodeMark, acknowledgeEpisodeMark, nextEpisodeMarkWrite } from '../watchPreview';
 
 describe('local watch preview', () => {
   const anime = (count: number, aired: number, statusAlias = 'ongoing', kindAlias = 'tv') =>
@@ -62,4 +62,11 @@ it('selects a fresh manual click independently of automatic progress and respect
  expect(nextEpisodeMarkWrite(pending,true,false,true)).toBeNull();
  expect(nextEpisodeMarkWrite(pending,true,true,false)).toBeNull();
  expect(nextEpisodeMarkWrite(pending,false,false,false)).toBeNull();
+});
+
+it('сорванный зачёт серии повторяется, а отклонённый не держит очередь',()=>{
+ expect([0,1,2,3,9].map(n=>creditRetryDelay(503,n))).toEqual([3000,10000,30000,60000,60000]);
+ expect(creditRetryDelay(null,0)).toBe(3000);
+ expect(creditRetryDelay(409,0)).toBe(3000);
+ expect(creditRetryDelay(400,0)).toBeNull();
 });

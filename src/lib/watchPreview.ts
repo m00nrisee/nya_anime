@@ -74,3 +74,8 @@ export function nextEpisodeMarkWrite(pending:Record<number,EpisodeMarkChange>,en
  const first=Object.entries(pending).sort((a,b)=>b[1].revision-a[1].revision)[0];
  return first?[Number(first[0]),first[1]]:null;
 }
+
+/** Через сколько повторить сорвавшийся зачёт серии; null — сервер его отклонил, повтор не поможет. */
+export function creditRetryDelay(status:number|null,fails:number):number|null{
+  return status===400?null:[3000,10000,30000][fails]??60000;
+}

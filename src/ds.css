@@ -222,6 +222,8 @@ input[type='range'].range:focus-visible::-webkit-slider-thumb { box-shadow: var(
 
 /* ---------- Телефон: списки и окна выезжают снизу ---------- */
 @media (max-width: 640px) {
+  /* Нижний лист открывается внутри страницы, а меню сайта стоит слоем выше: пока лист открыт, меню скрыто */
+  body:has(.sel-pop, .fpop-panel) .tabbar { visibility: hidden; }
   .sel-sheet-bg { display: block; position: fixed; inset: 0; z-index: 130; background: #0b0910a6; animation: fade-in var(--t-mid) both; }
   .sel-pop, .sel-pop.up { position: fixed; z-index: 131; top: auto; bottom: 0; left: 0; right: 0; max-width: none; min-width: 0; border-radius: 20px 20px 0 0; padding: 10px 10px calc(14px + env(safe-area-inset-bottom)); animation: sheet-in 0.28s var(--ease) both; }
   .sel-pop.cal { width: auto; }

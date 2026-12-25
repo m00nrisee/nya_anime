@@ -1,4 +1,4 @@
-// «Активность» в профиле: календарь по дням за полгода или год. Цвет клетки — сколько времени смотрел,
+// «Активность» в профиле: календарь по дням за полгода или год. Цвет клетки — сколько времени реально смотрел (отметки времени не дают),
 // карточка дня (наведение, фокус или нажатие) — дата словами, время, серии и тайтлы.
 import { useMemo, useState } from 'react';
 import type { ActivityDay } from '../../shared/community';
@@ -17,6 +17,9 @@ const level = (min: number) => (min <= 0 ? 0 : min < 45 ? 1 : min < 90 ? 2 : min
 const weekday = (day: string) => WEEKDAY[new Date(day + 'T00:00:00Z').getUTCDay()].toLowerCase();
 const eps = (n: number) => `${n} ${plural(n, 'серия', 'серии', 'серий')}`;
 
+/** Время и число отметок; чего нет, то не пишем. */
+const sum = (a: { n: number; min: number }) => [a.min ? fmtMin(a.min) : '', a.n ? `отмечено: ${eps(a.n)}` : ''].filter(Boolean);
+
 export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }) {
   const [weeks, setWeeks] = useState<26 | 53>(26);
   const [pick, setPick] = useState<string | null>(null);
@@ -33,11 +36,11 @@ export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }
       if (row === 0) months.push(col === 0 || d.slice(5, 7) !== shiftDay(d, -7).slice(5, 7) ? MON[Number(d.slice(5, 7)) - 1] : '');
       const a = days[d] ?? null;
       cells.push({ d, col, row, a });
-      if (a) { min += a.min; n += a.n; if (!best || a.min > best.min) best = { d, min: a.min }; }
+      if (a) { min += a.min; n += a.n; if (a.min > (best?.min ?? 0)) best = { d, min: a.min }; }
     }
     // Дни подряд: до сегодня, а если сегодня ещё не смотрел — до вчера
     let streak = 0;
-    for (let d = days[today] ? today : shiftDay(today, -1); days[d]?.n || days[d]?.min; d = shiftDay(d, -1)) streak++;
+    for (let d = days[today]?.min ? today : shiftDay(today, -1); days[d]?.min; d = shiftDay(d, -1)) streak++;
     return { cells, months, min, n, best, streak };
   }, [days, weeks, today]);
 
@@ -65,7 +68,7 @@ export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }
           {['пн', 'ср', 'пт', 'вс'].map((w, i) => <span key={w} className="act-w" aria-hidden="true" style={{ gridRow: i * 2 + 2 }}>{w}</span>)}
           {v.cells.map((c) => (
             <button key={c.d} type="button" className={'act-c l' + level(c.a?.min ?? 0) + (pick === c.d ? ' on' : '')} style={{ gridColumn: c.col + 2, gridRow: c.row + 2 }}
-              aria-label={`${dayWords(c.d)}: ${c.a ? `${fmtMin(c.a.min)}, ${eps(c.a.n)}` : 'не смотрел'}`}
+              aria-label={`${dayWords(c.d)}: ${c.a ? sum(c.a).join(', ') : 'не смотрел'}`}
               onMouseEnter={() => setPick(c.d)} onFocus={() => setPick(c.d)} onClick={() => setPick(pick === c.d ? null : c.d)} />
           ))}
           {picked ? (
@@ -73,8 +76,8 @@ export function ActivityCalendar({ days }: { days: Record<string, ActivityDay> }
               <b>{dayWords(picked.d)}, {weekday(picked.d)}</b>
               {picked.a ? (
                 <>
-                  <span className="act-tip-sum"><b>{fmtMin(picked.a.min)}</b>{eps(picked.a.n)}</span>
-                  {picked.a.titles?.length ? <ul>{picked.a.titles.map((t) => <li key={t.title}>{t.title} — {t.n ? eps(t.n) + ' · ' : ''}{fmtMin(t.min)}</li>)}</ul> : null}
+                  <span className="act-tip-sum">{sum(picked.a).map((x, i) => i || !picked.a!.min ? <span key={x}>{x}</span> : <b key={x}>{x}</b>)}</span>
+                  {picked.a.titles?.length ? <ul>{picked.a.titles.map((t) => <li key={t.title}>{t.title} — {sum(t).join(' · ')}</li>)}</ul> : null}
                   {picked.a.yummy ? <span className="faint act-tip-src">Перенесено из Yummy Anime</span> : null}
                 </>
               ) : <span className="faint">Не смотрел</span>}

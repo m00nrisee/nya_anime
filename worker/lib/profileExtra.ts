@@ -100,9 +100,9 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
   const since = Math.floor(Date.now() / 1000) - ACTIVITY_DAYS * 86400 - 86400;
   const [rows, days, total, yummy] = await Promise.all([
     env.DB.prepare('SELECT anime_id, url, title, poster, status, episode, episodes_total, score, genres, duration_min, kind, favorite_at FROM entries WHERE user_id = ?').bind(id).all<any>(),
-    // По дням и тайтлам: отметки серий (их длительность) и реальное время в плеере сайта
+    // По дням и тайтлам: число отмеченных серий и только реально просмотренное в плеере время. Отметка вручную времени не добавляет
     env.DB.prepare(`SELECT d, anime_id, SUM(n) AS n, SUM(m) AS m, SUM(s) AS s, (SELECT title FROM entries e WHERE e.user_id = ?1 AND e.anime_id = x.anime_id) AS title FROM (
-        SELECT (at + ${TZ}) / 86400 AS d, anime_id, COUNT(*) AS n, SUM(minutes) AS m, 0 AS s FROM watch_log WHERE user_id = ?1 AND at >= ?2 AND filler_skipped = 0 GROUP BY d, anime_id
+        SELECT (at + ${TZ}) / 86400 AS d, anime_id, COUNT(*) AS n, SUM(CASE WHEN kodik_kind = 'played' THEN COALESCE(kodik_seconds, 0) ELSE 0 END) AS m, 0 AS s FROM watch_log WHERE user_id = ?1 AND at >= ?2 AND filler_skipped = 0 GROUP BY d, anime_id
         UNION ALL
         SELECT (updated_at / 1000 + ${TZ}) / 86400 AS d, anime_id, 0, 0, SUM(played_seconds) FROM kodik_watch_time WHERE user_id = ?1 AND updated_at >= ?2 * 1000 GROUP BY d, anime_id
       ) x GROUP BY d, anime_id`).bind(id, since).all<{ d: number; anime_id: number; n: number; m: number; s: number; title: string | null }>(),
@@ -132,7 +132,7 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
     : [];
   const activity: Record<string, ActivityDay> = {};
   for (const r of days.results) {
-    const min = Math.max(r.m || 0, Math.round((r.s || 0) / 60));
+    const min = Math.round(Math.max(r.m || 0, r.s || 0) / 60);
     if (!min && !r.n) continue;
     const day = (activity[dayOf(r.d * 86400 - TZ, TZ)] ??= { n: 0, min: 0, ...(withTitles ? { titles: [] } : {}) });
     day.n += r.n || 0;
@@ -148,7 +148,7 @@ async function profileOverview(env: Env, id: number, withFavorites: boolean, wit
     day.n = Math.max(day.n, y.n);
     day.min = Math.max(day.min, ymin);
   }
-  for (const d of Object.values(activity)) d.titles?.sort((a, b) => b.min - a.min).splice(4);
+  for (const d of Object.values(activity)) d.titles?.sort((a, b) => b.min - a.min || b.n - a.n).splice(4);
   return {
     favorites,
     genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n })),

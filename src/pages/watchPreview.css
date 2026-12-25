@@ -27,9 +27,12 @@
 .watch-track .sel-btn{background:var(--watch-control)}
 .watch-track .sel-btn:hover:not(:disabled){background:var(--watch-control-hover)}
 .watch-track .sel-pop{background:var(--watch-pop-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+/* На телефоне список озвучек — нижний лист: он должен быть выше кнопки разделов и непрозрачным */
+@media(max-width:640px){.watch-topbar:has(.sel-pop){z-index:131}.watch-track .sel-pop{background:var(--pop-bg)}}
 .watch-current-number{min-width:0;padding:0 10px;height:40px;display:grid;place-items:center;box-sizing:border-box;border-radius:10px;background:var(--watch-control);border:1px solid rgb(var(--ink) / 12%);color:var(--text);font-weight:650;font-size:14px;font-variant-numeric:tabular-nums}
 .watch-settings-anchor{position:relative;min-width:0}
 .watch-settings{position:absolute;left:0;top:calc(100% + 8px);z-index:30;width:290px;max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--watch-pop-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgb(var(--ink) / 15%);box-shadow:0 12px 40px #0005;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;max-height:min(540px,70vh);overflow:auto}
+@media(max-width:640px){.watch-settings{background:var(--pop-bg)}}
 .watch-settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 .watch-settings-head .watch-icon-button{height:30px;width:30px;font-size:20px}
 .watch-preview-options{display:flex;flex-direction:column;gap:6px}
@@ -102,7 +105,8 @@
 .watch-full-episode-title{overflow-wrap:anywhere;line-height:1.5;margin:0}
 .watch-quick-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 
-.watch-stage{position:relative;min-width:0;width:100%;background:transparent}
+/* Слои плеера не выходят наружу: иначе они перекрывают раскрытые списки верхней строки и ловят их нажатия */
+.watch-stage{position:relative;isolation:isolate;min-width:0;width:100%;background:transparent}
 .watch-next-overlay{position:absolute;z-index:2;border:1px solid #ffffff40;background:#14121de8;border-radius:8px;color:#fff;cursor:pointer;box-shadow:0 2px 12px #0005}
 .watch-next-overlay{right:12px;top:10px;font:inherit;font-weight:650;font-size:13px;padding:10px 14px}
 .watch-next-overlay:hover{background:#382c44}

@@ -240,12 +240,27 @@ describe('profile additions', () => {
     await call('/api/entries/3', { method: 'PUT', as: a, body: { status: 'watching', episode: 2 } });
     const days = (await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity;
     const [day] = Object.values(days) as any[];
-    expect(day).toMatchObject({ n: 2 });
-    expect(day.min).toBeGreaterThan(0);
+    // Отметка вручную — это серии, но не время просмотра
+    expect(day).toMatchObject({ n: 2, min: 0 });
     expect(day.titles[0]).toMatchObject({ title: 'Тайтл 3', n: 2 });
     await profile(a, 'alice', { listsAudience: 'none' });
     const hidden = (await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity;
     expect((Object.values(hidden)[0] as any).titles).toBeUndefined();
+  });
+  it('activity: only time really played on the site counts, marks add none', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice');
+    await profile(b, 'bob');
+    await call('/api/entries/3', { method: 'PUT', as: a, body: { status: 'watching', episode: 100 } });
+    // Две серии досмотрены в плеере (20 мин каждая), всего плеер насчитал 45 минут вместе с начатой третьей
+    D1.db.prepare("UPDATE watch_log SET kodik_kind = 'played', kodik_seconds = 1200 WHERE anime_id = 3 AND episode IN (1, 2)").run();
+    D1.db.prepare("INSERT INTO kodik_watch_time (user_id, session_id, anime_id, episode, track_id, season, source_hash, played_seconds, credited_seconds, updated_at) SELECT DISTINCT user_id, 's', 3, 1, 't', 1, 'h', 2700, 2700, ? FROM watch_log WHERE anime_id = 3").run(Date.now());
+    const [day] = Object.values((await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity) as any[];
+    expect(day).toMatchObject({ n: 12, min: 45 });
+    // Без записи плеера остаётся время засчитанных серий
+    D1.db.prepare('DELETE FROM kodik_watch_time').run();
+    const [credited] = Object.values((await call('/api/social/profiles/alice', { as: b })).data.extra.overview.activity) as any[];
+    expect(credited.min).toBe(40);
   });
   it('shows links, presence, favorites and public collections', async () => {
     const a = user('alice'), b = user('bob');

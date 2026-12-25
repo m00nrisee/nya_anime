@@ -11,11 +11,11 @@ import { readWatchMarkers } from '../../shared/watchNavigation';
 import { parseKodikResume } from '../../shared/kodikResume';
 import {measuredTime,watchTimeStatement,readWatchTime} from './kodikWatchTime';
 import { planKodikProgress } from './kodikProgressPlan';
-import { readKodikHistory,writeKodikCredit } from './kodikProgressStore';
+import { readKodikHistory,writeKodikCredit,writeManualMark } from './kodikProgressStore';
 import {lookupEpisodeDetails,validMalId} from './episodeDetails';
 import {localizeEpisodeTitles,isRussianEpisodeTitle} from './episodeRussian';
 import {EPISODE_DETAILS_PAGE_SIZE} from '../../shared/playback';
-import {readEpisodeMarks,writeEpisodeMark,clearEpisodeMark} from './kodikEpisodeMarks';
+import {readEpisodeMarks,clearEpisodeMark} from './kodikEpisodeMarks';
 import { playbackStatus } from './playback';
 import {publicPlaybackConfig,publicTitleAllowed,limitPublicPlayback,requirePublicPlaybackWrite,limitPublicAccountWrite,readPlaybackBody} from './kodikPublic';
 import { lookupKodikCatalog,lookupKodikSource,kodikPreviewFetcher } from './kodikLookup';
@@ -155,7 +155,7 @@ async function kodikResumeContext(req:Request,env:Env,url:URL,id:string){
  const total=a.episodes?.count??0,rawAired=a.episodes?.aired||(a.statusAlias==='released'?(total||(a.kindAlias==='movie'?1:0)):0);
  const aired=Math.min(rawAired,total||rawAired),kind=a.kindAlias==='movie'?'movie' as const:['tv','ona','ova'].includes(a.kindAlias??'')?'serial' as const:null;
  if(!kind||!posInt(aired)||aired>100000)throw bad('Источник недоступен');
- return {u,malId:a.malId,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:cfg.country},origins:cfg.origins,token:cfg.token};
+ return {u,a,malId:a.malId,ctx:{animeId:a.id,shikimoriId:a.shikimoriId,aired,kind,country:cfg.country},origins:cfg.origins,token:cfg.token};
 }
 // Source-bound timestamps: same authorization as playback, including guest public playback.
 router.get(path('skip-times/:id'),async(req,{env,url},{id})=>{
@@ -177,13 +177,13 @@ router.get(path('skip-times/:id'),async(req,{env,url},{id})=>{
 router.get(path('progress/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);
  const h=await readKodikHistory(env,c.u.id,c.ctx.animeId);
- return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired),marks:await readEpisodeMarks(env,c.u.id,c.ctx.animeId,c.ctx.aired)});
+ return json({contiguous:Math.min(h.contiguous,c.ctx.aired),episodes:[...h.existing].filter(([ep])=>posInt(ep)&&ep<=c.ctx.aired).map(([ep,kind])=>[ep,kind==='mark'?'played':kind]),marks:await readEpisodeMarks(env,c.u.id,c.ctx.animeId,c.ctx.aired)});
 });
 router.put(path('mark/:id'),async(req,{env,url},{id})=>{
  const c=await kodikResumeContext(req,env,url,id);const b=await readPlaybackBody(req,2048);
  if(!posInt(b.episode)||b.episode>c.ctx.aired||typeof b.watched!=='boolean')throw bad('Некорректная отметка');
- await writeEpisodeMark(env,c.u.id,c.ctx.animeId,b.episode,b.watched);
- return json({ok:true});
+ const saved=await writeManualMark(env,c.u.id,c.a,c.ctx.aired,b.episode,b.watched);
+ return json({ok:true,contiguous:Math.min(saved.contiguous,c.ctx.aired)});
 });
 router.get(path('episodes/:id'),async(req,{env,url},{id})=>{
  const c=publicMode?await publicAnime(req,env,url,id):null;

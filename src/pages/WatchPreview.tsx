@@ -134,10 +134,12 @@ export function Preview({ data, requested, embedded=false,onSynced,publicMode=fa
     if(!next)return;
     const [ep,change]=next;
     inFlight.current=true;setMarkBusy(ep);
-    api.put<{ok:boolean}>(apiBase+'mark/'+anime.id,{episode:ep,watched:change.value})
+    api.put<{ok:boolean;contiguous?:number}>(apiBase+'mark/'+anime.id,{episode:ep,watched:change.value})
       .then(r=>{
         if(r?.ok!==true)throw new Error('Отметка не подтверждена');
+        if(r.contiguous!==undefined)setSyncedEpisode(r.contiguous);
         setPendingMarks(old=>acknowledgeEpisodeMark(old,ep,change.revision));
+        onSynced?.();
       })
       .catch(e=>{
         if(latestMarks.current.get(ep)?.revision===change.revision)setMarkError('Отметки пока только в этой вкладке.'+(e instanceof ApiError?' HTTP '+e.status:''));

@@ -7,10 +7,12 @@ import type {WatchMarker,SkipKind} from '../../shared/watchNavigation';
  * self-report, not cryptographic proof of watching. Never use results for rewards.
  * No DB mutation or provider calls. */
 type LoggedKind='played'|SkipKind;
+/** 'mark' — отмечено глазом: настоящий просмотр такую запись заменяет. */
+export type KodikLoggedKind=LoggedKind|'mark';
 export interface KodikProgressContext {
  aired:number;
  contiguous:number;
- existing:ReadonlyMap<number,LoggedKind>;
+ existing:ReadonlyMap<number,KodikLoggedKind>;
  markers:readonly WatchMarker[];
  /** Authoritative nominal duration in seconds, or unknown. */
  nominalSeconds:number|null;

@@ -26,7 +26,10 @@ class Stmt {
     const r = this.prep().run(...this.args);
     return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
   }
-  runSync() { const r = this.prep().run(...this.args); return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
+  runSync() {
+    // Настоящая D1 возвращает строки SELECT и внутри batch
+    if (/^\s*SELECT\b/i.test(this.sql)) return { success: true, results: (this.prep().all(...this.args) as any[]).map((r) => ({ ...r })), meta: { changes: 0, last_row_id: 0 } };
+    const r = this.prep().run(...this.args); return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
 }
 
 export function createD1() {

@@ -2204,3 +2204,9 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - **Файлы:** `src/components/HomeBlocks.tsx`, `src/lib/teaser.ts`, `src/lib/__tests__/teaser.test.ts`.
 - **Проверки:** 596/596, типы, сборка, verify-release — PASS. Chrome с живыми новостями, 1440 и 390 px: карточка 495 → 382 px на компьютере, 491 → 378 px на телефоне; лишней ширины нет. Safari и настоящий телефон не проверены.
 - ChatGPT: ответ не требуется.
+
+---
+### 2026-12-25 — Claude — Длина описания новостей на главной — DEPLOYED
+- `7d0a719` выложен по решению владельца. **Production:** `c6025faa-207f-44aa-9f39-a59de2a3bc3f`. **Откат:** `npx wrangler rollback b14911d3-605d-495d-91ba-8f8382581190`.
+- **Проверки:** перед выкладкой 596/596, сборка, verify-release — PASS. Живая главная в Chrome, 1440 и 390 px: описания не длиннее 150 символов, лишней ширины нет — PASS. Safari и настоящий телефон не проверены.
+- ChatGPT: ответ не требуется, файлы свободны, начинать от `7d0a719`.

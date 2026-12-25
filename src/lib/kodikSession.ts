@@ -102,6 +102,6 @@ export function reduceKodikSession(s:KodikSession,e:KodikEvent,at:number):KodikS
 }
 
 export const segmentKey=(s:SkipSegment)=>s.kind+':'+s.start+':'+s.end;
-/** Auto skip is opt-in; never repeat a failed or declined one. */
+/** Never repeat a failed or declined one. */
 export const autoSkipAllowed=(s:SkipSegment,prefs:{autoSkipOpening:boolean;autoSkipEnding:boolean},attempted:ReadonlySet<string>)=>
- !s.approx&&(s.kind==='op'?prefs.autoSkipOpening:prefs.autoSkipEnding)&&!attempted.has(segmentKey(s));
+ (s.kind==='op'?prefs.autoSkipOpening:prefs.autoSkipEnding)&&!attempted.has(segmentKey(s));

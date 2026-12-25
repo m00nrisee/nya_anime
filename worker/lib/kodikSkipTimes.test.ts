@@ -52,9 +52,11 @@ it('retries a failed provider page once, then asks the client to try again',asyn
  const bad=vi.fn(async()=>new Response('',{status:503})) as unknown as typeof fetch;
  expect(await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/127/abc/720p'},null,1359,'https://nyani.uk',bad)).toEqual({state:'unavailable',duration:1359,segments:[],retry:true});
 });
-it('marks timings from a slightly different cut as approximate',async()=>{
+it('narrows timings from a slightly different cut so the skip stays inside the segment',async()=>{
  const f=vi.fn(async(input:RequestInfo|URL)=>new URL(String(input)).hostname==='api.aniskip.com'
   ?Response.json({found:true,results:[{skipType:'op',episodeLength:1376.98,interval:{startTime:5,endTime:95}},{skipType:'ed',episodeLength:1400,interval:{startTime:1290,endTime:1380}}]})
   :new Response('<html></html>',{headers:{'content-type':'text/html'}})) as unknown as typeof fetch;
- expect((await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/128/abc/720p'},55520,1366.059,'https://nyani.uk',f)).segments).toEqual([{kind:'op',start:5,end:95,approx:true}]);
+ expect((await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/128/abc/720p'},55520,1366.059,'https://nyani.uk',f)).segments).toEqual([{kind:'op',start:5,end:84.079}].map(s=>({...s,end:expect.closeTo(s.end,3)})));
+ const longer=await lookupPlaybackSkipTimes({...source,url:'https://kodikplayer.com/seria/129/abc/720p'},55520,1386.98,'https://nyani.uk',f);
+ expect(longer.segments[0]).toEqual({kind:'op',start:expect.closeTo(15,3),end:95});
 });

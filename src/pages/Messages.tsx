@@ -26,6 +26,13 @@ const dayTitle = (t: number) => {
   return d === 0 ? 'Сегодня' : d === 1 ? 'Вчера' : fmtDate(t);
 };
 
+/** Одна галочка — доставлено, две — прочитано. */
+const Ticks = ({ read }: { read: boolean }) => (
+  <span className={'m2-ticks' + (read ? ' read' : '')} role="img" aria-label={read ? 'Прочитано' : 'Доставлено'} title={read ? 'Прочитано' : 'Доставлено'}>
+    {read ? <I.checks size={15} /> : <I.check size={13} />}
+  </span>
+);
+
 export default function Messages() {
   const { handle } = useParams();
   const threads = useLoad(() => api.get<{ items: DmThread[] }>('/api/dm'), []);
@@ -61,6 +68,7 @@ export default function Messages() {
                 <span className="grow col" style={{ minWidth: 0, gap: 3 }}>
                   <span className="row" style={{ gap: 6 }}>
                     <strong className="grow ellipsis">{t.peer.displayName}</strong>
+                    {t.last?.mine && !t.last.deleted ? <Ticks read={!!t.last.read} /> : null}
                     <span className="m2-time">{ago(t.lastAt)}</span>
                   </span>
                   <span className="row" style={{ gap: 6 }}>
@@ -186,7 +194,7 @@ function Conversation({ handle, onSent }: { handle: string; onSent: () => void }
               <div className={'m2-msg' + (m.mine ? ' mine' : '') + (joinUp ? ' up' : '') + (joinDown ? ' down' : '')}>
                 <div className={'m2-bubble' + (m.deleted ? ' gone' : '')}>
                   {m.deleted ? <><I.eyeOff size={13} />Сообщение удалено</> : <MsgBody as="span" className="m2-text" text={m.body} />}
-                  <span className="m2-stamp" title={`${fmtDate(m.at)}, ${hhmm(m.at)}`}>{hhmm(m.at)}</span>
+                  <span className="m2-stamp" title={`${fmtDate(m.at)}, ${hhmm(m.at)}`}>{hhmm(m.at)}{m.mine && !m.deleted ? <Ticks read={m.id <= (c.peerRead ?? 0)} /> : null}</span>
                 </div>
                 {!m.deleted ? (
                   <div className="m2-tools">

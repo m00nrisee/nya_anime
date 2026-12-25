@@ -181,6 +181,27 @@ describe('comments', () => {
 });
 
 describe('direct messages', () => {
+  it('shows the sender when the peer has read the message', async () => {
+    const a = user('alice'), b = user('bob');
+    await profile(a, 'alice', { dmPolicy: 'all' }); await profile(b, 'bob', { dmPolicy: 'all' });
+    const send = async (as: string, to: string, text: string) => (await call('/api/dm/' + to, { method: 'POST', as, body: { body: text } })).data.message.id as number;
+    const seen = async () => ({ peerRead: (await call('/api/dm/bob', { as: a })).data.peerRead, list: (await call('/api/dm', { as: a })).data.items[0].last.read });
+    const first = await send(a, 'bob', 'Привет');
+    expect(await seen()).toEqual({ peerRead: 0, list: false });
+    // Список диалогов Боба ещё не открывает переписку
+    await call('/api/dm', { as: b });
+    expect((await seen()).list).toBe(false);
+    await call('/api/dm/alice', { as: b });
+    expect(await seen()).toEqual({ peerRead: first, list: true });
+    await send(a, 'bob', 'Ты тут?');
+    expect(await seen()).toEqual({ peerRead: first, list: false });
+    // Моё чтение не выдаётся за чтение собеседника
+    const reply = await send(b, 'alice', 'Тут');
+    expect((await call('/api/dm/alice', { as: b })).data.peerRead).toBeLessThan(reply);
+    await call('/api/dm/bob', { as: a });
+    expect((await call('/api/dm/alice', { as: b })).data.peerRead).toBe(reply);
+  });
+
   it('respects policies, counts unread, clears and reports', async () => {
     const a = user('alice'), b = user('bob'), c = user('carol'), admin = user('boss', 30 * DAY, 'admin');
     await profile(a, 'alice', { dmPolicy: 'none' });

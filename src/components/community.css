@@ -122,6 +122,11 @@
 .m2-msg.mine.down .m2-bubble { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
 .m2-bubble.gone { display: inline-flex; align-items: center; gap: 6px; background: transparent !important; border: 1px dashed rgb(var(--ink) / 18%) !important; color: var(--faint) !important; font-style: italic; font-size: 13px; }
 .m2-stamp { float: right; margin: 6px 0 -4px 10px; font-size: 11px; opacity: 0.65; }
+.m2-msg.mine .m2-stamp { opacity: 0.85; }
+.m2-ticks { display: inline-flex; flex-shrink: 0; vertical-align: -3px; }
+.m2-stamp .m2-ticks { margin-left: 4px; }
+.m2-thread .m2-ticks { color: var(--faint); }
+.m2-thread .m2-ticks.read { color: var(--accent); }
 .m2-tools { display: flex; gap: 2px; opacity: 0; transition: opacity var(--t-fast); }
 .m2-msg:hover .m2-tools, .m2-msg:focus-within .m2-tools { opacity: 1; }
 .m2-down { position: absolute; right: 22px; bottom: 86px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border-hover); background: var(--pop-bg); color: var(--hi); display: grid; place-items: center; cursor: pointer; box-shadow: var(--pop-shadow); animation: pop-in var(--t-mid) var(--ease); }

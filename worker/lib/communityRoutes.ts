@@ -512,7 +512,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
     const items: DmThread[] = rows.results.flatMap((r) => {
       const peer = toAuthor(r);
       if (!peer) return [];
-      return [{ peer, unread: r.unread, lastAt: r.last_at, last: r.m_at ? { body: r.m_deleted ? '' : excerpt(r.m_body, 80), mine: r.m_sender === u.id, at: r.m_at, deleted: !!r.m_deleted } : null }];
+      return [{ peer, unread: r.unread, lastAt: r.last_at, last: r.m_at ? { body: r.m_deleted ? '' : excerpt(r.m_body, 80), mine: r.m_sender === u.id, at: r.m_at, deleted: !!r.m_deleted, read: (r.user_lo === u.id ? r.hi_read : r.lo_read) >= r.last_id } : null }];
     });
     return json({ items });
   });
@@ -533,7 +533,7 @@ export function registerCommunityRoutes(router: Router<Ctx>) {
       if (!before && t.last_id > s.read) await env.DB.prepare(`UPDATE dm_threads SET ${s.readCol} = ? WHERE id = ?`).bind(t.last_id, t.id).run();
     }
     const reason = await sendCheck(env, u, mine, peer, t);
-    const res: DmConversation = { peer: { ...toAuthor(peer)!, dmPolicy: peer.dm_policy }, canSend: !reason, reason, messages, nextCursor };
+    const res: DmConversation = { peer: { ...toAuthor(peer)!, dmPolicy: peer.dm_policy }, canSend: !reason, reason, messages, nextCursor, peerRead: t ? side(t, peer.user_id).read : 0 };
     return json(res);
   });
 

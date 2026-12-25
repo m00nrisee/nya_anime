@@ -15,6 +15,7 @@ export const I = {
   plus: (p: IP) => <Svg {...p} strokeWidth={2.5}><path d="M12 5v14M5 12h14" /></Svg>,
   x: (p: IP) => <Svg {...p} strokeWidth={2.4}><path d="M7 7l10 10M17 7L7 17" /></Svg>,
   check: (p: IP) => <Svg {...p} strokeWidth={3}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>,
+  checks: (p: IP) => <Svg {...p} strokeWidth={2.6}><path d="M1.5 12.8l4.2 4.2L14.5 7.5M11 16.6l.4.4L21.5 7.5" /></Svg>,
   star: (p: IP) => <Svg {...p} fill="currentColor" stroke="none"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></Svg>,
   starLine: (p: IP) => <Svg {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></Svg>,
   search: (p: IP) => <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>,

@@ -66,7 +66,7 @@ export type CommenterState = { state: 'guest' | 'no_profile' | 'disabled' | 'mod
 
 export interface DmThread {
   peer: Author;
-  last: { body: string; mine: boolean; at: number; deleted: boolean } | null;
+  last: { body: string; mine: boolean; at: number; deleted: boolean; read?: boolean } | null; // read — собеседник прочитал моё сообщение
   unread: number;
   lastAt: number;
 }
@@ -77,6 +77,7 @@ export interface DmConversation {
   reason: string | null;        // почему нельзя написать
   messages: DmMessage[];
   nextCursor: number | null;
+  peerRead?: number;            // до какого сообщения включительно дочитал собеседник
 }
 
 export type { Notice, NoticeKind as NotificationKind } from './notices';

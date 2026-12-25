@@ -22,12 +22,9 @@ export function SkipPrompt({ kind, auto, playing, onSkip, onCancel }: {
     }, 100);
     return () => window.clearInterval(timer);
   }, [auto, playing]);
-  return <div className="watch-skip-overlay">
-    <button type="button" className="watch-skip-button" onClick={onSkip}>{kind === 'op' ? 'Пропустить опенинг' : 'Пропустить эндинг'} <span aria-hidden="true">»</span></button>
-    {auto ? <div className="watch-skip-auto">
-      <span className="watch-skip-bar" aria-hidden="true"><i style={{ transform: `scaleX(${left / AUTO_SKIP_MS})` }} /></span>
-      <span>До пропуска {Math.ceil(left / 1000)} сек</span>
-      <button type="button" className="watch-skip-cancel" onClick={onCancel}>Не пропускать</button>
-    </div> : null}
+  return <div className={'watch-skip-overlay' + (auto ? ' auto' : '')}>
+    <button type="button" className="watch-skip-button" onClick={onSkip}><strong>{kind === 'op' ? 'Пропустить опенинг' : 'Пропустить эндинг'}</strong>{auto ? <span className="watch-skip-left">До пропуска {Math.ceil(left / 1000)} сек</span> : null}</button>
+    {auto ? <button type="button" className="watch-skip-cancel" onClick={onCancel}>Не пропускать</button> : null}
+    {auto ? <span className="watch-skip-bar" aria-hidden="true"><i style={{ transform: `scaleX(${left / AUTO_SKIP_MS})` }} /></span> : null}
   </div>;
 }

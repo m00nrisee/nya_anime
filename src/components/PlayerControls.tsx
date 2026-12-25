@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer } from 'react';
 import type { SkipSegment } from '../../shared/skipTimes';
 import type { PlayerPreferences } from '../../shared/playerPreferences';
-import { Checkbox } from './ds';
 
 export const clock = (n: number) => {
   const s = Math.max(0, Math.floor(n)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
@@ -11,24 +10,36 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const IDLE_MS = 2600, DOUBLE_MS = 240;
 
 const PATHS = {
-  play: 'M7 4.5v15l12.5-7.5z', pause: 'M7 5h3.6v14H7z M13.4 5H17v14h-3.6z', next: 'M5 5v14l10-7z M16.5 5H19v14h-2.5z',
-  sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z', loud: 'M15 9a4.2 4.2 0 0 1 0 6 M17.6 6.4a7.9 7.9 0 0 1 0 11.2', off: 'M15.5 9.5l5 5 M20.5 9.5l-5 5',
-  back: 'M11.5 4.5L7.5 8l4 3.5 M7.8 8h5.7a5.7 5.7 0 1 1-5.6 6.8', ahead: 'M12.5 4.5l4 3.5-4 3.5 M16.2 8h-5.7a5.7 5.7 0 1 0 5.6 6.8',
-  gear: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.6v4.8 M9 14.6v4.8',
-  full: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5', small: 'M9 4v5H4 M15 4v5h5 M20 15h-5v5 M4 15h5v5',
+  play: 'M8.2 5.3c0-.9 1-1.5 1.8-1l9.3 6.7c.7.5.7 1.5 0 2L10 19.7c-.8.5-1.8 0-1.8-1z',
+  pause: 'M8 4.8h1.8c.6 0 1 .4 1 1v12.4c0 .6-.4 1-1 1H8c-.6 0-1-.4-1-1V5.8c0-.6.4-1 1-1z M14.2 4.8H16c.6 0 1 .4 1 1v12.4c0 .6-.4 1-1 1h-1.8c-.6 0-1-.4-1-1V5.8c0-.6.4-1 1-1z',
+  next: 'M5.5 6.4c0-.8.9-1.3 1.6-.8l7.6 5.6c.6.4.6 1.2 0 1.6l-7.6 5.6c-.7.5-1.6 0-1.6-.8z', nextLine: 'M18 6v12',
+  prev: 'M18.5 6.4c0-.8-.9-1.3-1.6-.8l-7.6 5.6c-.6.4-.6 1.2 0 1.6l7.6 5.6c.7.5 1.6 0 1.6-.8z', prevLine: 'M6 6v12',
+  sound: 'M11 6 7.6 8.9H5a1 1 0 0 0-1 1v4.2a1 1 0 0 0 1 1h2.6L11 18z', loud: 'M14.6 9.4a3.8 3.8 0 0 1 0 5.2 M17.2 6.9a7.4 7.4 0 0 1 0 10.2', off: 'M15 9.8l4.6 4.6 M19.6 9.8L15 14.4',
+  back: 'M4.5 5v4.6h4.6 M5 9.6a8 8 0 1 1-1 4', ahead: 'M19.5 5v4.6h-4.6 M19 9.6a8 8 0 1 0 1 4',
+  gear: 'M4 8h8.5 M17.5 8H20 M4 16h2.5 M11.5 16H20 M15 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M9 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  full: 'M4.5 9V6A1.5 1.5 0 0 1 6 4.5h3 M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3 M19.5 15v3a1.5 1.5 0 0 1-1.5 1.5h-3 M9 19.5H6A1.5 1.5 0 0 1 4.5 18v-3',
+  small: 'M9 4.5v3A1.5 1.5 0 0 1 7.5 9h-3 M15 4.5v3A1.5 1.5 0 0 0 16.5 9h3 M19.5 15h-3a1.5 1.5 0 0 0-1.5 1.5v3 M4.5 15h3A1.5 1.5 0 0 1 9 16.5v3',
 };
 const Icon = ({ solid, line }: { solid?: string; line?: string }) => <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
   {solid ? <path d={solid} fill="currentColor" /> : null}
-  {line ? <path d={line} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /> : null}
+  {line ? <path d={line} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /> : null}
 </svg>;
 
-export type PlayerSignal = { id: number; text: string; side?: 'left' | 'right' };
+const Step = ({ ahead }: { ahead?: boolean }) => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+  <path d={ahead ? PATHS.ahead : PATHS.back} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  <text x="12" y="16.4" textAnchor="middle" fontSize="7.4" fontWeight="700" fill="currentColor">10</text>
+</svg>;
+const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) =>
+  <button type="button" role="switch" aria-checked={on} className="np-switch" onClick={() => onChange(!on)}><span>{label}</span><i aria-hidden="true" /></button>;
+
+export type PlayerSignal = { id: number; text: string; side?: 'left' | 'right'; icon?: 'play' | 'pause' };
+export type PlayerTitle = { anime: string; episode: number; name?: string };
 
 /** Управление Nya поверх чужого iframe. Показывается только пока идёт сама серия: на рекламе слой снимается целиком. */
-export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onNext, onQuality }: {
-  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean;
+export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, title, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onPrevious, onNext, onQuality }: {
+  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean; title: PlayerTitle;
   onToggle: () => void; onSeek: (point: number) => void; onStep: (direction: -1 | 1) => void; onVolume: (v: number) => void; onMute: () => void; onRate: (r: number) => void;
-  onPrefs: (p: Partial<PlayerPreferences>) => void; onFullscreen: () => void; onNext?: () => void; onQuality: () => void;
+  onPrefs: (p: Partial<PlayerPreferences>) => void; onFullscreen: () => void; onPrevious?: () => void; onNext?: () => void; onQuality: () => void;
 }) {
   const [awake, setAwake] = useState(true), [menu, setMenu] = useState(false), [, tick] = useState(0);
   const [drag, setDrag] = useState<number | null>(null), [hover, setHover] = useState<number | null>(null);
@@ -69,9 +80,14 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
     onFocus={(e) => { if (e.target.matches(':focus-visible')) wake(6000); }}>
     <div className="np-area" onPointerDown={(e) => { touch.current = e.pointerType !== 'mouse'; }}
       onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); tap(e.clientX - r.left, r.width); }} />
-    {signal ? <div key={signal.id} className={'np-signal' + (signal.side ? ' ' + signal.side : '')} role="status">{signal.text}</div> : null}
+    <i className="np-shade" aria-hidden="true" />
+    {signal ? <div key={signal.id} className={'np-signal' + (signal.side ? ' ' + signal.side : '') + (signal.icon ? ' round' : '')} role="status">{signal.icon ? <><Icon solid={PATHS[signal.icon]} /><span className="sr-only">{signal.text}</span></> : signal.text}</div> : null}
     <button type="button" className="np-quality" onClick={onQuality}>Качество</button>
     <div className="np-bar">
+      <div className={'np-head' + (tip === null ? '' : tip > duration * 0.8 ? ' tip-end' : tip < duration * 0.5 ? ' tip-start' : '')}>
+        <div className="np-title"><strong>{title.episode} серия{title.name ? <> <i>·</i> {title.name}</> : null}</strong><span>{title.anime}</span></div>
+        <span className="np-time">{clock(position)} <span>/ {clock(duration)}</span></span>
+      </div>
       <div ref={line} className={'np-line' + (drag !== null ? ' drag' : '')} role="slider" tabIndex={0} aria-label="Перемотка" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} aria-valuetext={clock(position)}
         onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e)); }}
         onPointerMove={(e) => { const p = at(e); if (drag !== null) setDrag(p); else if (e.pointerType === 'mouse') setHover(p); }}
@@ -85,26 +101,29 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
         {tip !== null ? <span className="np-tip" style={{ '--x': percent(tip) } as CSSProperties}>{clock(tip)}{tipSegment ? (tipSegment.kind === 'op' ? ' · Опенинг' : ' · Эндинг') : ''}</span> : null}
       </div>
       <div className="np-row">
-        <button type="button" className="np-btn" aria-label={playing ? 'Пауза' : 'Смотреть'} title={(playing ? 'Пауза' : 'Смотреть') + ' (пробел)'} onClick={onToggle}><Icon solid={playing ? PATHS.pause : PATHS.play} /></button>
-        <button type="button" className="np-btn np-wide" aria-label="Назад на 10 секунд" title="Назад на 10 секунд (←)" onClick={() => onStep(-1)}><Icon line={PATHS.back} /></button>
-        <button type="button" className="np-btn np-wide" aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд (→)" onClick={() => onStep(1)}><Icon line={PATHS.ahead} /></button>
-        {onNext ? <button type="button" className="np-btn" aria-label="Следующая серия" title="Следующая серия" onClick={onNext}><Icon solid={PATHS.next} /></button> : null}
-        <div className="np-volume">
+        <div className="np-side np-volume">
           <button type="button" className="np-btn" aria-label={silent ? 'Включить звук' : 'Выключить звук'} title="Звук (M)" onClick={onMute}><Icon solid={PATHS.sound} line={silent ? PATHS.off : PATHS.loud} /></button>
           <input type="range" min={0} max={1} step={0.05} value={silent ? 0 : prefs.volume} aria-label="Громкость" style={{ '--v': (silent ? 0 : prefs.volume) * 100 + '%' } as CSSProperties} onChange={(e) => onVolume(Number(e.target.value))} />
         </div>
-        <span className="np-time">{clock(position)} <span>/ {clock(duration)}</span></span>
-        <span className="np-gap" />
-        <button type="button" className="np-btn" aria-label="Настройки плеера" title="Настройки" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><Icon line={PATHS.gear} /></button>
-        <button type="button" className="np-btn" aria-label={expanded ? 'Выйти из полного экрана' : 'Во весь экран'} title={(expanded ? 'Выйти из полного экрана' : 'Во весь экран') + ' (F)'} onClick={onFullscreen}><Icon line={expanded ? PATHS.small : PATHS.full} /></button>
+        <div className="np-main">
+          <button type="button" className="np-btn" aria-label="Предыдущая серия" title="Предыдущая серия" disabled={!onPrevious} onClick={onPrevious}><Icon solid={PATHS.prev} line={PATHS.prevLine} /></button>
+          <button type="button" className="np-btn np-wide" aria-label="Назад на 10 секунд" title="Назад на 10 секунд (←)" onClick={() => onStep(-1)}><Step /></button>
+          <button type="button" className="np-btn np-play" aria-label={playing ? 'Пауза' : 'Смотреть'} title={(playing ? 'Пауза' : 'Смотреть') + ' (пробел)'} onClick={onToggle}><Icon solid={playing ? PATHS.pause : PATHS.play} /></button>
+          <button type="button" className="np-btn np-wide" aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд (→)" onClick={() => onStep(1)}><Step ahead /></button>
+          <button type="button" className="np-btn" aria-label="Следующая серия" title="Следующая серия" disabled={!onNext} onClick={onNext}><Icon solid={PATHS.next} line={PATHS.nextLine} /></button>
+        </div>
+        <div className="np-side np-end">
+          <button type="button" className="np-btn" aria-label="Настройки плеера" title="Настройки" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><Icon line={PATHS.gear} /></button>
+          <button type="button" className="np-btn" aria-label={expanded ? 'Выйти из полного экрана' : 'Во весь экран'} title={(expanded ? 'Выйти из полного экрана' : 'Во весь экран') + ' (F)'} onClick={onFullscreen}><Icon line={expanded ? PATHS.small : PATHS.full} /></button>
+        </div>
       </div>
     </div>
     {menu ? <div className="np-menu" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setMenu(false); } }}>
       <strong>Скорость</strong>
       <div className="np-rates">{RATES.map((r) => <button key={r} type="button" aria-pressed={prefs.rate === r} onClick={() => onRate(r)}>{String(r).replace('.', ',')}</button>)}</div>
-      <Checkbox checked={prefs.autoSkipOpening} onChange={(v) => onPrefs({ autoSkipOpening: v })} label="Автопропуск опенинга" />
-      <Checkbox checked={prefs.autoSkipEnding} onChange={(v) => onPrefs({ autoSkipEnding: v })} label="Автопропуск эндинга" />
-      <Checkbox checked={prefs.autoAdvance} onChange={(v) => onPrefs({ autoAdvance: v })} label="Следующая серия сама" />
+      <Switch on={prefs.autoSkipOpening} onChange={(v) => onPrefs({ autoSkipOpening: v })} label="Автопропуск опенинга" />
+      <Switch on={prefs.autoSkipEnding} onChange={(v) => onPrefs({ autoSkipEnding: v })} label="Автопропуск эндинга" />
+      <Switch on={prefs.autoAdvance} onChange={(v) => onPrefs({ autoAdvance: v })} label="Следующая серия сама" />
     </div> : null}
   </div>;
 }

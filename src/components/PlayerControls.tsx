@@ -8,6 +8,8 @@ export const clock = (n: number) => {
 };
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const IDLE_MS = 2600, DOUBLE_MS = 240;
+/** Мышь открывает панель только из нижней части видео: примерно там, где стоят сама панель и название. */
+export const inBarZone = (y: number, height: number) => height - y <= Math.max(120, height * 0.3);
 
 const PATHS = {
   play: 'M8.2 5.3c0-.9 1-1.5 1.8-1l9.3 6.7c.7.5.7 1.5 0 2L10 19.7c-.8.5-1.8 0-1.8-1z',
@@ -54,11 +56,21 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
   const [awake, setAwake] = useState(true), [menu, setMenu] = useState(false), [, tick] = useState(0);
   const [drag, setDrag] = useState<number | null>(null), [hover, setHover] = useState<number | null>(null);
   const idle = useRef(0), tapTimer = useRef(0), lastTap = useRef(-10000), touch = useRef(false);
-  const line = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null), near = useRef(false), aimTimer = useRef(0);
+  const [aim, setAim] = useState(false);
   const shown = awake || pinned || !playing || menu || drag !== null;
 
   const wake = (ms = IDLE_MS) => { setAwake(true); window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setAwake(false), ms); };
-  useEffect(() => { wake(); return () => { window.clearTimeout(idle.current); window.clearTimeout(tapTimer.current); }; }, [playing]);
+  /** Мышь над видео: курсор виден всегда, а панель — только возле низа. */
+  function hoverAt(y: number, height: number) {
+    setAim(true); window.clearTimeout(aimTimer.current); aimTimer.current = window.setTimeout(() => setAim(false), IDLE_MS);
+    const was = near.current;
+    near.current = inBarZone(y, height);
+    if (near.current) wake(); else if (was) wake(350);
+  }
+  const started = useRef(false);
+  useEffect(() => () => window.clearTimeout(aimTimer.current), []);
+  useEffect(() => { wake(!started.current || near.current || touch.current ? IDLE_MS : 900); started.current = true; return () => { window.clearTimeout(idle.current); window.clearTimeout(tapTimer.current); }; }, [playing]);
   useEffect(() => { if (signal) wake(1500); }, [signal?.id]);
   // Источник сообщает время раз в секунду; между сообщениями шкала идёт сама
   useEffect(() => { if (!shown) return; const t = window.setInterval(() => tick((n) => n + 1), 200); return () => window.clearInterval(t); }, [shown]);
@@ -84,9 +96,9 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
   const percent = (n: number) => 100 * n / duration + '%';
   const silent = prefs.muted || prefs.volume === 0;
 
-  return <div className={'np' + (shown ? ' on' : '') + (playing ? '' : ' paused')}
-    onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
-    onPointerLeave={(e) => { if (e.pointerType === 'mouse' && drag === null) wake(350); }}
+  return <div className={'np' + (shown ? ' on' : '') + (playing ? '' : ' paused') + (aim ? ' aim' : '')}
+    onPointerMove={(e) => { if (e.pointerType !== 'mouse') return; const r = e.currentTarget.getBoundingClientRect(); hoverAt(e.clientY - r.top, r.height); }}
+    onPointerLeave={(e) => { if (e.pointerType === 'mouse' && drag === null && near.current) { near.current = false; wake(350); } }}
     onFocus={(e) => { if (e.target.matches(':focus-visible')) wake(6000); }}>
     <div className="np-area" onPointerDown={(e) => { touch.current = e.pointerType !== 'mouse'; }}
       onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); tap(e.clientX - r.left, r.width); }} />

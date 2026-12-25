@@ -59,6 +59,8 @@
 .watch-episode-card{display:flex;align-items:center;gap:4px;padding:5px;height:62px;box-sizing:border-box;border:1px solid rgb(var(--ink) / 8%);background:rgb(var(--ink) / 5%);border-radius:9px;min-width:0;flex-shrink:0}
 .watch-episode-card.selected{background:var(--accent-bg);border-color:var(--accent)}
 .watch-episode-card:hover:not(.selected){background:var(--watch-control-hover)}
+/* Кадр ещё не просмотренной серии размыт, чтобы не спойлерить; открытая сейчас серия — чёткая */
+.watch-episode-card:not(.finished,.selected) .watch-episode-cover.actual img{filter:blur(7px);transform:scale(1.25)}
 .watch-episode-card.finished{background:color-mix(in srgb,var(--green) 20%,transparent);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
 .watch-episode-card.finished:hover:not(.selected){background:color-mix(in srgb,var(--green) 29%,transparent)}
 .watch-episode-card.finished .watch-episode-copy strong{color:var(--green)}
@@ -166,7 +168,7 @@
 
 /* Управление Nya поверх видео. Низ тени (46px) непрозрачный: на паузе под ним видна панель источника. */
 .np{position:absolute;inset:0;z-index:3;color:#fff;font-size:13px;user-select:none;-webkit-user-select:none;--np-bg:#14111bf2;--np-edge:20px;cursor:none}
-.np.on{cursor:default}
+.np.on,.np.aim{cursor:default}
 .np-area{position:absolute;inset:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .np-shade{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .22s;background:linear-gradient(0deg,#0b0910 46px,#0b0910db 82px,#0b091080 138px,#0b09102e 188px,#0b091000 232px),linear-gradient(180deg,#0b0910a6,#0b091000 92px)}
 .np-bar{position:absolute;inset:auto 0 0;padding:0 var(--np-edge);opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s,transform .2s ease-out,visibility 0s .2s}

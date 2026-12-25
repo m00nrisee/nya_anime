@@ -2081,3 +2081,7 @@ tsc OK; build OK; verify-release OK (в т.ч. «Native Kodik fullscreen permiss
 - `396e9fc` выложен по решению владельца. **Production:** `23026c8c-81da-415b-a49b-12988efe7852`. **Откат:** `npx wrangler rollback fb55d8eb-f4b6-4f11-9fcc-cb9645583cfc`.
 - **Проверено на живом сайте (Chrome, ПК и эмуляция телефона):** нажатия в «Настройках», смена озвучки, последний пункт списка — PASS. Календарь активности показывает реальное время, отметки часов не добавляют (ПК) — PASS. Не проверено: Safari, настоящий телефон.
 - ChatGPT: ответ не требуется, файлы плеера свободны, начинать от `396e9fc`.
+
+---
+### 2026-12-25 — Claude — Размытие превью серий и появление панели плеера — IN_PROGRESS
+- Ветка `claude/happy-wozniak-1znyge` от `396e9fc`, по просьбе владельца. Файлы: `PlayerControls.tsx`, `WatchPreview.tsx`, `watchPreview.css`.

@@ -20,7 +20,7 @@ import {recordCommentPlayback} from '../lib/commentPlayback';
 import {TvPlayerStage,TvPlayerControls,useTvPlayerRemote,useStageFullscreen} from './TvPlayerRemote';
 import {tvSeekTarget} from '../lib/tvPlayerRemote';
 import {arrowsBusy,keysBusy,playerKey,spacePressesControl} from '../lib/playerKeys';
-import {SkipPrompt} from './SkipPrompt';
+import {NextPrompt,SkipPrompt} from './SkipPrompt';
 import {PlayerControls,type PlayerSignal,type PlayerTitle} from './PlayerControls';
 type RoomAction=Partial<Pick<RoomState,'episode'|'position'|'playing'>>;
 import {bestQuality} from '../lib/playerQuality';
@@ -38,7 +38,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const tvRemote=useTvPlayerRemote();
  const fullscreen=useStageFullscreen();
  // Наше управление лежит поверх iframe только пока идёт сама серия. Реклама и всё незнакомое — у самого источника.
- const [content,setContent]=useState(false),contentRef=useRef(false),lastTick=useRef(-10000),pauseSent=useRef(-10000);
+ const [content,setContent]=useState(false),contentRef=useRef(false),lastTick=useRef(-10000),pauseSent=useRef(-10000),pauseAwaited=useRef(false);
  const showContent=(v:boolean)=>{if(contentRef.current!==v){contentRef.current=v;setContent(v);}};
  // Качество источник меняет только своей кнопкой — на это время слой снимается
  const [native,setNative]=useState(false),nativeRef=useRef(false);nativeRef.current=native;
@@ -69,7 +69,7 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  const [times,setTimes]=useState<SkipTimesResult|null>(null);
  const latestTimes=useRef(times);latestTimes.current=times;
  function send(command:KodikCommand){
-  if(command.method==='pause')pauseSent.current=performance.now();
+  if(command.method==='pause'){pauseSent.current=performance.now();pauseAwaited.current=true;}else if(command.method==='play')pauseAwaited.current=false;
   const v=encodeKodikCommand(command,source.origin,[source.origin]);if(v){
    if(latest.current.roomActive){
     if(command.method==='seek')seekEcho.current={seconds:command.seconds,at:performance.now()};
@@ -195,8 +195,11 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
     if(!result.pending){next=restoreKodikCoverage(next,previous);setResumeFailed(false);}
     else setResumeFailed(result.pending.failed);
    }
+   // Свою паузу источник иногда подтверждает с опозданием: первый ответ на неё — не реклама
+   const sincePause=at-pauseSent.current,ownPause=sincePause<=1500||pauseAwaited.current&&sincePause<=8000;
+   if(event.type==='pause')pauseAwaited.current=false;
    if(event.type==='time'&&next.playing&&next.confirmed&&next.duration!==null){lastTick.current=at;showContent(true);}
-   else if(event.type==='ended'||!next.confirmed||event.type==='pause'&&!nativeRef.current&&at-pauseSent.current>1500)showContent(false);
+   else if(event.type==='ended'||!next.confirmed||event.type==='pause'&&!nativeRef.current&&!ownPause)showContent(false);
    current.current=next;setSession(next);
    if(event.type==='episode'&&next.confirmed&&!prefsApplied.current){prefsApplied.current=true;applyPreferences(latest.current.prefs);}
    if(next.confirmed&&event.type==='volume')latest.current.onPrefs(event.muted?{muted:true}:{volume:event.volume,muted:false});
@@ -426,14 +429,14 @@ function IframePlayer({source,previous,prefs,onPrefs,onCheckpoint,onEnd,canAdvan
  return <div className="watch-video-stack">
   <div className="watch-preview-screen kodik-screen">
    <iframe ref={frame} src={embed.href} onLoad={onFrameLoad} aria-label="Видеоплеер" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; picture-in-picture; fullscreen 'none'" tabIndex={tvRemote?-1:undefined} referrerPolicy="strict-origin-when-cross-origin" className="kodik-preview-frame"/>
-   {ours&&!native?<PlayerControls playing={session.playing} duration={duration!} getPosition={livePosition} segments={verifiedSegments(times,duration)} prefs={prefs} signal={signal} expanded={fullscreen!.expanded} pinned={pinned} title={title} quality={embed.quality}
+   {ours&&!native?<PlayerControls playing={session.playing} duration={duration!} getPosition={livePosition} segments={verifiedSegments(times,duration)} prefs={prefs} signal={signal} expanded={fullscreen!.expanded} pinned={pinned} prompts={(manualSegment?manualKey:'')+(nextReady?'+next':'')} title={title} quality={embed.quality}
     onToggle={togglePlay} onSeek={seekTo} onStep={step} onVolume={setVolume} onMute={toggleMute} onRate={rate=>{send({method:'speed',speed:rate});onPrefs({rate});}} onPrefs={onPrefs} onFullscreen={fullscreen!.toggle}
     onPrevious={onPreviousEpisode} onNext={nextReady?advanceNext:onNextEpisode} onQuality={()=>setNative(true)}/>:null}
    {ours&&native?<button type="button" className="np-done" onClick={()=>setNative(false)}>Готово</button>:null}
    {roomActive&&room&&!room.room.state.playing&&!room.room.pause.canResume&&!room.room.waiting?.byMe?<div className="watch-room-lock" role="status"><span>{room.room.pause.requested?'Запрос отправлен':room.room.waiting?.count?'Ожидаем участников':'Общая пауза'}</span></div>:null}
    {startBlocked&&!roomActive&&!tvRemote?<button type="button" className="watch-autoplay-fallback" onClick={()=>{tryAutoStart();setStartBlocked(false);}}>▶ Воспроизвести</button>:null}
    {manualSegment&&!tvRemote?<SkipPrompt key={manualKey} kind={manualSegment.kind} auto={autoSkip} playing={session.playing} onSkip={()=>manualSkip(manualSegment)} onCancel={()=>{attempted.current.add(manualKey);redraw(v=>v+1);}}/>:null}
-   {nextReady&&!tvRemote?<button type="button" className="watch-next-overlay" onClick={advanceNext}>Следующая серия →</button>:null}
+   {nextReady&&!tvRemote?<NextPrompt onNext={advanceNext}/>:null}
   </div>
   {tvRemote?<TvPlayerControls playing={session.playing} canSeek={session.confirmed&&duration!==null&&!!session.checkpoint&&!session.pendingSkip&&!resumePending()&&!session.endedEvent} onToggle={tvToggle} onSeek={seekByStep} onNext={nextReady?advanceNext:undefined} onRetry={resumeFailed?retryResume:undefined} onRestart={resumeFailed&&savedPending.current?restartResume:undefined}/>:null}
   {roomActive&&room?.room.state.playing&&session.confirmed&&!session.playing&&!session.endedEvent?<small className="muted" role="status">Проверяем воспроизведение…</small>:null}

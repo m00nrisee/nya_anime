@@ -7,9 +7,12 @@ export const clock = (n: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 };
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const IDLE_MS = 2600, DOUBLE_MS = 240;
+const IDLE_MS = 4000, DOUBLE_MS = 240;
 /** Мышь открывает панель только из нижней части видео: примерно там, где стоят сама панель и название. */
 export const inBarZone = (y: number, height: number) => height - y <= Math.max(120, height * 0.3);
+/** Кнопки пропуска и следующей серии стоят рядом со слоем, но считаются частью плеера. */
+const PROMPTS = '.watch-skip-overlay, .watch-next-overlay';
+const inPrompt = (t: EventTarget | null) => t instanceof Element && !!t.closest(PROMPTS);
 
 const PATHS = {
   play: 'M8.2 5.3c0-.9 1-1.5 1.8-1l9.3 6.7c.7.5.7 1.5 0 2L10 19.7c-.8.5-1.8 0-1.8-1z',
@@ -48,8 +51,8 @@ export type PlayerSignal = { id: number; text: string; side?: 'left' | 'right'; 
 export type PlayerTitle = { anime: string; episode: number; name?: string };
 
 /** Управление Nya поверх чужого iframe. Показывается только пока идёт сама серия: на рекламе слой снимается целиком. */
-export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, title, quality, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onPrevious, onNext, onQuality }: {
-  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean; title: PlayerTitle; quality: PlayerQuality;
+export function PlayerControls({ playing, duration, getPosition, segments, prefs, signal, expanded, pinned, prompts, title, quality, onToggle, onSeek, onStep, onVolume, onMute, onRate, onPrefs, onFullscreen, onPrevious, onNext, onQuality }: {
+  playing: boolean; duration: number; getPosition: () => number; segments: readonly SkipSegment[]; prefs: PlayerPreferences; signal: PlayerSignal | null; expanded: boolean; pinned: boolean; prompts: string; title: PlayerTitle; quality: PlayerQuality;
   onToggle: () => void; onSeek: (point: number) => void; onStep: (direction: -1 | 1) => void; onVolume: (v: number) => void; onMute: () => void; onRate: (r: number) => void;
   onPrefs: (p: Partial<PlayerPreferences>) => void; onFullscreen: () => void; onPrevious?: () => void; onNext?: () => void; onQuality: () => void;
 }) {
@@ -58,16 +61,36 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
   const idle = useRef(0), tapTimer = useRef(0), lastTap = useRef(-10000), touch = useRef(false);
   const line = useRef<HTMLDivElement>(null), near = useRef(false), aimTimer = useRef(0);
   const [aim, setAim] = useState(false);
-  const shown = awake || pinned || !playing || menu || drag !== null;
+  const root = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null);
+  // Курсор стоит на панели или на кнопке пропуска: пока он там, панель не прячется
+  const [hold, setHoldState] = useState<'bar' | 'prompt' | null>(null), held = useRef(hold);
+  const setHold = (v: typeof hold) => { held.current = v; setHoldState(v); };
+  const shown = awake || pinned || !playing || menu || drag !== null || hold !== null;
+  const shownNow = useRef(shown); shownNow.current = shown;
 
   const wake = (ms = IDLE_MS) => { setAwake(true); window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setAwake(false), ms); };
   /** Мышь над видео: курсор виден всегда, а панель — только возле низа. */
-  function hoverAt(y: number, height: number) {
+  function hoverAt(x: number, y: number, height: number) {
     setAim(true); window.clearTimeout(aimTimer.current); aimTimer.current = window.setTimeout(() => setAim(false), IDLE_MS);
     const was = near.current;
-    near.current = inBarZone(y, height);
-    if (near.current) wake(); else if (was) wake(350);
+    near.current = inBarZone(y, height) && (shownNow.current || !underPrompt(x));
+    setHold(near.current && y >= bar.current!.offsetTop ? 'bar' : null);
+    if (near.current) wake(); else if (was) wake(prompts ? 900 : 350);
   }
+  /** Путь к кнопке: пока панель скрыта, мышь над кнопкой и под ней панель не открывает, иначе кнопка уезжала бы из-под курсора. */
+  function underPrompt(x: number) {
+    const left = root.current!.getBoundingClientRect().left;
+    return [...root.current!.parentElement!.querySelectorAll(PROMPTS)].some((el) => { const r = el.getBoundingClientRect(); return x >= r.left - left - 80 && x <= r.right - left + 80; });
+  }
+  useEffect(() => {
+    const stack = root.current!.parentElement!;
+    const move = (e: PointerEvent) => { if (e.pointerType === 'mouse' && inPrompt(e.target) && shownNow.current && held.current !== 'prompt') setHold('prompt'); };
+    const out = (e: PointerEvent) => { if (e.pointerType === 'mouse' && held.current === 'prompt' && inPrompt(e.target) && !inPrompt(e.relatedTarget)) { setHold(null); wake(900); } };
+    stack.addEventListener('pointermove', move); stack.addEventListener('pointerout', out);
+    return () => { stack.removeEventListener('pointermove', move); stack.removeEventListener('pointerout', out); };
+  }, []);
+  // Кнопка исчезла под курсором: события ухода не будет
+  useEffect(() => { if (held.current === 'prompt') { setHold(null); wake(); } }, [prompts]);
   const started = useRef(false);
   useEffect(() => () => window.clearTimeout(aimTimer.current), []);
   useEffect(() => { wake(!started.current || near.current || touch.current ? IDLE_MS : 900); started.current = true; return () => { window.clearTimeout(idle.current); window.clearTimeout(tapTimer.current); }; }, [playing]);
@@ -96,15 +119,17 @@ export function PlayerControls({ playing, duration, getPosition, segments, prefs
   const percent = (n: number) => 100 * n / duration + '%';
   const silent = prefs.muted || prefs.volume === 0;
 
-  return <div className={'np' + (shown ? ' on' : '') + (playing ? '' : ' paused') + (aim ? ' aim' : '')}
-    onPointerMove={(e) => { if (e.pointerType !== 'mouse') return; const r = e.currentTarget.getBoundingClientRect(); hoverAt(e.clientY - r.top, r.height); }}
-    onPointerLeave={(e) => { if (e.pointerType === 'mouse' && drag === null && near.current) { near.current = false; wake(350); } }}
+  // Вход важен и без движения: после подгрузки слой появляется прямо под стоящим курсором
+  const onMouse = (e: ReactPointer) => { if (e.pointerType !== 'mouse') return; const r = e.currentTarget.getBoundingClientRect(); hoverAt(e.clientX - r.left, e.clientY - r.top, r.height); };
+  return <div ref={root} className={'np' + (shown ? ' on' : '') + (playing ? '' : ' paused') + (aim ? ' aim' : '')}
+    onPointerMove={onMouse} onPointerEnter={onMouse}
+    onPointerLeave={(e) => { if (e.pointerType !== 'mouse' || drag !== null) return; const toPrompt = inPrompt(e.relatedTarget) && shown; setHold(toPrompt ? 'prompt' : null); if (near.current) { near.current = false; if (!toPrompt) wake(350); } }}
     onFocus={(e) => { if (e.target.matches(':focus-visible')) wake(6000); }}>
     <div className="np-area" onPointerDown={(e) => { touch.current = e.pointerType !== 'mouse'; }}
       onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); tap(e.clientX - r.left, r.width); }} />
     <i className="np-shade" aria-hidden="true" />
     {signal ? <div key={signal.id} className={'np-signal' + (signal.side ? ' ' + signal.side : '') + (signal.icon ? ' round' : '')} role="status">{signal.icon ? <><Icon solid={PATHS[signal.icon]} /><span className="sr-only">{signal.text}</span></> : signal.text}</div> : null}
-    <div className="np-bar">
+    <div ref={bar} className="np-bar">
       <div className={'np-head' + (tip === null ? '' : tip > duration * 0.8 ? ' tip-end' : tip < duration * 0.5 ? ' tip-start' : '')}>
         <div className="np-title"><strong>{title.episode} серия{title.name ? <> <i>·</i> {title.name}</> : null}</strong><span>{title.anime}</span></div>
         <span className="np-time">{clock(position)} <span>/ {clock(duration)}</span></span>

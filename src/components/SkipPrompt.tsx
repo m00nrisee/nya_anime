@@ -3,6 +3,10 @@ import type { SkipSegment } from '../../shared/skipTimes';
 
 export const AUTO_SKIP_MS = 5000;
 
+export const NextPrompt = ({ onNext }: { onNext: () => void }) => <div className="watch-next-overlay">
+  <button type="button" className="watch-skip-button" onClick={onNext}><strong>Следующая серия</strong></button>
+</div>;
+
 /** Кнопка пропуска. При включённом автопропуске под ней убывает полоска; на паузе она стоит. */
 export function SkipPrompt({ kind, auto, playing, onSkip, onCancel }: {
   kind: SkipSegment['kind']; auto: boolean; playing: boolean; onSkip: () => void; onCancel: () => void;
